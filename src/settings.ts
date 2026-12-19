@@ -29,6 +29,7 @@ export const SETTINGS = [
   { key: 'panAccel', section: 'Styrsystem', label: 'Acceleration', type: 'range', min: 0, max: 6, step: 0.1, default: 2, help: 'Bara i accelerationsläget. Hur mycket extra förstärkning snabba rörelser får (högst 5× grundförstärkningen).' },
   { key: 'panInertia', section: 'Styrsystem', label: 'Kartan glider efter panorering', type: 'toggle', default: true, help: 'Direkt-läget. Ett tryck när kartan glider bromsar bara.' },
   { key: 'panFriction', section: 'Styrsystem', label: 'Hur snabbt glidningen stannar', type: 'range', min: 1, max: 12, step: 0.5, default: 5 },
+  { key: 'panAnchorSlop', section: 'Styrsystem', label: 'Ankartumme: tillåten darrning', type: 'range', min: 0, max: 20, step: 1, default: 6, unit: 'px', help: 'En tumme som vilat en kort stund räknas som ankare: dess små rörelser inom denna radie flyttar inte kartan. Den andra tummen styr då ensam med full fart.' },
   { key: 'doubleTapTime', section: 'Styrsystem', label: 'Dubbeltryck: max tid mellan trycken', type: 'range', min: 0.2, max: 0.6, step: 0.05, default: 0.35, unit: 's', help: 'Dubbeltryck på en egen enhet markerar alla av samma typ som syns på skärmen.' },
   { key: 'ghostOffset', section: 'Styrsystem', label: 'Spökbyggnad ovanför fingret', type: 'range', min: 0, max: 140, step: 5, default: 70, unit: 'px', help: 'Direkt-läget: när du drar spökbyggnaden hamnar den så här högt ovanför fingret, så att fingret inte skymmer.' },
 
