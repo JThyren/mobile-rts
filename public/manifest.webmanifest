@@ -1,0 +1,9 @@
+{
+  "name": "Mobile RTS",
+  "short_name": "RTS",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#e9dcc3",
+  "theme_color": "#e9dcc3",
+  "start_url": "./"
+}

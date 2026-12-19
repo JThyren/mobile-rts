@@ -1,0 +1,155 @@
+# Designdokument – Mobile RTS
+
+Levande dokument. Här samlas alla beslut så att inget försvinner mellan arbetspassen.
+Status: **förproduktion / prototyp (M0)**. Senast uppdaterad: 2026-12-19.
+
+---
+
+## 1. Kärnkoncept
+
+- Renodlat RTS för mobil i **liggande läge**, inspirerat av AoE2 i spelflöde och taktiskt djup.
+- 4 resurser: **mat, trä, guld, sten**. Epokklättring. Tydligt sten-sax-påse-kontringssystem.
+- Egen matematik, egna namn och ett strömlinjeformat enhetsträd för **10–15 minuters matcher**. Inget AoE2-material (namn, skript, grafik) kopieras.
+- Behåll de strategiska besluten, designa bort det mekaniska pillet.
+- **Först: 1v1.** Flottor kommer senare.
+
+## 2. Styrning – två tummar och ett korshår
+
+Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
+
+### Kamera
+- **Låst skala:** ingen zoom, ingen rotation. Skalan (antal synliga rutor) bestäms genom test och låses sedan.
+- **Fast korshår i skärmens mitt** = spelets markör. Man flyttar världen under korshåret.
+- **Höger tumme: joystick** som styr kameran. Två lägen att testa (kontrollpanelen):
+  - *Konstant hastighet* – bara riktningen räknas.
+  - *Proportionell* – snabbare ju längre ut tummen dras (justerbar kurva).
+- Flytande joystick (där tummen landar) eller fast position – testas.
+
+### Markering
+- **Vänster tumme ritar en box vid korshåret** från en egen yta på vänster sida (tummen behöver aldrig till mitten).
+- Varianter att testa i kontrollpanelen (M1):
+  - *Hörn:* ena hörnet på korshåret, dragriktningen ger motsatt hörn.
+  - *Centrerad:* boxen växer symmetriskt runt korshåret.
+  - *Förstärkning:* hur stor boxen blir per tumrörelse.
+  - *Kombinerat med kameran:* boxens startpunkt låses i världen, så den växer när kameran flyttas.
+  - *Soldatprioritet:* vid blandat urval väljs bara soldaterna (av/på).
+- ~~Expanderande markeringscirkel~~ – **struken**.
+
+### Ordrar
+- **Kontextknapp** precis ovanför joysticken. Ikonen följer vad korshåret pekar på (svärd över fiende, yxa över träd, hacka över guld, stövel över mark). Tryck = order till korshåret.
+- Snabbt tryck på joystickytan (utan dragning) = samma sak.
+- Långtryck på kontextknappen = cirkelmeny: gå utan att anfalla (reträtt), anfall-gå, patrullera, stopp.
+- Alternativ att testa: tryck på box-ytan (vänster) = order, så att höger tumme aldrig släpper joysticken.
+- Kvittens: kort vibration + markering på marken.
+- **Direkta tryck på kartan** finns som alternativ: tryck på egen enhet = markera, annars order dit.
+- Senare: vägpunktskö (håll vänster stilla + tryck höger), formationsriktning (dra efter order), "klibbigt" korshår (svag sikthjälp).
+
+### Ergonomi och layout
+```
+┌────────────────────────────────────────────────┐
+│ [minikarta]        resurser            [meny]  │
+│                                                │
+│                       ┼                        │
+│                                                │
+│   (åtgärdsfält)                    [⚔ kontext] │
+│   ┌──────────┐                    ┌──────────┐ │
+│   │ box-yta  │                    │ joystick │ │
+│   └──────────┘                    └──────────┘ │
+└────────────────────────────────────────────────┘
+```
+- Det man gör ofta ligger i tummarnas bågar i de nedre hörnen. Sällan använt (minikarta, meny) ligger högre upp.
+- Håll knappar utanför Android/iOS systemgester vid kanterna.
+
+## 3. Kontextberoende åtgärdsfält
+
+3–4 fasta platser ovanför box-ytan. Positionerna är alltid desamma, innehållet byts efter markering.
+
+| Markerat | Åtgärdsfält (vänster) | Kontextknapp (höger) |
+|---|---|---|
+| Villager | Ekonomi · Militär · Stopp | Samla / bygg / reparera / gå |
+| Soldater | Reträtt · Hållning · Formation · Stopp | Anfall / anfall-gå |
+| Byggnad | Producera · Forska · Auto-produktion · Rally | Sätt rallypunkt |
+| Blandat | Soldaterna prioriteras | Som soldater |
+
+## 4. Byggande
+
+1. Markera villager.
+2. Vänster tumme: tryck **Ekonomi** eller **Militär** → en **solfjäder** av byggnader fälls ut i tummens båge. Varje byggnad har alltid samma riktning (muskelminne). Låsta byggnader visas gråa.
+3. Höger tumme: spökbyggnaden sitter på korshåret, snäpper mot rutnätet, grön/röd för giltig plats. Styr kameran för att flytta den.
+4. Kontextknappen (hammare) placerar. Villagers går och bygger.
+5. Spöket ligger kvar för fler av samma sort; ✕ med vänster tumme avslutar.
+- Med direkta tryck: tryck på kartan eller dra från solfjädern.
+- Öppet: solfjäder eller rutnät (testas). Bygga utan att markera villager (närmaste lediga skickas)?
+- Idéer: föreslagna avlämningsplatser vid avlägsna fyndigheter; rader av byggnader (murar/åkrar) senare.
+
+## 5. Ekonomi och makro
+
+- **Auto-produktion av villagers** per TC (av/på).
+- **TC-kort på skärmkanten.** Enkeltryck: öppnar TC-panel *utan* att röra enhetsmarkeringen. Dubbeltryck: kameran cyklar mellan TC:n. (Första trycket verkar direkt, andra lägger till kamerahopp – ingen fördröjning.)
+- **Smart auto-rally per TC:** vald resurs, nya villagers går till närmaste fyndighet inom säker radie. Manuell waypoint skriver över.
+- **Färgkodning** (rally-linje + segmenterad ram på TC-kortet):
+  - Trä = grön · Sten = grå/silver · Guld = gul · Mat = pastellröd · Manuell waypoint = vit/isblå
+  - Allt dämpas när auto-produktionen är av.
+  - **Krav:** ett andra kännetecken utöver färg (mönster/segmentform) – röd/grön är det vanligaste färgblindhetsparet.
+- **Lagfärger** får inte krocka med resursfärgerna. Prototypen använder blå och lila.
+- Öppet: vad händer när en fyndighet tar slut, avlämningsplatser, hur mat fungerar (bär/får/åkrar med automatisk omsådd).
+- Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
+
+## 6. Kartgenerering (AoE2-principen, egen implementation)
+
+Varje kartyp är ett **recept (data, inte kod)** som körs med ett frö. Samma frö = samma karta.
+
+Pipeline:
+1. **Spelarpositioner** – motsatta sidor i 1v1, med lite slump.
+2. **Land som växer** – spelarområden och neutrala områden växer som oregelbundna fläckar.
+3. **Höjd** – mjuka, låga kullar i Becastled-stil. **Höjd ger stridsbonus** (t.ex. mer skada/räckvidd uppifrån).
+4. **Terräng** – skogsdungar, skogskant nära varje bas, jordfläckar. Minsta avstånd till TC.
+5. **Vatten/klippor** – om kartypen har sådana.
+6. **Vägkontroll** – alla spelare måste nå varandra; annars huggs en passage upp.
+7. **Resurser** – identiskt startpaket per spelare (TC, villagers, spejare, får, bär, vildsvin, guld, sten på fasta avstånd), sedan neutrala resurser längre ut.
+8. **Rättvisekontroll** – mät resurser inom radie, avstånd till skog m.m. För stor skillnad → nytt frö.
+
+- Kartstorlek 1v1: ca **70–90 rutor**, så att en armé korsar kartan på ~60–90 s.
+- Genereras i en Web Worker, mål < 1 s på telefon.
+- Kartyper att börja med: **Slätten** (öppen), **Storskogen** (tät skog, passager), **Floden** (flod med vadställen). Öar senare (kräver flottor).
+- Kontrollpanelen: frö, generera om, kartyp, storlek, överlägg för områden/resurser/rättvisa.
+
+> Nuvarande testkarta (`src/sim/testMap.ts`) är en förenklad föregångare: 80×80, 180°-spegling för rättvisa, mjuka kullar, skog, guld, sten, bär och två TC.
+
+## 7. Stil
+
+- **Enda referens: Becastled.** Varm, knubbig, minimalistisk flat-shaded low-poly 3D.
+- Slät, dämpad mark så att enheter och rally-linjer poppar.
+- Byggnader i varmt trä och ljus sten, stark lagfärg på tak och fanor.
+- Varmt dagsljus, skarpa skuggor.
+- Inga texturer: gemensam platt färgpalett (`src/render/palette.ts`) + separat lagfärgsmaterial.
+- Prototypen genererar modeller i kod. Riktiga modeller senare (Blender eller AI-verktyg), auto-riggade animationer.
+- Läsbarhet: låga träd, träd blir genomskinliga när enheter eller korshåret är bakom dem (senare).
+
+## 8. Teknik
+
+- **TypeScript + Three.js + Vite**, körs i mobilens webbläsare. Publiceras automatiskt till GitHub Pages vid push till `main`.
+- Senare: paketeras med **Capacitor** för Android/iOS (ger bl.a. riktig haptik – iOS Safari saknar vibration).
+- **Simulering och rendering hålls isär.** `src/sim/` importerar aldrig Three.js eller DOM. Fast ticktakt, deterministisk slump (`src/sim/rng.ts`, aldrig `Math.random()` i simuleringen). Förbereder för multiplayer (lockstep) och replays.
+- Alla justerbara värden ligger i `src/settings.ts` och syns automatiskt i kontrollpanelen.
+
+## 9. Färdplan för prototypen
+
+Mål: testa **kontrollkänslan**, inte spelet.
+
+| Milstolpe | Innehåll | Status |
+|---|---|---|
+| **M0** | Testkarta i Becastled-stil, korshår, joystickkamera (konstant/proportionell), kontrollpanel, automatisk publicering | ✅ Byggd – testas |
+| **M1** | Enheter (soldater, villagers), box-select vid korshåret med varianter, kontextknapp, ordrar, direkta tryck som alternativ, fiendedocka | |
+| **M2** | Insamling och avlämning, auto-produktion, auto-rally med färgade linjer, TC-kort | |
+| **M3** | Åtgärdsfält, byggsolfjäder, placering vid korshåret med snäpp | |
+| **M4** | Riktig kartgenerator (recept, rättvisekontroll) | |
+
+## 10. Öppna frågor
+
+- Multiplayer som mål, eller singleplayer mot AI först?
+- Android eller iOS först?
+- Minikarta och varningar som går att trycka på (behövs nästan säkert när kameran inte zoomar).
+- Kontrollgrupper / "markera hela armén" utan tangentbord.
+- Murar på pekskärm.
+- Rättvisa mellan skärmstorlekar (ser en surfplatta mer?).

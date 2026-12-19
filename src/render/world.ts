@@ -1,0 +1,199 @@
+// Bygger Three.js-objekt från simuleringens kartdata. Läser bara från GameMap,
+// skriver aldrig tillbaka: rendering och simulering hålls isär.
+
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { GameMap, MapObject } from '../sim/testMap';
+import { heightAt } from '../sim/testMap';
+import { hash2 } from '../sim/rng';
+import { PALETTE, TEAM_COLORS } from './palette';
+
+export interface WorldView {
+  root: THREE.Group;
+  grid: THREE.LineSegments;
+  dispose(): void;
+}
+
+const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+
+export function buildWorld(map: GameMap): WorldView {
+  const root = new THREE.Group();
+  const disposables: { dispose(): void }[] = [];
+  const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
+
+  // --- Mark ---
+  const ground = new THREE.Mesh(track(buildGroundGeometry(map)), track(new THREE.MeshLambertMaterial({ vertexColors: true })));
+  ground.receiveShadow = true;
+  root.add(ground);
+
+  // --- Rutnät (av som standard) ---
+  const grid = new THREE.LineSegments(
+    track(buildGridGeometry(map)),
+    track(new THREE.LineBasicMaterial({ color: PALETTE.grid, transparent: true, opacity: 0.35 })),
+  );
+  root.add(grid);
+
+  // --- Objekt, grupperade per sort och ritade med instancing ---
+  const byKind = new Map<string, MapObject[]>();
+  for (const o of map.objects) {
+    const list = byKind.get(o.kind) ?? [];
+    list.push(o);
+    byKind.set(o.kind, list);
+  }
+
+  const addInstanced = (geo: THREE.BufferGeometry, mat: THREE.Material, list: MapObject[], yOffset = 0, jitter = 0.18) => {
+    const mesh = new THREE.InstancedMesh(track(geo), track(mat), list.length);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    list.forEach((o, i) => {
+      const jx = (hash2(o.tx, o.tz, 11) - 0.5) * jitter * 2;
+      const jz = (hash2(o.tx, o.tz, 23) - 0.5) * jitter * 2;
+      const x = o.tx + 0.5 + jx;
+      const z = o.tz + 0.5 + jz;
+      q.setFromAxisAngle(up, o.rot);
+      m.compose(new THREE.Vector3(x, heightAt(map, x, z) + yOffset * o.scale, z), q, new THREE.Vector3(o.scale, o.scale, o.scale));
+      mesh.setMatrixAt(i, m);
+    });
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  };
+
+  const trees = byKind.get('tree') ?? [];
+  if (trees.length) {
+    const canopy = mergeGeometries([
+      new THREE.ConeGeometry(0.62, 1.0, 6).translate(0, 0.85, 0),
+      new THREE.ConeGeometry(0.48, 0.85, 6).translate(0, 1.4, 0),
+    ]);
+    // Två nyanser av löv, så skogen inte blir en platt matta.
+    const light = trees.filter((o) => hash2(o.tx, o.tz, 5) > 0.45);
+    const dark = trees.filter((o) => hash2(o.tx, o.tz, 5) <= 0.45);
+    if (light.length) addInstanced(canopy.clone(), lambert(PALETTE.treeLeaf), light);
+    if (dark.length) addInstanced(canopy, lambert(PALETTE.treeLeafDark), dark);
+    addInstanced(new THREE.CylinderGeometry(0.1, 0.14, 0.45, 5).translate(0, 0.22, 0), lambert(PALETTE.treeTrunk), trees);
+  }
+
+  const gold = byKind.get('gold') ?? [];
+  if (gold.length) {
+    addInstanced(new THREE.DodecahedronGeometry(0.42, 0).scale(1, 0.7, 1).translate(0, 0.2, 0), lambert(PALETTE.rock), gold, 0, 0.1);
+    addInstanced(new THREE.OctahedronGeometry(0.22, 0).translate(0.1, 0.45, 0.05), lambert(PALETTE.gold), gold, 0, 0.1);
+  }
+
+  const stone = byKind.get('stone') ?? [];
+  if (stone.length) {
+    addInstanced(new THREE.DodecahedronGeometry(0.45, 0).scale(1, 0.75, 1).translate(0, 0.22, 0), lambert(PALETTE.stone), stone, 0, 0.1);
+  }
+
+  const berries = byKind.get('berries') ?? [];
+  if (berries.length) {
+    addInstanced(new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.75, 1).translate(0, 0.3, 0), lambert(PALETTE.bush), berries, 0, 0.1);
+    const dots = mergeGeometries([
+      new THREE.IcosahedronGeometry(0.1, 0).translate(0.22, 0.5, 0.12),
+      new THREE.IcosahedronGeometry(0.1, 0).translate(-0.18, 0.45, 0.2),
+      new THREE.IcosahedronGeometry(0.1, 0).translate(0.02, 0.62, -0.18),
+    ]);
+    addInstanced(dots, lambert(PALETTE.berry), berries, 0, 0.1);
+  }
+
+  for (const tc of byKind.get('townCenter') ?? []) {
+    const g = buildTownCenter(tc.owner, track);
+    const cx = tc.tx + tc.size / 2;
+    const cz = tc.tz + tc.size / 2;
+    g.position.set(cx, heightAt(map, cx, cz), cz);
+    g.rotation.y = tc.owner === 1 ? Math.PI : 0;
+    root.add(g);
+  }
+
+  return {
+    root,
+    grid,
+    dispose() {
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+function buildGroundGeometry(map: GameMap): THREE.BufferGeometry {
+  // En ruta = två trianglar med egen färg (platt skuggning, varje ruta får sin ton).
+  const { size } = map;
+  const n = size + 1;
+  const pos = new Float32Array(size * size * 6 * 3);
+  const col = new Float32Array(size * size * 6 * 3);
+  const low = new THREE.Color(PALETTE.groundLow);
+  const high = new THREE.Color(PALETTE.groundHigh);
+  const dirt = new THREE.Color(PALETTE.dirt);
+  const c = new THREE.Color();
+  let p = 0;
+  for (let z = 0; z < size; z++) {
+    for (let x = 0; x < size; x++) {
+      const h00 = map.heights[z * n + x];
+      const h10 = map.heights[z * n + x + 1];
+      const h01 = map.heights[(z + 1) * n + x];
+      const h11 = map.heights[(z + 1) * n + x + 1];
+      const avg = (h00 + h10 + h01 + h11) / 4;
+      c.copy(low).lerp(high, Math.min(1, avg / 1.6));
+      const dBase = Math.min(...map.playerStarts.map((s) => Math.hypot(x + 0.5 - s.tx, z + 0.5 - s.tz)));
+      if (dBase < 6) c.lerp(dirt, (1 - dBase / 6) * 0.65);
+      const v = (hash2(x, z, 99) - 0.5) * 0.05;
+      c.offsetHSL(0, 0, v);
+      // Tri 1: (x,z) (x,z+1) (x+1,z)   Tri 2: (x+1,z) (x,z+1) (x+1,z+1)
+      const verts = [
+        [x, h00, z], [x, h01, z + 1], [x + 1, h10, z],
+        [x + 1, h10, z], [x, h01, z + 1], [x + 1, h11, z + 1],
+      ];
+      for (const [vx, vy, vz] of verts) {
+        pos[p] = vx; pos[p + 1] = vy; pos[p + 2] = vz;
+        col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
+        p += 3;
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildGridGeometry(map: GameMap): THREE.BufferGeometry {
+  const { size } = map;
+  const n = size + 1;
+  const pts: number[] = [];
+  const lift = 0.03;
+  for (let z = 0; z <= size; z++) {
+    for (let x = 0; x < size; x++) {
+      pts.push(x, map.heights[z * n + x] + lift, z, x + 1, map.heights[z * n + x + 1] + lift, z);
+    }
+  }
+  for (let x = 0; x <= size; x++) {
+    for (let z = 0; z < size; z++) {
+      pts.push(x, map.heights[z * n + x] + lift, z, x, map.heights[(z + 1) * n + x] + lift, z + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return geo;
+}
+
+function buildTownCenter(owner: number, track: <T extends { dispose(): void }>(x: T) => T): THREE.Group {
+  const g = new THREE.Group();
+  const team = TEAM_COLORS[owner] ?? 0xffffff;
+  const add = (geo: THREE.BufferGeometry, color: number, y: number) => {
+    const mesh = new THREE.Mesh(track(geo), track(lambert(color)));
+    mesh.position.y = y;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+    return mesh;
+  };
+  add(new THREE.BoxGeometry(3.7, 0.4, 3.7), PALETTE.stoneLight, 0.2); // stenfot
+  add(new THREE.BoxGeometry(2.9, 1.3, 2.9), PALETTE.wood, 1.05); // trävägg
+  add(new THREE.BoxGeometry(3.05, 0.18, 3.05), PALETTE.woodDark, 1.75); // takfot
+  const roof = add(new THREE.ConeGeometry(2.25, 1.5, 4), team, 2.55); // tak i lagfärg
+  roof.rotation.y = Math.PI / 4;
+  add(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 5), PALETTE.woodDark, 3.6); // flaggstång
+  const flag = add(new THREE.BoxGeometry(0.6, 0.38, 0.04), team, 4.0);
+  flag.position.x = 0.3;
+  return g;
+}

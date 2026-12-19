@@ -1,0 +1,157 @@
+// Kontrollpanelen byggs automatiskt från SETTINGS. Öppnas med kugghjulet uppe till höger.
+
+import { SETTINGS, settings, setSetting, resetSettings, onSettingChange, type SettingDef, type SettingKey } from '../settings';
+
+export interface PanelActions {
+  randomMap(): void;
+}
+
+export function createControlPanel(host: HTMLElement, actions: PanelActions): { isOpen(): boolean } {
+  const button = document.createElement('button');
+  button.className = 'panel-toggle';
+  button.textContent = '⚙';
+  button.setAttribute('aria-label', 'Kontrollpanel');
+
+  const panel = document.createElement('div');
+  panel.className = 'panel';
+  panel.hidden = true;
+
+  const header = document.createElement('div');
+  header.className = 'panel-header';
+  header.innerHTML = '<strong>Kontrollpanel</strong>';
+  const close = document.createElement('button');
+  close.textContent = '✕';
+  close.className = 'panel-close';
+  header.appendChild(close);
+  panel.appendChild(header);
+
+  const body = document.createElement('div');
+  body.className = 'panel-body';
+  panel.appendChild(body);
+
+  const updaters = new Map<SettingKey, () => void>();
+  let currentSection = '';
+
+  for (const def of SETTINGS as readonly SettingDef[]) {
+    if (def.section !== currentSection) {
+      currentSection = def.section;
+      const h = document.createElement('h3');
+      h.textContent = def.section;
+      body.appendChild(h);
+    }
+    const row = document.createElement('label');
+    row.className = 'panel-row';
+    const title = document.createElement('div');
+    title.className = 'panel-label';
+    const valueEl = document.createElement('span');
+    valueEl.className = 'panel-value';
+    title.append(def.label, valueEl);
+    row.appendChild(title);
+
+    const key = def.key as SettingKey;
+    const anySettings = settings as Record<string, unknown>;
+
+    if (def.type === 'range') {
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = String(def.min);
+      input.max = String(def.max);
+      input.step = String(def.step);
+      input.addEventListener('input', () => setSetting(key, Number(input.value) as never));
+      row.appendChild(input);
+      updaters.set(key, () => {
+        const v = anySettings[key] as number;
+        input.value = String(v);
+        const decimals = def.step < 1 ? String(def.step).split('.')[1].length : 0;
+        valueEl.textContent = `${v.toFixed(decimals)}${'unit' in def && def.unit ? ' ' + def.unit : ''}`;
+      });
+    } else if (def.type === 'number') {
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.inputMode = 'numeric';
+      input.addEventListener('change', () => {
+        const v = Math.floor(Number(input.value));
+        if (Number.isFinite(v)) setSetting(key, v as never);
+      });
+      row.appendChild(input);
+      updaters.set(key, () => (input.value = String(anySettings[key])));
+    } else if (def.type === 'toggle') {
+      row.classList.add('panel-row-toggle');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.addEventListener('change', () => setSetting(key, input.checked as never));
+      title.prepend(input);
+      updaters.set(key, () => (input.checked = anySettings[key] as boolean));
+    } else {
+      const select = document.createElement('select');
+      for (const o of def.options) {
+        const opt = document.createElement('option');
+        opt.value = o.value;
+        opt.textContent = o.label;
+        select.appendChild(opt);
+      }
+      select.addEventListener('change', () => setSetting(key, select.value as never));
+      row.appendChild(select);
+      updaters.set(key, () => (select.value = anySettings[key] as string));
+    }
+
+    if (def.help) {
+      const help = document.createElement('div');
+      help.className = 'panel-help';
+      help.textContent = def.help;
+      row.appendChild(help);
+    }
+    body.appendChild(row);
+
+    if (key === 'mapSeed') {
+      const rnd = document.createElement('button');
+      rnd.className = 'panel-button';
+      rnd.textContent = '🎲 Slumpa ny karta';
+      rnd.addEventListener('click', (e) => {
+        e.preventDefault();
+        actions.randomMap();
+      });
+      body.appendChild(rnd);
+    }
+  }
+
+  const h = document.createElement('h3');
+  h.textContent = 'Övrigt';
+  body.appendChild(h);
+
+  const fs = document.createElement('button');
+  fs.className = 'panel-button';
+  fs.textContent = '⛶ Fullskärm';
+  fs.addEventListener('click', () => {
+    const el = document.documentElement;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void el.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+  });
+  if (!document.documentElement.requestFullscreen) {
+    fs.disabled = true;
+    fs.textContent = '⛶ Fullskärm (stöds inte här – lägg till på hemskärmen)';
+  }
+  body.appendChild(fs);
+
+  const reset = document.createElement('button');
+  reset.className = 'panel-button panel-button-danger';
+  reset.textContent = '↺ Återställ alla inställningar';
+  reset.addEventListener('click', () => {
+    if (confirm('Återställa alla inställningar till standard?')) resetSettings();
+  });
+  body.appendChild(reset);
+
+  const refreshAll = () => updaters.forEach((u) => u());
+  refreshAll();
+  onSettingChange((k) => updaters.get(k)?.());
+
+  const setOpen = (open: boolean) => {
+    panel.hidden = !open;
+    button.hidden = open;
+  };
+  button.addEventListener('click', () => setOpen(true));
+  close.addEventListener('click', () => setOpen(false));
+
+  host.append(button, panel);
+  return { isOpen: () => !panel.hidden };
+}
