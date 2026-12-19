@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { settings, setSetting, onSettingChange } from './settings';
+import { settings, setSetting, onSettingChange, directScheme } from './settings';
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS } from './sim/world';
 import { buildWorld, type WorldView } from './render/world';
@@ -89,7 +89,7 @@ const hud = new Hud(overlay);
 const joystick = new Joystick(touchLayer, () => ctrl.executeContext());
 const box = new BoxSelect(touchLayer, rig);
 const direct = new DirectTouch(touchLayer, rig, ctrl);
-const isDirect = () => settings.controlScheme === 'direct';
+const isDirect = directScheme;
 // Flytande knappar över byggnader (avbryt bygge, släpp ut ur skydd): eget lager ovanför touch-lagret men under åtgärdsfältet och menyerna.
 const cancelLayer = document.createElement('div');
 cancelLayer.className = 'cancel-layer';
@@ -289,7 +289,7 @@ function frame(): void {
   updateTileMarker(tx, tz);
 
   unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.selectedBuilding);
-  hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) });
+  hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');
   renderer.render(scene, rig.camera);
   requestAnimationFrame(frame);
 }

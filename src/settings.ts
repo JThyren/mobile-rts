@@ -13,9 +13,11 @@ export const SETTINGS = [
   {
     key: 'controlScheme', section: 'Styrsystem', label: 'Styrsystem', type: 'select', default: 'direct',
     options: [
-      { value: 'direct', label: 'Direkt: två fingrar panorerar, ett finger boxar' },
+      { value: 'direct', label: 'Två fingrar: två fingrar panorerar, ett finger boxar' },
+      { value: 'edge', label: 'Kantscroll (som AoE2): håll vid kanten, ett finger boxar' },
       { value: 'crosshair', label: 'Korshår: joystick + box vid korshåret' },
     ],
+    help: 'Två fingrar och Kantscroll har samma tryck, box och ordrar – bara kameran skiljer. I Kantscroll panorerar två fingrar inte.',
   },
   { key: 'panGain', section: 'Styrsystem', label: 'Panorering: förstärkning', type: 'range', min: 1, max: 6, step: 0.1, default: 2.5, unit: '×', help: 'Kameran flyttas så här många gånger längre än fingret. 1 = kartan följer fingret exakt.' },
   { key: 'panInertia', section: 'Styrsystem', label: 'Kartan glider efter panorering', type: 'toggle', default: true, help: 'Direkt-läget. Ett tryck när kartan glider bromsar bara.' },
@@ -27,8 +29,7 @@ export const SETTINGS = [
   { key: 'doubleTapTime', section: 'Styrsystem', label: 'Dubbeltryck: max tid mellan trycken', type: 'range', min: 0.2, max: 0.6, step: 0.05, default: 0.35, unit: 's', help: 'Dubbeltryck på en egen enhet markerar alla av samma typ som syns på skärmen.' },
   { key: 'ghostOffset', section: 'Styrsystem', label: 'Spökbyggnad ovanför fingret', type: 'range', min: 0, max: 140, step: 5, default: 70, unit: 'px', help: 'Direkt-läget: när du drar spökbyggnaden hamnar den så här högt ovanför fingret, så att fingret inte skymmer.' },
 
-  // --- Kantscroll (direkt-läget) ---
-  { key: 'edgeScroll', section: 'Kantscroll', label: 'Kantscroll', type: 'toggle', default: true, help: 'Direkt-läget: håll ett finger stilla vid skärmens kant så åker kameran åt det hållet (som i AoE2). Två-fingers-panoreringen finns kvar.' },
+  // --- Kantscroll (styrsystemet Kantscroll; spökbyggnaden scrollar vid kanten i båda direkt-lägena) ---
   { key: 'edgeWidth', section: 'Kantscroll', label: 'Kantzonens bredd', type: 'range', min: 20, max: 120, step: 2, default: 50, unit: 'px' },
   { key: 'edgeDelay', section: 'Kantscroll', label: 'Väntetid innan kameran åker', type: 'range', min: 0, max: 0.6, step: 0.05, default: 0.15, unit: 's', help: 'Så att ett snabbt tryck vid kanten fortfarande markerar, och en box kan dras från kanten.' },
   { key: 'edgeSpeed', section: 'Kantscroll', label: 'Fart', type: 'range', min: 5, max: 80, step: 1, default: 24, unit: 'rutor/s', help: 'Farten längst ut vid kanten. Vid kantzonens inre gräns är den hälften.' },
@@ -144,6 +145,7 @@ export const SETTINGS = [
   // --- Visning ---
   { key: 'showFps', section: 'Visning', label: 'Visa FPS', type: 'toggle', default: true },
   { key: 'showZones', section: 'Visning', label: 'Visa tumzoner', type: 'toggle', default: false },
+  { key: 'touchDebug', section: 'Visning', label: 'Visa tryckdiagnos', type: 'toggle', default: false, help: 'Visar i infofältet uppe till vänster vad senaste beröringen tolkades som (tryck, box, håll, kant …) och vad trycket gjorde. Bra för att hitta fel.' },
   { key: 'showGrid', section: 'Visning', label: 'Visa rutnät', type: 'toggle', default: false },
   { key: 'shadows', section: 'Visning', label: 'Skuggor', type: 'toggle', default: true },
   { key: 'pixelRatio', section: 'Visning', label: 'Max upplösning (pixel ratio)', type: 'range', min: 0.75, max: 3, step: 0.25, default: 2, help: 'Lägre = snabbare och svalare telefon.' },
@@ -205,3 +207,8 @@ export function onSettingChange(l: Listener): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
 }
+
+/** Styrsystemen med direkta tryck på kartan (Två fingrar och Kantscroll). */
+export const directScheme = (): boolean => settings.controlScheme !== 'crosshair';
+/** Kantscroll-styrsystemet: kameran styrs vid kanten, två fingrar panorerar inte. */
+export const edgeScheme = (): boolean => settings.controlScheme === 'edge';

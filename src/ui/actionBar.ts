@@ -1,7 +1,7 @@
 // Åtgärdsfältet: i direkt-läget i nedre vänstra hörnet (ur vägen för synen), i korshårsläget ovanför box-ytan. Innehållet byts efter vad som är markerat,
 // men platserna är alltid desamma. Ekonomi/Militär öppnar byggmenyn (solfjäder eller rad).
 
-import { settings } from '../settings';
+import { settings, directScheme } from '../settings';
 import {
   BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, STANCES, STANCE_LIST, canAfford, missing,
   type BuildingCategory, type BuildingKind, type Cost, type Stance,
@@ -58,7 +58,7 @@ export class ActionBar {
       this.render();
     }
     this.bar.style.left = `max(12px, env(safe-area-inset-left))`;
-    if (settings.controlScheme === 'direct') {
+    if (directScheme()) {
       this.bar.style.top = 'auto';
       this.bar.style.bottom = `max(12px, env(safe-area-inset-bottom))`;
     } else {
@@ -85,7 +85,7 @@ export class ActionBar {
       if (this.stanceOpen) for (const el of this.menu.querySelectorAll<HTMLElement>('[data-stance]')) el.classList.toggle('hot', el.dataset.stance === st);
     }
     const s = this.ctrl.selectionSummary();
-    const direct = settings.controlScheme === 'direct';
+    const direct = directScheme();
     // Byggmenyn: gråa byggnader som inte går att betala just nu.
     const stock = this.ctrl.stock();
     for (const it of this.items) it.el.classList.toggle('poor', !canAfford(stock, BUILDING_TYPES[it.kind].cost));
@@ -246,7 +246,7 @@ export class ActionBar {
     this.dragOrigin = { x: ox, y: oy };
     const kinds = BUILDINGS_BY_CATEGORY[cat];
     // Fältet längst ner (direkt-läget): byggnaderna i en rad precis ovanför fältet, nära tummen.
-    const bottom = settings.controlScheme === 'direct';
+    const bottom = directScheme();
     const fan = !bottom && settings.buildMenuStyle === 'fan';
     const barRect = this.bar.getBoundingClientRect();
 

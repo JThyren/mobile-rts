@@ -40,7 +40,7 @@ export class Hud {
     host.appendChild(rotate);
   }
 
-  update(dt: number, tile: { x: number; z: number; h: number }): void {
+  update(dt: number, tile: { x: number; z: number; h: number }, debug = ''): void {
     this.frames++;
     this.acc += dt;
     if (this.acc >= 0.5) {
@@ -51,6 +51,7 @@ export class Hud {
     const parts: string[] = [];
     if (settings.showFps) parts.push(`${this.fps} fps`);
     parts.push(`ruta ${tile.x},${tile.z}`, `höjd ${tile.h.toFixed(1)}`, `v.${__BUILD_ID__}`);
+    if (debug) parts.push(debug);
     this.info.textContent = parts.join(' · ');
 
     this.zones.style.display = settings.showZones ? 'block' : 'none';

@@ -1,7 +1,7 @@
 // Kontextknappen ovanför joysticken. Tryck = order till korshåret.
 // Håll inne = cirkelmeny med specialordrar (dra till ett val och släpp).
 
-import { settings } from '../settings';
+import { settings, directScheme } from '../settings';
 import type { Controller, SpecialOrder } from '../game/controller';
 import { joyRect } from '../input/zones';
 
@@ -43,7 +43,7 @@ export class ContextButton {
 
   update(): void {
     const ctx = this.ctrl.resolveContext();
-    if (settings.controlScheme === 'direct') {
+    if (directScheme()) {
       // Direkt-läget: bara 🔨 vid byggplacering, nere till höger ur vägen för synen.
       this.btn.style.top = 'auto';
       this.btn.style.bottom = `max(16px, env(safe-area-inset-bottom))`;

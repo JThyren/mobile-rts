@@ -8,7 +8,7 @@
 // - ett tryck när kartan glider bromsar bara
 
 import * as THREE from 'three';
-import { settings } from '../settings';
+import { settings, edgeScheme } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect } from './zones';
@@ -50,6 +50,8 @@ const ANCHOR_REST_MS = 200;
 export class DirectTouch {
   private fingers = new Map<number, Finger>();
   mode: Mode = 'idle';
+  /** Tryckdiagnos: vad senaste beröringen tolkades som (visas i infofältet om inställningen är på). */
+  lastGesture = '';
   private wasGliding = false;
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
@@ -95,6 +97,13 @@ export class DirectTouch {
     }
     // Ett finger till sätts ner: kartan slutar glida (t.ex. styrtummen tas om medan ankaret vilar).
     this.rig.stopGlide();
+    if (edgeScheme()) {
+      // Kantscroll-läget: två fingrar panorerar inte. Det första fingrets box/drag avbryts.
+      this.mode = 'consumed';
+      this.el.style.display = 'none';
+      this.lastGesture = 'två fingrar (ingen panorering i Kantscroll)';
+      return;
+    }
     if (this.mode !== 'pan') {
       // Det som första fingret höll på med avbryts; alla fingrar börjar panorera härifrån.
       this.mode = 'pan';
@@ -136,18 +145,31 @@ export class DirectTouch {
 
     switch (this.mode) {
       case 'single': {
-        const quick = (e.timeStamp - f.t) / 1000 <= tapMaxSeconds();
-        if (!cancelled && quick && !this.wasGliding) this.ctrl.directTap(f.x, f.y, e.timeStamp);
+        const ms = Math.round(e.timeStamp - f.t);
+        const quick = ms / 1000 <= tapMaxSeconds();
+        if (!cancelled && quick && !this.wasGliding) {
+          this.ctrl.directTap(f.x, f.y, e.timeStamp);
+          this.lastGesture = `tryck ${ms} ms → ${this.ctrl.lastTap}`;
+        } else {
+          this.lastGesture = cancelled
+            ? `tryck avbrutet av systemet (${e.type}) – ingen order`
+            : this.wasGliding
+              ? 'tryck bromsade bara kartan'
+              : `för långt tryck: ${ms} ms > ${Math.round(tapMaxSeconds() * 1000)} ms – ingen order`;
+        }
         this.mode = 'idle';
         break;
       }
       case 'box':
         if (!cancelled && rect) this.ctrl.selectRect(rect);
+        this.lastGesture = cancelled ? `box avbruten (${e.type})` : `box → ${this.ctrl.selection.size} markerade`;
         this.mode = 'idle';
         break;
       case 'ghostDrag':
       case 'edge':
       case 'held':
+        if (this.mode === 'edge') this.lastGesture = 'kantscroll';
+        if (this.mode === 'held') this.lastGesture = 'håll → anfall-gå/anfall';
         this.mode = 'idle';
         break;
       case 'pan':
@@ -195,7 +217,7 @@ export class DirectTouch {
    */
   frame(dt: number, now: number): void {
     const f = this.fingers.size === 1 ? this.fingers.values().next().value! : null;
-    if (f && settings.edgeScroll && this.mode === 'single' && now - f.t >= settings.edgeDelay * 1000 && this.edgeDepth(f) > 0) {
+    if (f && edgeScheme() && this.mode === 'single' && now - f.t >= settings.edgeDelay * 1000 && this.edgeDepth(f) > 0) {
       this.mode = 'edge';
       this.edgeRamp = 0;
     }
@@ -241,7 +263,7 @@ export class DirectTouch {
    */
   private updateHold(f: Finger | null, now: number): void {
     const possible =
-      f && this.mode === 'single' && settings.holdAttack && this.ctrl.canHoldOrder() && !(settings.edgeScroll && this.edgeDepth(f) > 0);
+      f && this.mode === 'single' && settings.holdAttack && this.ctrl.canHoldOrder() && !(edgeScheme() && this.edgeDepth(f) > 0);
     if (!f || !possible) {
       this.holdFx.hide();
       return;

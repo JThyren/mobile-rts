@@ -66,6 +66,8 @@ export class Controller {
   following: number[] | null = null;
   /** Markerad egen byggnad (för rivning m.m.). Utesluter enhetsmarkering. */
   selectedBuilding: number | null = null;
+  /** Tryckdiagnos: vad senaste direkta trycket gjorde. */
+  lastTap = '';
   private hit = new THREE.Vector3();
   private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
@@ -324,12 +326,14 @@ export class Controller {
 
   /** Direkt tryck på kartan (ovanför tumzonerna). */
   directTap(sx: number, sy: number, now = performance.now()): void {
+    this.lastTap = 'inget';
     if (this.crosshairMode && !settings.directTaps) return;
     const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
     if (this.ghost) {
       if (ground) {
         this.moveGhostTo(ground.x, ground.z);
         this.placeGhost();
+        this.lastTap = 'placera byggnad';
       }
       return;
     }
@@ -338,6 +342,7 @@ export class Controller {
       const kind = this.armed === 'retreat' ? 'move' : 'attackMove';
       this.executeAt({ kind, icon: '', label: '' }, ground.x, ground.z);
       this.armed = null;
+      this.lastTap = `väpnad order (${kind})`;
       return;
     }
     const own = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER);
@@ -347,44 +352,56 @@ export class Controller {
       if (isDouble) {
         this.selectAllVisible(own.kind);
         this.lastUnitTap = null;
+        this.lastTap = `dubbeltryck → alla av typen i bild (${this.selection.size})`;
       } else {
         this.setSelection([own]);
         this.lastUnitTap = { kind: own.kind, at: now, x: sx, y: sy };
+        this.lastTap = `markera ${UNIT_TYPES[own.kind].name.toLowerCase()}`;
       }
       return;
     }
     this.lastUnitTap = null;
-    if (!ground) return;
+    if (!ground) {
+      this.lastTap = 'utanför kartan';
+      return;
+    }
     const units0 = this.selectedUnits();
     const tapped = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
     if (tapped && tapped.owner === PLAYER && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
       // Tryck på egen byggnad markerar den (utom när villagers ska bygga på den).
       this.selectBuilding(tapped);
+      this.lastTap = `markera ${BUILDING_TYPES[tapped.kind].name.toLowerCase()}`;
       return;
     }
     if (this.selection.size === 0) {
       this.selectedBuilding = null;
+      this.lastTap = 'mark, inget markerat';
       return;
     }
     const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
     if (enemy) {
       this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
+      this.lastTap = 'anfall';
       return;
     }
     const units = this.selectedUnits();
     const b = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
       this.executeAt({ kind: 'build', icon: '', label: '', buildingId: b.id }, ground.x, ground.z);
+      this.lastTap = 'bygg';
       return;
     }
     if (units.some((u) => u.kind === 'villager')) {
       const n = this.nodeNearScreen(sx, sy, 28);
       if (n) {
         this.executeAt({ kind: 'gather', icon: '', label: '', nodeId: n.id }, ground.x, ground.z);
+        this.lastTap = 'samla';
         return;
       }
     }
-    this.executeAt({ kind: this.groundOrder(ground.x, ground.z), icon: '', label: '' }, ground.x, ground.z);
+    const kind = this.groundOrder(ground.x, ground.z);
+    this.executeAt({ kind, icon: '', label: '' }, ground.x, ground.z);
+    this.lastTap = `${kind === 'move' ? 'gå' : 'anfall-gå'} (${this.selectedUnits().length} enheter)`;
   }
 
   /** Direkt-läget: kan ett långt tryck ge en order just nu (stridande enheter markerade, ingen byggplacering)? */
