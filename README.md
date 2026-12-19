@@ -24,6 +24,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Hållning** (första knappen i soldatfältet): 🔥 Aggressiv jagar så länge laget ser fienden, 🛡️ Defensiv jagar en bit och går tillbaka, 🧱 Stå kvar rör sig inte men slår det som kommer inom räckhåll.
 - **🎥 Följ** = kameran följer de markerade soldaterna. Panorera själv för att släppa.
 - **Tryck på en egen byggnad** = markera den. **🗑️ Riv** två gånger river den (ofärdiga byggen ger tillbaka resurserna).
+- **Producera:** tryck på stadshuset, kasernen, skyttebanan eller stallet och tryck på en enhet (smedjan: uppgraderingar, marknaden: köp och sälj). Kön syns ovanför fältet – tryck på en sak i kön för att ta bort den. Tryck på marken (eller en fyndighet) = samlingsplats. 👥 visar befolkningen; bygg hus när det är fullt.
 - **🛖 Skydd** (villagers): de springer in i stadshuset eller ett torn. Tryck på "🛖 n ⬆" ovanför byggnaden för att släppa ut dem.
 - **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨).
 

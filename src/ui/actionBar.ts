@@ -4,7 +4,8 @@
 import { settings, directScheme } from '../settings';
 import {
   BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, STANCES, STANCE_LIST, canAfford, missing,
-  type BuildingCategory, type BuildingKind, type Cost, type Stance,
+  UNIT_TYPES, TECHS, TRAINS, RESEARCHES, TRADEABLES, TRADE_AMOUNT, marketBuyPrice, marketSellPrice,
+  type BuildingCategory, type BuildingKind, type Cost, type Stance, type Tradeable,
 } from '../sim/defs';
 import type { ActionMode, Controller } from '../game/controller';
 import { padRect } from '../input/zones';
@@ -13,6 +14,8 @@ interface Slot {
   id?: string;
   icon: string;
   label: string;
+  /** Kostnad som visas under namnet (gråas om den inte går att betala). */
+  cost?: Cost;
   category?: BuildingCategory;
   action?: () => void;
 }
@@ -29,6 +32,10 @@ export class ActionBar {
   private readonly menu: HTMLDivElement;
   private readonly summary: HTMLDivElement;
   private mode: ActionMode | null = null;
+  /** Vad fältet ritades för (läge + markerad byggnad), så att det ritas om när byggnaden byts. */
+  private renderKey = '';
+  private readonly queueRow: HTMLDivElement;
+  private queueKey = '';
   private openCategory: BuildingCategory | null = null;
   private items: { el: HTMLButtonElement; kind: BuildingKind; x: number; y: number }[] = [];
   private dragPointer: number | null = null;
@@ -46,12 +53,17 @@ export class ActionBar {
     this.menu.className = 'build-menu';
     this.summary = document.createElement('div');
     this.summary.className = 'selection-summary';
-    host.append(this.bar, this.menu, this.summary);
+    this.queueRow = document.createElement('div');
+    this.queueRow.className = 'queue-row';
+    host.append(this.bar, this.menu, this.summary, this.queueRow);
   }
 
   update(): void {
     const mode = this.ctrl.actionMode();
-    if (mode !== this.mode) {
+    const p = mode === 'building' ? this.ctrl.structure() : undefined;
+    const key = `${mode}|${p ? `${p.id}:${p.done}` : ''}`;
+    if (key !== this.renderKey) {
+      this.renderKey = key;
       this.mode = mode;
       this.deleteArmedAt = -1;
       this.closeMenu();
@@ -65,6 +77,7 @@ export class ActionBar {
       this.bar.style.bottom = 'auto';
       this.bar.style.top = `${padRect().y0 + 8}px`;
     }
+    this.updateProduction();
     const now = performance.now();
     if (this.deleteArmedAt >= 0 && now - this.deleteArmedAt > 2000) this.deleteArmedAt = -1;
     for (const b of this.bar.querySelectorAll<HTMLElement>('[data-id]')) {
@@ -122,11 +135,27 @@ export class ActionBar {
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
         ];
-      case 'building':
-        return [
-          { id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() },
-          { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
-        ];
+      case 'building': {
+        const p = this.ctrl.structure();
+        const out: Slot[] = [];
+        if (p?.done) {
+          for (const u of TRAINS[p.kind] ?? []) {
+            const d = UNIT_TYPES[u];
+            out.push({ id: `train:${u}`, icon: d.icon, label: d.name, cost: d.cost, action: () => this.ctrl.train(u) });
+          }
+          for (const t of RESEARCHES[p.kind] ?? []) {
+            const d = TECHS[t];
+            out.push({ id: `tech:${t}`, icon: d.icon, label: d.name, cost: d.cost, action: () => this.ctrl.research(t) });
+          }
+          if (p.kind === 'market') {
+            for (const r of TRADEABLES) out.push({ id: `sell:${r}`, icon: RESOURCES[r].icon, label: 'Sälj', cost: {}, action: () => this.ctrl.trade(r, 'sell') });
+            for (const r of TRADEABLES) out.push({ id: `buy:${r}`, icon: RESOURCES[r].icon, label: 'Köp', cost: {}, action: () => this.ctrl.trade(r, 'buy') });
+          }
+        }
+        if (p && p.kind !== 'townCenter') out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
+        out.push({ icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() });
+        return out;
+      }
       case 'ghost':
         return [{ icon: '✕', label: 'Avbryt', action: () => this.ctrl.cancelGhost() }];
       default:
@@ -141,6 +170,10 @@ export class ActionBar {
       b.className = 'action-btn';
       if (slot.id) b.dataset.id = slot.id;
       b.innerHTML = `<span class="icon">${slot.icon}</span><span class="label">${slot.label}</span>`;
+      if (slot.cost) {
+        b.classList.add('has-cost');
+        b.insertAdjacentHTML('beforeend', `<span class="cost">${costText(slot.cost)}</span><span class="badge"></span>`);
+      }
       if (slot.category) {
         const cat = slot.category;
         b.addEventListener('pointerdown', (e) => this.onCategoryDown(e, b, cat));
@@ -152,6 +185,64 @@ export class ActionBar {
         b.addEventListener('click', act);
       }
       this.bar.appendChild(b);
+    }
+  }
+
+  /** Byggnadens knappar och kö: kostnad, antal i kö, klar forskning, marknadspriser. */
+  private updateProduction(): void {
+    const p = this.mode === 'building' ? this.ctrl.structure() : undefined;
+    const world = this.ctrl.world_();
+    const st = p ? world.queueOf(p.id) : null;
+    const stock = this.ctrl.stock();
+    if (p && st) {
+      for (const b of this.bar.querySelectorAll<HTMLElement>('[data-id]')) {
+        const [kind, what] = (b.dataset.id ?? '').split(':');
+        const cost = b.querySelector('.cost');
+        const badge = b.querySelector<HTMLElement>('.badge');
+        if (kind === 'train') {
+          const n = st.queue.filter((q) => q.unit === what).length;
+          if (badge) badge.textContent = n ? String(n) : '';
+          b.classList.toggle('poor', !canAfford(stock, UNIT_TYPES[what as keyof typeof UNIT_TYPES].cost));
+        } else if (kind === 'tech') {
+          const id = what as keyof typeof TECHS;
+          const done = world.techs[0].has(id);
+          const queued = st.queue.some((q) => q.tech === id);
+          b.classList.toggle('done', done);
+          b.classList.toggle('poor', !done && !queued && !canAfford(stock, TECHS[id].cost));
+          if (badge) badge.textContent = done ? '✓' : queued ? '⏳' : '';
+          if (cost) cost.textContent = done ? 'klar' : costText(TECHS[id].cost);
+        } else if (kind === 'sell' || kind === 'buy') {
+          const r = what as Tradeable;
+          const price = world.marketPrices[r];
+          const txt = kind === 'sell' ? `${TRADE_AMOUNT}→${marketSellPrice(price)}🪙` : `${marketBuyPrice(price)}🪙→${TRADE_AMOUNT}`;
+          if (cost && cost.textContent !== txt) cost.textContent = txt;
+          b.classList.toggle('poor', kind === 'sell' ? stock[r] < TRADE_AMOUNT : stock.gold < marketBuyPrice(price));
+        }
+      }
+    }
+    // Kön ovanför fältet: tryck på en sak = ta bort den (pengarna tillbaka).
+    const queue = st?.queue ?? [];
+    const qkey = queue.map((q) => q.unit ?? q.tech).join(',');
+    if (qkey !== this.queueKey) {
+      this.queueKey = qkey;
+      this.queueRow.innerHTML = '';
+      queue.forEach((q, i) => {
+        const el = document.createElement('button');
+        el.className = 'queue-item';
+        el.innerHTML = `<span class="icon">${q.unit ? UNIT_TYPES[q.unit].icon : TECHS[q.tech!].icon}</span><span class="qbar"></span>`;
+        el.addEventListener('click', () => this.ctrl.cancelQueue(i));
+        this.queueRow.appendChild(el);
+      });
+    }
+    this.queueRow.style.display = queue.length ? 'flex' : 'none';
+    if (queue.length && st) {
+      const r = this.bar.getBoundingClientRect();
+      this.queueRow.style.left = `${r.left}px`;
+      this.queueRow.style.top = `${r.top - 50}px`;
+      const first = queue[0];
+      const time = first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time;
+      const bar = this.queueRow.querySelector<HTMLElement>('.qbar');
+      if (bar) bar.style.width = `${Math.min(100, (st.progress / time) * 100)}%`;
     }
   }
 

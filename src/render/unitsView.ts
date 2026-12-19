@@ -22,6 +22,38 @@ const GEO = {
   sSpear: new THREE.CylinderGeometry(0.02, 0.02, 0.95, 4).translate(0.22, 0.45, 0.05),
   sTip: new THREE.ConeGeometry(0.05, 0.14, 4).translate(0.22, 0.98, 0.05),
   sShield: new THREE.BoxGeometry(0.05, 0.3, 0.24).translate(-0.2, 0.3, 0.05),
+  // Svärdsman: svärd och rund sköld.
+  blade: new THREE.BoxGeometry(0.045, 0.42, 0.02).translate(0.23, 0.5, 0.13),
+  guard: new THREE.BoxGeometry(0.15, 0.035, 0.04).translate(0.23, 0.29, 0.13),
+  roundShield: new THREE.CylinderGeometry(0.17, 0.17, 0.04, 8).rotateZ(Math.PI / 2).translate(-0.22, 0.33, 0.05),
+  boss: new THREE.SphereGeometry(0.05, 6, 4).translate(-0.25, 0.33, 0.05),
+  // Spjutbärare: långt spjut, spetsig hjälm, smal sköld.
+  pike: new THREE.CylinderGeometry(0.018, 0.018, 1.3, 4).translate(0.22, 0.6, 0.08),
+  pikeTip: new THREE.ConeGeometry(0.045, 0.16, 4).translate(0.22, 1.33, 0.08),
+  kettle: new THREE.ConeGeometry(0.15, 0.2, 6).translate(0, 0.74, 0),
+  kiteShield: new THREE.BoxGeometry(0.05, 0.38, 0.18).translate(-0.2, 0.32, 0.06),
+  // Bågskytt: luva, båge, koger.
+  aBody: new THREE.CylinderGeometry(0.14, 0.19, 0.44, 6).translate(0, 0.22, 0),
+  hood: new THREE.ConeGeometry(0.14, 0.22, 6).translate(0, 0.7, -0.01),
+  bow: new THREE.TorusGeometry(0.27, 0.018, 4, 12, Math.PI).rotateZ(-Math.PI / 2).translate(-0.17, 0.45, 0.14),
+  bowString: new THREE.CylinderGeometry(0.005, 0.005, 0.54, 3).translate(-0.17, 0.45, 0.14),
+  quiver: new THREE.CylinderGeometry(0.05, 0.05, 0.3, 5).rotateX(0.35).translate(0.08, 0.42, -0.17),
+  quiverArrows: new THREE.ConeGeometry(0.06, 0.08, 5).rotateX(0.35).translate(0.08, 0.6, -0.11),
+  // Spejare: häst med ryttare och lätt lans.
+  horseBody: new THREE.BoxGeometry(0.27, 0.25, 0.66).translate(0, 0.45, 0),
+  horseNeck: new THREE.BoxGeometry(0.16, 0.34, 0.15).rotateX(0.55).translate(0, 0.66, 0.3),
+  horseHead: new THREE.BoxGeometry(0.14, 0.14, 0.27).translate(0, 0.79, 0.45),
+  horseTail: new THREE.BoxGeometry(0.06, 0.26, 0.06).rotateX(-0.4).translate(0, 0.45, -0.37),
+  horseLeg: new THREE.CylinderGeometry(0.04, 0.035, 0.34, 4).translate(0, 0.17, 0),
+  rider: new THREE.CylinderGeometry(0.11, 0.14, 0.3, 6).translate(0, 0.72, -0.04),
+  riderHead: new THREE.IcosahedronGeometry(0.1, 0).translate(0, 0.96, -0.04),
+  riderHelm: new THREE.SphereGeometry(0.112, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.97, -0.04),
+  lance: new THREE.CylinderGeometry(0.016, 0.016, 1.0, 4).rotateX(1.2).translate(0.17, 0.85, 0.2),
+  saddle: new THREE.BoxGeometry(0.3, 0.06, 0.26).translate(0, 0.6, -0.04),
+  /** Pil i luften. */
+  arrow: new THREE.BoxGeometry(0.025, 0.025, 0.42),
+  flagPole: new THREE.CylinderGeometry(0.025, 0.025, 0.9, 4).translate(0, 0.45, 0),
+  flag: new THREE.BoxGeometry(0.02, 0.22, 0.32).translate(0, 0.75, 0.16),
   dPost: new THREE.CylinderGeometry(0.05, 0.05, 0.75, 5).translate(0, 0.37, 0),
   dBody: new THREE.CylinderGeometry(0.17, 0.2, 0.36, 6).translate(0, 0.45, 0),
   dHead: new THREE.IcosahedronGeometry(0.12, 0).translate(0, 0.74, 0),
@@ -41,6 +73,11 @@ const MAT = {
   metal: lambert(0x9da3a8),
   straw: lambert(0xd9c27a),
   post: lambert(PALETTE.woodDark),
+  horse: lambert(0x8a5a3a),
+  mane: lambert(0x3b2a1e),
+  leather: lambert(0x7a5634),
+  arrow: lambert(0x5a4632),
+  flagWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
   team: TEAM_COLORS.map((c) => lambert(c)),
   ring: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }),
   hoverRing: new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.7, depthWrite: false }),
@@ -62,6 +99,8 @@ const MAT = {
 interface UnitObj {
   root: THREE.Group;
   body: THREE.Group;
+  /** Hästens ben (galopp). */
+  legs: THREE.Object3D[];
   ring: THREE.Mesh;
   bar: HealthBar;
   carry?: THREE.Mesh;
@@ -101,11 +140,16 @@ export class UnitsView {
   readonly root = new THREE.Group();
   private units = new Map<number, UnitObj>();
   private buildings = new Map<number, BuildingObj>();
+  private arrowMeshes: THREE.Mesh[] = [];
+  private tcSel: THREE.Mesh | null = null;
+  private readonly rallyFlag = createRallyFlag();
   private ghostObj: THREE.Group | null = null;
   private ghostKind: BuildingKind | null = null;
   private pingMeshes: THREE.Mesh[] = [];
 
-  constructor(private world: World) {}
+  constructor(private world: World) {
+    this.root.add(this.rallyFlag);
+  }
 
   setWorld(world: World): void {
     this.world = world;
@@ -142,7 +186,14 @@ export class UnitsView {
       // Små animationer: utfall vid slag, studs vid träff, gung vid bygge.
       // Hugg vid insamling animeras som ett utfall.
       const sinceAttack = Math.min(time - u.lastAttackAt, time - u.lastWorkAt);
-      const lunge = sinceAttack < 0.25 ? Math.sin((sinceAttack / 0.25) * Math.PI) * 0.12 : 0;
+      // Skyttar rycker bakåt när de skjuter, övriga gör ett utfall.
+      const lungeDir = UNIT_TYPES[u.kind].projectileSpeed ? -0.5 : 1;
+      const lunge = sinceAttack < 0.25 ? Math.sin((sinceAttack / 0.25) * Math.PI) * 0.12 * lungeDir : 0;
+      if (o.legs.length) {
+        // Hästen galopperar när den rör sig.
+        const moving = Math.hypot(u.x - u.px, u.z - u.pz) > 1e-3;
+        o.legs.forEach((leg, i) => (leg.rotation.x = moving ? Math.sin(time * 14 + (i % 2 === 0 ? 0 : Math.PI) + (i < 2 ? 0 : 0.8)) * 0.5 : 0));
+      }
       o.body.position.set(Math.sin(u.facing) * lunge, u.isBuilding ? Math.abs(Math.sin(time * 9)) * 0.05 : 0, Math.cos(u.facing) * lunge);
       const sinceHit = time - u.lastHitAt;
       const squash = sinceHit < 0.15 ? 1 - Math.sin((sinceHit / 0.15) * Math.PI) * 0.15 : 1;
@@ -225,6 +276,50 @@ export class UnitsView {
       });
     }
 
+    // --- Pilar i luften: båge från skytten till målet ---
+    const projs = this.world.projectiles;
+    while (this.arrowMeshes.length < projs.length) {
+      const m = new THREE.Mesh(GEO.arrow, MAT.arrow);
+      this.arrowMeshes.push(m);
+      this.root.add(m);
+    }
+    this.arrowMeshes.forEach((m, i) => {
+      const p = projs[i];
+      m.visible = !!p;
+      if (!p) return;
+      const x = p.px + (p.x - p.px) * alpha;
+      const z = p.pz + (p.z - p.pz) * alpha;
+      const t = this.world.unitById(p.targetId);
+      const done = Math.hypot(x - p.fromX, z - p.fromZ);
+      const left = t ? Math.hypot(t.x - x, t.z - z) : 0;
+      const f = done / Math.max(0.01, done + left);
+      const arc = Math.sin(f * Math.PI) * Math.min(1.2, (done + left) * 0.18);
+      m.position.set(x, heightAt(map, x, z) + 0.55 + arc, z);
+      const dx = p.x - p.px;
+      const dz = p.z - p.pz;
+      m.rotation.set(0, Math.atan2(dx, dz), 0);
+      m.rotateX(-Math.cos(f * Math.PI) * 0.6); // näsan upp i början, ner på slutet
+    });
+
+    // --- Markerat stadshus och samlingsplats ---
+    const tc = selectedBuilding !== null && selectedBuilding < 0 ? this.world.producerById(selectedBuilding) : undefined;
+    if (tc) {
+      if (!this.tcSel) {
+        this.tcSel = createBuildingSelection(tc.size);
+        this.root.add(this.tcSel);
+      }
+      this.tcSel.visible = true;
+      this.tcSel.position.set(tc.tx + tc.size / 2, footprintHeight(this.world, tc.tx, tc.tz, tc.size) + 0.04, tc.tz + tc.size / 2);
+    } else if (this.tcSel) {
+      this.tcSel.visible = false;
+    }
+    const rally = selectedBuilding !== null ? this.world.queueOf(selectedBuilding).rally : null;
+    this.rallyFlag.visible = !!rally;
+    if (rally) {
+      this.rallyFlag.position.set(rally.x, heightAt(map, rally.x, rally.z), rally.z);
+      this.rallyFlag.rotation.y = Math.sin(time * 2) * 0.25;
+    }
+
     // --- Order-markeringar ---
     const now = performance.now();
     while (this.pingMeshes.length < pings.length) {
@@ -262,6 +357,9 @@ export class UnitsView {
   }
 }
 
+/** Hälsostapelns höjd per enhetstyp. */
+const BAR_Y: Record<UnitKind, number> = { villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, scout: 1.3, dummy: 1.05 };
+
 function createUnit(kind: UnitKind, owner: number): UnitObj {
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -276,13 +374,46 @@ function createUnit(kind: UnitKind, owner: number): UnitObj {
     add(GEO.vHead, MAT.skin);
     add(GEO.vHat, team);
     add(GEO.vTool, MAT.tool);
-  } else if (kind === 'soldier') {
+  } else if (kind === 'swordsman') {
     add(GEO.sBody, team);
     add(GEO.sHead, MAT.skin);
     add(GEO.sHelm, MAT.metal);
-    add(GEO.sSpear, MAT.tool);
-    add(GEO.sTip, MAT.metal);
-    add(GEO.sShield, team);
+    add(GEO.blade, MAT.metal);
+    add(GEO.guard, MAT.tool);
+    add(GEO.roundShield, team);
+    add(GEO.boss, MAT.metal);
+  } else if (kind === 'spearman') {
+    add(GEO.sBody, team);
+    add(GEO.sHead, MAT.skin);
+    add(GEO.kettle, MAT.metal);
+    add(GEO.pike, MAT.tool);
+    add(GEO.pikeTip, MAT.metal);
+    add(GEO.kiteShield, team);
+  } else if (kind === 'archer') {
+    add(GEO.aBody, team);
+    add(GEO.sHead, MAT.skin);
+    add(GEO.hood, MAT.tunic);
+    add(GEO.bow, MAT.tool);
+    add(GEO.bowString, MAT.straw);
+    add(GEO.quiver, MAT.leather);
+    add(GEO.quiverArrows, MAT.straw);
+  } else if (kind === 'scout') {
+    add(GEO.horseBody, MAT.horse);
+    add(GEO.horseNeck, MAT.horse);
+    add(GEO.horseHead, MAT.horse);
+    add(GEO.horseTail, MAT.mane);
+    for (const [x, z] of [[-0.09, 0.24], [0.09, 0.24], [-0.09, -0.24], [0.09, -0.24]]) {
+      const leg = new THREE.Mesh(GEO.horseLeg, MAT.horse);
+      leg.position.set(x, 0, z);
+      leg.castShadow = true;
+      leg.userData.leg = true;
+      body.add(leg);
+    }
+    add(GEO.saddle, team);
+    add(GEO.rider, team);
+    add(GEO.riderHead, MAT.skin);
+    add(GEO.riderHelm, MAT.metal);
+    add(GEO.lance, MAT.tool);
   } else {
     add(GEO.dPost, MAT.post);
     add(GEO.dBody, MAT.straw);
@@ -303,9 +434,13 @@ function createUnit(kind: UnitKind, owner: number): UnitObj {
   ring.renderOrder = 2;
   root.add(ring);
   const bar = new HealthBar();
-  bar.group.position.y = kind === 'dummy' ? 1.05 : kind === 'soldier' ? 1.15 : 0.9;
+  bar.group.position.y = BAR_Y[kind];
   root.add(bar.group);
-  return { root, body, ring, bar, carry };
+  const legs: THREE.Object3D[] = [];
+  body.traverse((c) => {
+    if (c.userData.leg) legs.push(c);
+  });
+  return { root, body, ring, bar, carry, legs };
 }
 
 function createBuildingObj(b: Building): BuildingObj {
@@ -583,6 +718,7 @@ const STYLES: Partial<Record<BuildingKind, Style>> = {
   barracks: { wallH: 0.95, roof: 'gable', wall: PALETTE.stoneLight, roofH: 0.8 },
   archery: { wallH: 0.8, roof: 'gable', wall: PALETTE.wood, roofH: 0.75 },
   stable: { wallH: 0.7, roof: 'gable', wall: PALETTE.woodDark, roofH: 0.7 },
+  blacksmith: { wallH: 0.75, roof: 'gable', wall: PALETTE.stoneLight, roofH: 0.55 },
   tower: { wallH: 2.1, roof: 'pyramid', wall: PALETTE.stoneLight, roofH: 0.7 },
 };
 
@@ -598,6 +734,15 @@ function buildGeneric(k: Kit, kind: BuildingKind, team: number): void {
     roof.rotation.y = Math.PI / 4;
   } else {
     k.gable(w + 0.25, w + 0.2, st.roofH, team, 0, roofY, 0);
+  }
+  if (kind === 'blacksmith') {
+    // Smedja: stor skorsten med glöd, städ och vattenho framför.
+    k.box(0.4, 1.2, 0.4, C.stone, w / 2 - 0.3, FOOT, -w / 2 + 0.3, 'roof');
+    k.box(0.26, 0.08, 0.26, 0x3a3330, w / 2 - 0.3, FOOT + 1.2, -w / 2 + 0.3, 'roof');
+    k.box(0.5, 0.3, 0.04, 0xff8a3c, -0.3, FOOT + 0.12, w / 2 + 0.01, 'wall'); // glöd från ässjan
+    k.box(0.22, 0.22, 0.16, 0x3a3330, 0.35, FOOT, w / 2 + 0.35, 'roof'); // städets fot
+    k.box(0.34, 0.08, 0.16, C.metal, 0.35, FOOT + 0.22, w / 2 + 0.35, 'roof'); // städ
+    k.box(0.42, 0.18, 0.22, C.woodDark, -0.4, FOOT, w / 2 + 0.4, 'roof'); // vattenho
   }
   if (kind === 'barracks' || kind === 'tower') {
     k.box(0.06, 0.8, 0.06, PALETTE.woodDark, 0, roofY + st.roofH - 0.2, 0, 'roof');
@@ -626,4 +771,16 @@ function createBuildingSelection(size: number): THREE.Mesh {
   m.position.y = 0.04;
   m.renderOrder = 2;
   return m;
+}
+
+/** Flagga vid samlingsplatsen för markerad byggnad. */
+function createRallyFlag(): THREE.Group {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(GEO.flagPole, MAT.post);
+  const flag = new THREE.Mesh(GEO.flag, MAT.flagWhite);
+  pole.castShadow = true;
+  flag.castShadow = true;
+  g.add(pole, flag);
+  g.visible = false;
+  return g;
 }

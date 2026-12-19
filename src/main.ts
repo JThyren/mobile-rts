@@ -266,7 +266,7 @@ function frame(): void {
   buildingCancel.update(now);
   floating.consume(world, now);
   floating.update(now);
-  resourceBar.update(world.stock[0]);
+  resourceBar.update(world.stock[0], ctrl.pop());
   worldView.updateNodes(world.nodeAmount);
   shelterButtons.update();
   contextButton.update();

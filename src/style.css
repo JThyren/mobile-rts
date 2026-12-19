@@ -481,6 +481,70 @@ canvas {
   box-shadow: 0 0 0 3px #ff7a5c;
 }
 
+/* Byggnadens knappar: kostnad under namnet, antal i kö i ett märke */
+.action-btn { position: relative; }
+.action-btn.has-cost { width: 68px; height: 68px; }
+.action-btn .cost {
+  font-size: 9px;
+  margin-top: 1px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.action-btn .badge:empty { display: none; }
+.action-btn .badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #3a3226;
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.action-btn.poor {
+  background: rgba(225, 218, 205, 0.92);
+  color: #8a7f70;
+}
+.action-btn.poor .icon { opacity: 0.45; }
+.action-btn.done {
+  background: rgba(214, 232, 205, 0.92);
+  color: #5a6e50;
+}
+
+/* Kön ovanför fältet: tryck = ta bort (pengarna tillbaka) */
+.queue-row {
+  position: absolute;
+  display: none;
+  gap: 6px;
+  pointer-events: none !important;
+}
+.queue-item {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255, 250, 240, 0.9);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+  font-size: 22px;
+  pointer-events: auto;
+  overflow: hidden;
+  touch-action: none;
+}
+.queue-item .qbar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 5px;
+  width: 0;
+  background: #7bd36b;
+}
+.res-pop.full .res-value { color: #c8402c; }
+
 /* Riv: första trycket gör knappen röd */
 .action-btn.confirm {
   background: #e0553f;

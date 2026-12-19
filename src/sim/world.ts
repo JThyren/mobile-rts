@@ -8,7 +8,10 @@ import {
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
+  TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats,
+  TRADE_AMOUNT, MARKET_START_PRICE, MARKET_PRICE_STEP, MARKET_PRICE_MIN, MARKET_PRICE_MAX, marketBuyPrice, marketSellPrice,
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
+  type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
 } from './defs';
 
 export const TICK_SECONDS = 1 / 20;
@@ -81,6 +84,52 @@ export interface Shelter {
   capacity: number;
 }
 
+/** En sak i en byggnads kö: en enhet att träna eller en uppgradering att forska fram. */
+export type QueueItem = { unit: UnitKind; tech?: undefined } | { tech: TechId; unit?: undefined };
+
+/** Samlingsplats för nya enheter: en punkt, eller en fyndighet (villagers börjar samla där). */
+export interface Rally {
+  x: number;
+  z: number;
+  nodeId: number | null;
+}
+
+/** Produktionen i en byggnad eller ett stadshus (id som för skydd: stadshus negativt). */
+export interface ProducerState {
+  queue: QueueItem[];
+  /** Sekunder som gått på det första i kön. */
+  progress: number;
+  rally: Rally | null;
+}
+
+/** En byggnad eller ett stadshus som kan producera. */
+export interface Producer {
+  id: number;
+  kind: ProducerKind;
+  owner: number;
+  tx: number;
+  tz: number;
+  size: number;
+  /** Färdigbyggd (stadshuset är alltid färdigt). */
+  done: boolean;
+}
+
+/** En pil i luften. Följer målet och gör skadan när den når fram. */
+export interface Projectile {
+  id: number;
+  owner: number;
+  x: number;
+  z: number;
+  px: number;
+  pz: number;
+  /** Höjd när den sköts (för renderingen). */
+  fromX: number;
+  fromZ: number;
+  targetId: number;
+  damage: number;
+  speed: number;
+}
+
 export interface Building {
   id: number;
   kind: BuildingKind;
@@ -103,7 +152,12 @@ export type Command =
   | { type: 'ungarrison'; unitIds: number[]; shelterId: number }
   | { type: 'gather'; unitIds: number[]; nodeId: number }
   | { type: 'setStance'; unitIds: number[]; stance: Stance }
-  | { type: 'deleteBuilding'; unitIds: number[]; buildingId: number };
+  | { type: 'deleteBuilding'; unitIds: number[]; buildingId: number }
+  | { type: 'train'; unitIds: number[]; owner: number; producerId: number; unit: UnitKind }
+  | { type: 'research'; unitIds: number[]; owner: number; producerId: number; tech: TechId }
+  | { type: 'cancelQueue'; unitIds: number[]; owner: number; producerId: number; index: number }
+  | { type: 'setRally'; unitIds: number[]; owner: number; producerId: number; x: number; z: number; nodeId: number | null }
+  | { type: 'trade'; unitIds: number[]; owner: number; resource: Tradeable; action: 'buy' | 'sell' };
 
 const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
@@ -129,6 +183,13 @@ export class World {
   /** Rutan -> fyndighetens id, -1 = ingen. */
   private readonly nodeAtTile: Int32Array;
   events: SimEvent[] = [];
+  /** Färdiga uppgraderingar per spelare. */
+  readonly techs: Set<TechId>[] = [new Set(), new Set()];
+  /** Marknadens priser i guld per parti (gemensamma för alla). */
+  readonly marketPrices: Record<Tradeable, number> = { food: MARKET_START_PRICE, wood: MARKET_START_PRICE, stone: MARKET_START_PRICE };
+  /** Köer och samlingsplatser, per producent-id. */
+  readonly production = new Map<number, ProducerState>();
+  projectiles: Projectile[] = [];
   private nextId = 1;
   private respawns: { at: number; x: number; z: number; owner: number }[] = [];
 
@@ -154,6 +215,71 @@ export class World {
 
   buildingById(id: number): Building | undefined {
     return this.buildings.find((b) => b.id === id);
+  }
+
+  // ---------- Produktion: uppslag ----------
+
+  /** Alla som kan producera: stadshusen (id −(index+1)) och byggnader som tränar eller forskar. */
+  producers(): Producer[] {
+    const out: Producer[] = [];
+    this.map.objects.forEach((o, i) => {
+      if (o.kind === 'townCenter') out.push({ id: -(i + 1), kind: 'townCenter', owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, done: true });
+    });
+    for (const b of this.buildings) {
+      if (TRAINS[b.kind] || RESEARCHES[b.kind] || b.kind === 'market') {
+        out.push({ id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, done: b.progress >= 1 });
+      }
+    }
+    return out;
+  }
+
+  producerById(id: number): Producer | undefined {
+    if (id < 0) {
+      const o = this.map.objects[-id - 1];
+      return o && o.kind === 'townCenter' ? { id, kind: 'townCenter', owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, done: true } : undefined;
+    }
+    const b = this.buildingById(id);
+    return b ? { id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, done: b.progress >= 1 } : undefined;
+  }
+
+  /** Stadshuset på rutan, som producent. */
+  townCenterAtTile(tx: number, tz: number): Producer | undefined {
+    const i = this.map.objects.findIndex((o) => o.kind === 'townCenter' && tx >= o.tx && tx < o.tx + o.size && tz >= o.tz && tz < o.tz + o.size);
+    return i >= 0 ? this.producerById(-(i + 1)) : undefined;
+  }
+
+  /** Kö och samlingsplats (tom om inget beställts). */
+  queueOf(id: number): ProducerState {
+    return this.production.get(id) ?? { queue: [], progress: 0, rally: null };
+  }
+
+  /** Befolkning: alla levande egna enheter (också de i skydd). */
+  popUsed(owner: number): number {
+    let n = 0;
+    for (const u of this.units) if (u.owner === owner && u.kind !== 'dummy') n++;
+    return n;
+  }
+
+  popCap(owner: number): number {
+    let cap = 0;
+    for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === owner) cap += POP_TOWN_CENTER;
+    for (const b of this.buildings) if (b.owner === owner && b.kind === 'house' && b.progress >= 1) cap += POP_HOUSE;
+    return Math.min(POP_MAX, cap);
+  }
+
+  /** Inte redan klar och inte redan i någon kö. */
+  canResearch(owner: number, tech: TechId): boolean {
+    if (this.techs[owner].has(tech)) return false;
+    for (const [id, st] of this.production) {
+      const p = this.producerById(id);
+      if (p && p.owner === owner && st.queue.some((q) => q.tech === tech)) return false;
+    }
+    return true;
+  }
+
+  /** Spelarens värden för en enhetstyp, med uppgraderingarna. */
+  stats(owner: number, kind: UnitKind): UnitStats {
+    return unitStats(kind, this.techs[owner] ?? new Set());
   }
 
   /** Alla skydd: stadshusen och färdiga byggnader med skyddsplatser. */
@@ -204,7 +330,9 @@ export class World {
     const units = cmd.unitIds
       .map((id) => this.unitById(id))
       .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null);
-    const unitless = cmd.type === 'place' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding';
+    const unitless =
+      cmd.type === 'place' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' ||
+      cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade';
     if (units.length === 0 && !unitless) return;
 
     switch (cmd.type) {
@@ -278,6 +406,37 @@ export class World {
       case 'deleteBuilding':
         this.deleteBuilding(cmd.buildingId);
         break;
+      case 'train': {
+        const p = this.producerById(cmd.producerId);
+        if (!p || p.owner !== cmd.owner || !p.done || !(TRAINS[p.kind] ?? []).includes(cmd.unit)) return;
+        this.enqueue(p, { unit: cmd.unit }, UNIT_TYPES[cmd.unit].cost);
+        break;
+      }
+      case 'research': {
+        const p = this.producerById(cmd.producerId);
+        if (!p || p.owner !== cmd.owner || !p.done || !(RESEARCHES[p.kind] ?? []).includes(cmd.tech)) return;
+        if (!this.canResearch(cmd.owner, cmd.tech)) return;
+        this.enqueue(p, { tech: cmd.tech }, TECHS[cmd.tech].cost);
+        break;
+      }
+      case 'cancelQueue': {
+        const p = this.producerById(cmd.producerId);
+        const st = this.production.get(cmd.producerId);
+        if (!p || p.owner !== cmd.owner || !st || cmd.index < 0 || cmd.index >= st.queue.length) return;
+        const [item] = st.queue.splice(cmd.index, 1);
+        this.refund(p.owner, itemCost(item));
+        if (cmd.index === 0) st.progress = 0;
+        break;
+      }
+      case 'setRally': {
+        const p = this.producerById(cmd.producerId);
+        if (!p || p.owner !== cmd.owner) return;
+        this.stateOf(p.id).rally = { x: cmd.x, z: cmd.z, nodeId: cmd.nodeId };
+        break;
+      }
+      case 'trade':
+        this.trade(cmd.owner, cmd.resource, cmd.action);
+        break;
       case 'gather': {
         const n = this.nodes[cmd.nodeId];
         if (!n || n.amount <= 0) return;
@@ -317,6 +476,8 @@ export class World {
     }
     for (const u of this.units) if (u.garrisonedIn === null) this.updateUnit(u, dt);
     this.separate();
+    this.updateProjectiles(dt);
+    this.updateProduction(dt);
 
     const dead = this.units.filter((u) => u.hp <= 0);
     if (dead.length) {
@@ -355,8 +516,10 @@ export class World {
     for (let i = 0; i < 6; i++) {
       const row = Math.floor(i / 3);
       const col = (i % 3) - 1;
-      this.spawnNear('soldier', 0, p.tx + dx * (5 + row) + px * col, p.tz + dz * (5 + row) + pz * col);
+      this.spawnNear('swordsman', 0, p.tx + dx * (5 + row) + px * col, p.tz + dz * (5 + row) + pz * col);
     }
+    // En spejare, som i AoE2.
+    this.spawnNear('scout', 0, p.tx + dx * 7 - px * 2, p.tz + dz * 7 - pz * 2);
     // Träningsdockor (fiende) en bit ut mot mitten.
     for (let i = 0; i < 4; i++) {
       const off = (i - 1.5) * 1.6;
@@ -387,6 +550,7 @@ export class World {
     const b = this.buildingById(id);
     if (!b || b.progress >= 1) return;
     this.buildings = this.buildings.filter((o) => o !== b);
+    this.production.delete(b.id);
     // Full återbetalning.
     const cost = BUILDING_TYPES[b.kind].cost;
     for (const k of RESOURCE_KINDS) this.stock[b.owner][k] += cost[k] ?? 0;
@@ -489,16 +653,21 @@ export class World {
           break;
         }
         const tdef = UNIT_TYPES[t.kind];
+        const range = this.stats(u.owner, u.kind).range;
         const edge = dist(u, t) - def.radius - tdef.radius;
-        if (edge <= def.range + 0.05) {
+        if (edge <= range + 0.05) {
           u.path = [];
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
           if (u.cooldown === 0) {
-            const hu = heightAt(this.map, u.x, u.z);
-            const ht = heightAt(this.map, t.x, t.z);
-            const bonus = hu - ht >= HEIGHT_BONUS_MIN_DIFF ? HEIGHT_BONUS_FACTOR : 1;
-            t.hp -= def.damage * bonus;
-            t.lastHitAt = this.time;
+            const dmg = this.damageFor(u, t);
+            if (def.projectileSpeed) {
+              this.projectiles.push({
+                id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
+                targetId: t.id, damage: dmg, speed: def.projectileSpeed,
+              });
+            } else {
+              this.hit(t, dmg);
+            }
             u.lastAttackAt = this.time;
             u.cooldown = def.cooldown;
           }
@@ -510,9 +679,9 @@ export class World {
           }
           this.followPath(u, dt);
           // Vägen tog slut strax utom räckhåll (målet står vid ett hinder): sista biten rakt fram.
-          if (u.path.length === 0 && edge < 1) {
+          if (u.path.length === 0 && edge < range + 1) {
             const d = dist(u, t) || 1;
-            const step = Math.min(def.speed * dt, edge - def.range);
+            const step = Math.min(def.speed * dt, edge - range);
             u.x += ((t.x - u.x) / d) * step;
             u.z += ((t.z - u.z) / d) * step;
           }
@@ -801,6 +970,141 @@ export class World {
     });
   }
 
+  // ---------- Produktion ----------
+
+  private stateOf(id: number): ProducerState {
+    let st = this.production.get(id);
+    if (!st) {
+      st = { queue: [], progress: 0, rally: null };
+      this.production.set(id, st);
+    }
+    return st;
+  }
+
+  /** Lägger något i kön. Betalas direkt (som i AoE2); tillbaka om det tas ur kön. */
+  private enqueue(p: Producer, item: QueueItem, cost: Cost): void {
+    const st = this.stateOf(p.id);
+    if (st.queue.length >= QUEUE_MAX) return;
+    const stock = this.stock[p.owner];
+    if (!canAfford(stock, cost)) return;
+    for (const k of RESOURCE_KINDS) stock[k] -= cost[k] ?? 0;
+    st.queue.push(item);
+  }
+
+  private refund(owner: number, cost: Cost): void {
+    for (const k of RESOURCE_KINDS) this.stock[owner][k] += cost[k] ?? 0;
+  }
+
+  private updateProduction(dt: number): void {
+    for (const [id, st] of this.production) {
+      const item = st.queue[0];
+      if (!item) continue;
+      const p = this.producerById(id);
+      if (!p || !p.done) continue;
+      // Fullt i befolkningen: enheten väntar (forskning går ändå).
+      if (item.unit && this.popUsed(p.owner) >= this.popCap(p.owner)) continue;
+      st.progress += dt;
+      const time = item.unit ? UNIT_TYPES[item.unit].trainTime : TECHS[item.tech!].time;
+      if (st.progress < time) continue;
+      st.queue.shift();
+      st.progress = 0;
+      if (item.unit) this.spawnFrom(p, st, item.unit);
+      else this.techs[p.owner].add(item.tech!);
+    }
+  }
+
+  /** Ny enhet vid byggnaden; går till samlingsplatsen (villagers på en fyndighet börjar samla). */
+  private spawnFrom(p: Producer, st: ProducerState, kind: UnitKind): void {
+    const cx = p.tx + p.size / 2;
+    const cz = p.tz + p.size / 2;
+    // Ut på den sida som vetter mot samlingsplatsen, annars framsidan (+z, mot kameran).
+    const r = st.rally;
+    let ax = 0;
+    let az = 1;
+    if (r) {
+      const l = Math.hypot(r.x - cx, r.z - cz);
+      if (l > 0.01) {
+        ax = (r.x - cx) / l;
+        az = (r.z - cz) / l;
+      }
+    }
+    const t = nearestFreeTile(this.grid, Math.floor(cx + ax * (p.size / 2 + 0.6)), Math.floor(cz + az * (p.size / 2 + 0.6)));
+    if (!t) return;
+    const u = this.spawnUnit(kind, p.owner, t.x + 0.5, t.z + 0.5);
+    u.facing = Math.atan2(ax, az);
+    if (!r) return;
+    const n = r.nodeId !== null ? this.nodes[r.nodeId] : null;
+    if (kind === 'villager' && n) {
+      const target = n.amount > 0 && this.hasFreeSide(n.tx, n.tz) ? n : this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS);
+      if (target) {
+        this.startOrder(u, { type: 'gather', nodeId: target.id, phase: 'go' });
+        return;
+      }
+    }
+    this.startOrder(u, { type: 'move', x: r.x, z: r.z, attackMove: false });
+  }
+
+  // ---------- Marknaden ----------
+
+  private trade(owner: number, res: Tradeable, action: 'buy' | 'sell'): void {
+    const hasMarket = this.buildings.some((b) => b.owner === owner && b.kind === 'market' && b.progress >= 1);
+    if (!hasMarket) return;
+    const stock = this.stock[owner];
+    const price = this.marketPrices[res];
+    if (action === 'buy') {
+      const cost = marketBuyPrice(price);
+      if (stock.gold < cost) return;
+      stock.gold -= cost;
+      stock[res] += TRADE_AMOUNT;
+      this.marketPrices[res] = Math.min(MARKET_PRICE_MAX, price + MARKET_PRICE_STEP);
+    } else {
+      if (stock[res] < TRADE_AMOUNT) return;
+      stock[res] -= TRADE_AMOUNT;
+      stock.gold += marketSellPrice(price);
+      this.marketPrices[res] = Math.max(MARKET_PRICE_MIN, price - MARKET_PRICE_STEP);
+    }
+  }
+
+  // ---------- Strid ----------
+
+  /** Skada från a på t: max(1, skada − rustning) + klassbonus, gånger höjdbonus. */
+  private damageFor(a: Unit, t: Unit): number {
+    const ad = UNIT_TYPES[a.kind];
+    const as = this.stats(a.owner, a.kind);
+    const ts = this.stats(t.owner, t.kind);
+    const armor = ad.attackType === 'melee' ? ts.meleeArmor : ts.pierceArmor;
+    const bonus = ad.bonus?.[UNIT_TYPES[t.kind].class] ?? 0;
+    const hu = heightAt(this.map, a.x, a.z);
+    const ht = heightAt(this.map, t.x, t.z);
+    const height = hu - ht >= HEIGHT_BONUS_MIN_DIFF ? HEIGHT_BONUS_FACTOR : 1;
+    return (Math.max(1, as.damage - armor) + bonus) * height;
+  }
+
+  private hit(t: Unit, damage: number): void {
+    t.hp -= damage;
+    t.lastHitAt = this.time;
+  }
+
+  private updateProjectiles(dt: number): void {
+    const keep: Projectile[] = [];
+    for (const p of this.projectiles) {
+      p.px = p.x;
+      p.pz = p.z;
+      const t = this.unitById(p.targetId);
+      if (!t || t.hp <= 0 || t.garrisonedIn !== null) continue; // målet borta: pilen försvinner
+      const d = Math.hypot(t.x - p.x, t.z - p.z);
+      const step = p.speed * dt;
+      if (d <= step) {
+        this.hit(t, p.damage);
+        continue;
+      }
+      p.x += ((t.x - p.x) / d) * step;
+      p.z += ((t.z - p.z) / d) * step;
+      keep.push(p);
+    }
+    this.projectiles = keep;
+  }
+
   // ---------- Hållningar ----------
 
   /** Hur långt bort enheten själv upptäcker fiender, efter hållning. 0 = aldrig. */
@@ -811,9 +1115,10 @@ export class World {
       case 'standGround':
         // Vapnets räckvidd (kant till kant) + egen radie + en typisk målradie,
         // så att allt den ser också går att slå utan att flytta sig.
-        return def.range + def.radius + 0.3;
+        return this.stats(u.owner, u.kind).range + def.radius + 0.3;
       case 'defensive':
-        return def.aggro * DEFENSIVE_AGGRO_FACTOR;
+        // Skyttar skjuter ändå på allt inom räckhåll.
+        return Math.max(def.aggro * DEFENSIVE_AGGRO_FACTOR, this.stats(u.owner, u.kind).range + def.radius + 0.3);
       default:
         return def.aggro;
     }
@@ -825,7 +1130,7 @@ export class World {
     switch (u.stance) {
       case 'standGround':
         // Rör sig aldrig: utom räckhåll = släpp.
-        return dist(u, t) - def.radius - UNIT_TYPES[t.kind].radius > def.range + 0.05;
+        return dist(u, t) - def.radius - UNIT_TYPES[t.kind].radius > this.stats(u.owner, u.kind).range + 0.05;
       case 'defensive':
         return dist(u, u.chaseFrom) > DEFENSIVE_LEASH || dist(u, t) > this.aggroRadius(u) * 1.6;
       default:
@@ -858,6 +1163,9 @@ export class World {
       return;
     }
     this.ungarrison(b.id);
+    // Det som låg i kön betalas tillbaka (som i AoE2).
+    for (const item of this.production.get(b.id)?.queue ?? []) this.refund(b.owner, itemCost(item));
+    this.production.delete(b.id);
     this.buildings = this.buildings.filter((o) => o !== b);
     this.freeFootprint(b);
   }
@@ -1007,4 +1315,8 @@ function formationSlots(n: number): [number, number][] {
   }
   slots.sort((a, b) => a[0] ** 2 + a[1] ** 2 - (b[0] ** 2 + b[1] ** 2));
   return slots.slice(0, n);
+}
+
+function itemCost(item: QueueItem): Cost {
+  return item.unit ? UNIT_TYPES[item.unit].cost : TECHS[item.tech!].cost;
 }

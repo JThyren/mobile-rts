@@ -7,8 +7,11 @@ import type { CameraRig } from '../render/cameraRig';
 import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
-import { BUILDING_TYPES, UNIT_TYPES, RESOURCES, canAfford, type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance } from '../sim/defs';
-import type { Building, Command, ResourceNode, Unit, World } from '../sim/world';
+import {
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, canAfford, isMilitary,
+  type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
+} from '../sim/defs';
+import type { Building, Command, Producer, ResourceNode, Unit, World } from '../sim/world';
 
 export const PLAYER = 0;
 
@@ -109,8 +112,8 @@ export class Controller {
       const s = this.screenPos(u);
       return inRect(r, s.x, s.y);
     });
-    if (settings.boxSoldierPriority && inside.some((u) => u.kind === 'soldier')) {
-      return inside.filter((u) => u.kind === 'soldier');
+    if (settings.boxSoldierPriority && inside.some((u) => isMilitary(u.kind))) {
+      return inside.filter((u) => isMilitary(u.kind));
     }
     return inside;
   }
@@ -154,16 +157,63 @@ export class Controller {
 
   // ---------- Byggnader ----------
 
-  private selectBuilding(b: Building): void {
+  /** Markerar en byggnad eller ett stadshus (id som för producenter: stadshus negativt). */
+  private selectBuilding(id: number): void {
     this.selection.clear();
     this.ghost = null;
     this.armed = null;
-    this.selectedBuilding = b.id;
+    this.selectedBuilding = id;
     buzz(6);
   }
 
+  /** Den markerade byggnaden (inte stadshuset). */
   building(): Building | undefined {
-    return this.selectedBuilding === null ? undefined : this.world.buildingById(this.selectedBuilding);
+    return this.selectedBuilding === null || this.selectedBuilding < 0 ? undefined : this.world.buildingById(this.selectedBuilding);
+  }
+
+  /** Den markerade byggnaden eller stadshuset, som producent (byggnader som inte producerar ger också svar). */
+  structure(): Producer | undefined {
+    return this.selectedBuilding === null ? undefined : this.world.producerById(this.selectedBuilding);
+  }
+
+  // ---------- Produktion ----------
+
+  train(unit: UnitKind): void {
+    const p = this.structure();
+    if (!p) return;
+    if (!canAfford(this.stock(), UNIT_TYPES[unit].cost)) {
+      buzz([20, 40, 20]);
+      return;
+    }
+    this.issue({ type: 'train', unitIds: [], owner: PLAYER, producerId: p.id, unit });
+  }
+
+  research(tech: TechId): void {
+    const p = this.structure();
+    if (!p) return;
+    if (!canAfford(this.stock(), TECHS[tech].cost)) {
+      buzz([20, 40, 20]);
+      return;
+    }
+    this.issue({ type: 'research', unitIds: [], owner: PLAYER, producerId: p.id, tech });
+  }
+
+  cancelQueue(index: number): void {
+    const p = this.structure();
+    if (p) this.issue({ type: 'cancelQueue', unitIds: [], owner: PLAYER, producerId: p.id, index });
+  }
+
+  trade(resource: Tradeable, action: 'buy' | 'sell'): void {
+    this.issue({ type: 'trade', unitIds: [], owner: PLAYER, resource, action });
+  }
+
+  /** Spelarens befolkning: använd / tak. */
+  pop(): { used: number; cap: number } {
+    return { used: this.world.popUsed(PLAYER), cap: this.world.popCap(PLAYER) };
+  }
+
+  world_(): World {
+    return this.world;
   }
 
   /** River den markerade byggnaden (ofärdig = avbryts med pengarna tillbaka). */
@@ -235,22 +285,20 @@ export class Controller {
   actionMode(): ActionMode {
     if (this.ghost) return 'ghost';
     const units = this.selectedUnits();
-    if (units.length === 0) return this.building() ? 'building' : 'none';
-    return units.some((u) => u.kind === 'villager') && !units.some((u) => u.kind === 'soldier') ? 'villager' : 'soldier';
+    if (units.length === 0) return this.structure() ? 'building' : 'none';
+    return units.some((u) => u.kind === 'villager') && !units.some((u) => isMilitary(u.kind)) ? 'villager' : 'soldier';
   }
 
   selectionSummary(): string {
     const units = this.selectedUnits();
-    if (units.length === 0) {
-      const b = this.building();
-      if (!b) return '';
-      const def = BUILDING_TYPES[b.kind];
-      return b.progress < 1 ? `${def.icon} ${def.name} – byggs ${Math.floor(b.progress * 100)} %` : `${def.icon} ${def.name}`;
-    }
-    const s = units.filter((u) => u.kind === 'soldier').length;
-    const v = units.filter((u) => u.kind === 'villager').length;
+    if (units.length === 0) return this.structureSummary();
     const parts: string[] = [];
-    if (s) parts.push(`${s} ${s === 1 ? 'soldat' : 'soldater'}`);
+    for (const kind of Object.keys(UNIT_TYPES) as UnitKind[]) {
+      if (!isMilitary(kind)) continue;
+      const n = units.filter((u) => u.kind === kind).length;
+      if (n) parts.push(`${n} ${n === 1 ? UNIT_TYPES[kind].name.toLowerCase() : UNIT_TYPES[kind].plural}`);
+    }
+    const v = units.filter((u) => u.kind === 'villager').length;
     if (v) {
       // Vad villagers gör: t.ex. "5 villagers – 🪵 2 · 🍖 2 · 🪙 1".
       const jobs = new Map<string, number>();
@@ -264,6 +312,27 @@ export class Controller {
     }
     return parts.join(' · ');
   }
+
+  /** Text för markerad byggnad: namn, bygge eller vad som tränas. */
+  private structureSummary(): string {
+    const p = this.structure();
+    if (!p) return '';
+    const { icon, name } = structureLabel(p.kind);
+    const b = this.building();
+    if (b && b.progress < 1) return `${icon} ${name} – byggs ${Math.floor(b.progress * 100)} %`;
+    const st = this.world.queueOf(p.id);
+    const first = st.queue[0];
+    if (!first) return `${icon} ${name}${TRAINS[p.kind] ? ' – tryck på marken för samlingsplats' : ''}`;
+    const what = first.unit ? UNIT_TYPES[first.unit].name : TECHS[first.tech!].name;
+    const time = first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time;
+    const pop = this.pop();
+    const housed = first.unit && pop.used >= pop.cap;
+    const more = st.queue.length > 1 ? ` · ${st.queue.length - 1} till i kö` : '';
+    return housed
+      ? `${icon} ${name} – 👥 fullt (${pop.used}/${pop.cap}), bygg hus${more}`
+      : `${icon} ${name} – ${what} ${Math.floor((st.progress / time) * 100)} %${more}`;
+  }
+
 
   /** Vad kontextknappen skulle göra just nu, med korshåret som mål. */
   resolveContext(): ContextInfo | null {
@@ -369,11 +438,28 @@ export class Controller {
     const tapped = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
     if (tapped && tapped.owner === PLAYER && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
       // Tryck på egen byggnad markerar den (utom när villagers ska bygga på den).
-      this.selectBuilding(tapped);
+      this.selectBuilding(tapped.id);
       this.lastTap = `markera ${BUILDING_TYPES[tapped.kind].name.toLowerCase()}`;
       return;
     }
+    const tc = this.world.townCenterAtTile(Math.floor(ground.x), Math.floor(ground.z));
+    if (tc && tc.owner === PLAYER) {
+      this.selectBuilding(tc.id);
+      this.lastTap = 'markera stadshus';
+      return;
+    }
     if (this.selection.size === 0) {
+      // Markerad byggnad som tränar: tryck på marken = samlingsplats (på en fyndighet börjar villagers samla).
+      const p = this.structure();
+      if (p && p.done && TRAINS[p.kind]) {
+        const n = this.nodeNearScreen(sx, sy, 28);
+        const x = n ? n.tx + 0.5 : ground.x;
+        const z = n ? n.tz + 0.5 : ground.z;
+        this.issue({ type: 'setRally', unitIds: [], owner: PLAYER, producerId: p.id, x, z, nodeId: n ? n.id : null });
+        this.ping(x, z, n ? RESOURCES[n.resource].color : 0xffffff);
+        this.lastTap = 'samlingsplats';
+        return;
+      }
       this.selectedBuilding = null;
       this.lastTap = 'mark, inget markerat';
       return;
@@ -612,7 +698,7 @@ export class Controller {
   update(): void {
     // Döda enheter och enheter som gått in i ett skydd tas bort ur markeringen.
     for (const id of this.selection) if (!(this.world.unitById(id)?.garrisonedIn === null)) this.selection.delete(id);
-    if (this.selectedBuilding !== null && !this.building()) this.selectedBuilding = null;
+    if (this.selectedBuilding !== null && !this.structure()) this.selectedBuilding = null;
     this.updateGhost();
     const now = performance.now();
     this.pings = this.pings.filter((p) => now - p.at < 700);
@@ -666,4 +752,9 @@ export class Controller {
 
 function buzz(pattern: number | number[]): void {
   if (settings.orderHaptics) navigator.vibrate?.(pattern);
+}
+
+/** Namn och ikon för en byggnad eller ett stadshus. */
+export function structureLabel(kind: ProducerKind): { icon: string; name: string } {
+  return kind === 'townCenter' ? { icon: '🏰', name: 'Stadshus' } : { icon: BUILDING_TYPES[kind].icon, name: BUILDING_TYPES[kind].name };
 }
