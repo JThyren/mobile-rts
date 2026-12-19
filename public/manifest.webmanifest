@@ -3,7 +3,12 @@
   "short_name": "RTS",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#e9dcc3",
-  "theme_color": "#e9dcc3",
-  "start_url": "./"
+  "background_color": "#f2e6cf",
+  "theme_color": "#f2e6cf",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
 }
