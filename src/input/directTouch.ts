@@ -29,19 +29,18 @@ interface Finger {
   restT: number;
   /** Fingret rör sig (styr) – annars är det ett ankare vars darrningar ignoreras. */
   engaged: boolean;
-  /** Utjämnad hastighet i px/s (för acceleration). */
-  speed: number;
-  lastX: number;
-  lastY: number;
-  lastT: number;
+  /** Fingrets senaste lägen (för glidningens hastighet). */
+  hist: { t: number; x: number; y: number }[];
 }
 
 /** Glidhastighet över denna gräns räknas som "kartan rör sig" – trycket bromsar då bara. */
 const BRAKE_SPEED = 1.5;
-/** Acceleration: under denna fingerhastighet (px/s) gäller bara grundförstärkningen. */
-const ACCEL_START_PX_S = 150;
-/** Acceleration: förstärkningen blir högst så här många gånger grundförstärkningen. */
-const ACCEL_MAX_FACTOR = 5;
+/** Glidningens hastighet mäts över fingrets senaste rörelse under så här lång tid (ms). */
+const FLICK_WINDOW_MS = 100;
+/** Kortaste tid hastigheten delas med (s) – ett enstaka ryck ger då ingen hastighetstopp. */
+const FLICK_MIN_SPAN_S = 0.05;
+/** Stod fingret still så här länge (ms) innan det lyftes blir det ingen glidning. */
+const FLICK_STALE_MS = 60;
 /** Ett finger som hållit sig inom darrningsradien så här länge (ms) blir ett ankare. */
 const ANCHOR_REST_MS = 200;
 
@@ -51,7 +50,6 @@ export class DirectTouch {
   private wasGliding = false;
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
-  private samples: { t: number; dx: number; dz: number }[] = [];
   private readonly el: HTMLDivElement;
 
   constructor(layer: HTMLElement, private readonly rig: CameraRig, private readonly ctrl: Controller) {
@@ -73,7 +71,7 @@ export class DirectTouch {
     const f: Finger = {
       x, y, startX: x, startY: y, t,
       panX: x, panY: y, restX: x, restY: y, restT: t, engaged: false,
-      speed: 0, lastX: x, lastY: y, lastT: t,
+      hist: [{ t, x, y }],
     };
     this.fingers.set(e.pointerId, f);
     if (this.fingers.size === 1) {
@@ -87,7 +85,6 @@ export class DirectTouch {
     if (this.mode !== 'pan') {
       // Det som första fingret höll på med avbryts; alla fingrar börjar panorera härifrån.
       this.mode = 'pan';
-      this.samples = [];
       for (const o of this.fingers.values()) this.resetPanTracking(o, t);
     }
   }
@@ -118,6 +115,8 @@ export class DirectTouch {
     const f = this.fingers.get(e.pointerId);
     if (!f) return;
     const rect = this.currentRect();
+    // Glidningen räknas ut medan fingret fortfarande finns med (rör sig båda fingrarna delar de på farten).
+    const glide = this.mode === 'pan' && e.type === 'pointerup' ? this.flickVelocity(e.timeStamp) : null;
     this.fingers.delete(e.pointerId);
     const cancelled = e.type !== 'pointerup';
 
@@ -137,7 +136,7 @@ export class DirectTouch {
         break;
       case 'pan':
         // Panoreringen slutar när första fingret lyfts. Lyftes styrtummen i rörelse glider kartan vidare.
-        if (!cancelled) this.startGlide(e.timeStamp);
+        if (glide) this.rig.setGlide(glide.x, glide.z);
         // Finger som är kvar (ankaret) ignoreras tills det lyfts – eller tills ett finger till sätts ner.
         this.mode = this.fingers.size === 0 ? 'idle' : 'consumed';
         break;
@@ -175,11 +174,11 @@ export class DirectTouch {
   }
 
   private resetPanTracking(f: Finger, now: number): void {
-    f.panX = f.restX = f.lastX = f.x;
-    f.panY = f.restY = f.lastY = f.y;
-    f.restT = f.lastT = now;
+    f.panX = f.restX = f.x;
+    f.panY = f.restY = f.y;
+    f.restT = now;
     f.engaged = false;
-    f.speed = 0;
+    f.hist = [{ t: now, x: f.x, y: f.y }];
   }
 
   /** Fingret rör sig just nu (och är alltså inte ett ankare). */
@@ -189,12 +188,8 @@ export class DirectTouch {
 
   /** Flyttar kartan med ett fingers egen rörelse. */
   private panWith(f: Finger, now: number): void {
-    const dt = Math.max(1, now - f.lastT) / 1000;
-    const step = Math.hypot(f.x - f.lastX, f.y - f.lastY);
-    f.speed += (step / dt - f.speed) * Math.min(1, dt / 0.05);
-    f.lastX = f.x;
-    f.lastY = f.y;
-    f.lastT = now;
+    f.hist.push({ t: now, x: f.x, y: f.y });
+    if (f.hist.length > 20) f.hist.shift();
 
     // Ankare eller styrfinger? Små darrningar inom radien räknas inte som rörelse.
     if (Math.hypot(f.x - f.restX, f.y - f.restY) > settings.panAnchorSlop) {
@@ -222,49 +217,50 @@ export class DirectTouch {
     f.panX = f.x;
     f.panY = f.y;
     if (!a || !b) return;
-    const gain = this.panGain(f.speed) * weight;
-    const dx = (a.x - b.x) * gain;
-    const dz = (a.z - b.z) * gain;
-    this.rig.panBy(dx, dz);
-    this.samples.push({ t: now, dx, dz });
-    if (this.samples.length > 24) this.samples.shift();
+    const gain = settings.panGain * weight;
+    this.rig.panBy((a.x - b.x) * gain, (a.z - b.z) * gain);
   }
 
   /**
-   * Hur mycket längre kameran rör sig än fingret.
-   * - none: 1:1, kartan följer fingret exakt
-   * - linear: fast förstärkning
-   * - accel: förstärkningen växer med fingrets hastighet (som en muspekare)
+   * Kamerans glidhastighet (rutor/s) när ett finger lyfts, eller null om det inte var en snärt.
+   * Mäts över fingrarnas senaste ~0,1 s så att ett litet ryck när tummen rullar av skärmen
+   * inte ger en hastighetstopp. Lugna rörelser under "minsta snärt" glider inte alls.
    */
-  private panGain(fingerSpeed: number): number {
-    switch (settings.panGainMode) {
-      case 'none':
-        return 1;
-      case 'linear':
-        return settings.panGain;
-      default: {
-        const extra = Math.max(0, fingerSpeed - ACCEL_START_PX_S) / 1000;
-        return settings.panGain * Math.min(ACCEL_MAX_FACTOR, 1 + settings.panAccel * extra);
-      }
+  private flickVelocity(now: number): { x: number; z: number } | null {
+    if (!settings.panInertia) return null;
+    let sx = 0;
+    let sz = 0;
+    let sumPx = 0;
+    let n = 0;
+    for (const f of this.fingers.values()) {
+      if (!this.isDriving(f, now)) continue;
+      const h = f.hist;
+      const last = h[h.length - 1];
+      if (now - last.t > FLICK_STALE_MS) continue;
+      let i = h.length - 1;
+      while (i > 0 && last.t - h[i - 1].t <= FLICK_WINDOW_MS) i--;
+      if (i === h.length - 1 && i > 0) i--;
+      const old = h[i];
+      const span = Math.max(FLICK_MIN_SPAN_S, (last.t - old.t) / 1000);
+      const vx = (last.x - old.x) / span;
+      const vy = (last.y - old.y) / span;
+      // Skärmhastighet → markhastighet vid fingret (samma kamera), med panoreringens förstärkning.
+      const a = this.rig.screenToGround(last.x, last.y, this.tmp);
+      const b = this.rig.screenToGround(last.x + vx * 0.1, last.y + vy * 0.1, this.tmp2);
+      if (!a || !b) continue;
+      sx += ((a.x - b.x) / 0.1) * settings.panGain;
+      sz += ((a.z - b.z) / 0.1) * settings.panGain;
+      sumPx += Math.hypot(vx, vy);
+      n++;
     }
-  }
-
-  private startGlide(now: number): void {
-    if (!settings.panInertia || this.samples.length < 2) return;
-    const last = this.samples[this.samples.length - 1];
-    // Fingrarna stod stilla innan de lyftes: ingen glidning.
-    if (now - last.t > 90) return;
-    // Medelhastighet under fingrarnas sista ~120 ms i rörelse.
-    const recent = this.samples.filter((s) => last.t - s.t <= 120);
-    const first = recent[0];
-    const span = (last.t - first.t) / 1000 + 1 / 60;
-    if (span <= 0) return;
-    let dx = 0;
-    let dz = 0;
-    for (const s of recent) {
-      dx += s.dx;
-      dz += s.dz;
+    if (n === 0 || sumPx / n < settings.glideMinSpeed) return null;
+    let x = (sx / n) * settings.glideStrength;
+    let z = (sz / n) * settings.glideStrength;
+    const speed = Math.hypot(x, z);
+    if (speed > settings.glideMaxSpeed) {
+      x *= settings.glideMaxSpeed / speed;
+      z *= settings.glideMaxSpeed / speed;
     }
-    this.rig.setGlide(dx / span, dz / span);
+    return { x, z };
   }
 }
