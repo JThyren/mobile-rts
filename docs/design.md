@@ -19,7 +19,7 @@ Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard seda
 
 ### Direkt (standard)
 - **Två fingrar** som drar åt samma håll panorerar: kartan följer fingrarna. Nyp ignoreras (ingen zoom). Glidning efteråt, ett tryck medan kartan glider bromsar bara.
-- **Ett finger som drar** ritar en box direkt på skärmen. Tom box = avmarkera. Ett andra finger avbryter boxen och blir panorering.
+- **Ett finger som drar** ritar en box direkt på skärmen. En box som inte träffar några enheter ändrar inte markeringen; avmarkera med ⊘ i åtgärdsfältet. Ett andra finger avbryter boxen och blir panorering.
 - **Tryck** på egen enhet = markera. **Dubbeltryck** = alla egna enheter av samma typ som syns på skärmen.
 - **Tryck** på mark/fiende/egen byggnad under bygge = order (gå / anfall-gå, anfall, bygg).
 - **Reträtt / Anfall-gå** i åtgärdsfältet: tryck på knappen, sedan på kartan.

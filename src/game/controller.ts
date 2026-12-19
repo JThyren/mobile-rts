@@ -100,13 +100,10 @@ export class Controller {
     if (r) for (const u of this.unitsInRect(r)) this.hover.add(u.id);
   }
 
-  selectRect(r: Rect, clearIfEmpty = false): void {
+  /** En box som inte träffar några egna enheter ändrar inte markeringen. */
+  selectRect(r: Rect): void {
     const units = this.unitsInRect(r);
-    if (units.length === 0) {
-      if (clearIfEmpty) this.deselect();
-      return;
-    }
-    this.setSelection(units);
+    if (units.length > 0) this.setSelection(units);
   }
 
   /** Alla egna enheter av en sort som syns på skärmen. */

@@ -104,7 +104,7 @@ export class DirectTouch {
         break;
       }
       case 'box':
-        if (!cancelled && rect) this.ctrl.selectRect(rect, true);
+        if (!cancelled && rect) this.ctrl.selectRect(rect);
         this.mode = 'idle';
         break;
       case 'ghostDrag':

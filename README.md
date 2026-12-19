@@ -14,7 +14,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 
 **Direkt (standard)**
 - **Två fingrar** drar kartan. Den glider vidare, ett tryck bromsar.
-- **Ett finger** som drar ritar en box. Tom box = avmarkera.
+- **Ett finger** som drar ritar en box. En tom box ändrar inte markeringen – avmarkera med ⊘.
 - **Tryck** på en egen enhet = markera, **dubbeltryck** = alla av den typen i bild.
 - **Tryck** på mark eller fiende = order. Reträtt/Anfall-gå: tryck på knappen i åtgärdsfältet, sedan på kartan.
 - **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨).
