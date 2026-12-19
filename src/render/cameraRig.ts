@@ -67,6 +67,37 @@ export class CameraRig {
     this.apply();
   }
 
+  /** Flyttar kameran direkt (två-fingers-panorering). */
+  panBy(dx: number, dz: number): void {
+    const s = this.map.size;
+    this.target.x = clamp(this.target.x + dx, 0, s);
+    this.target.z = clamp(this.target.z + dz, 0, s);
+    this.apply();
+  }
+
+  /** Startar glidning med en viss hastighet (rutor/s). */
+  setGlide(vx: number, vz: number): void {
+    this.velocity.set(vx, vz);
+  }
+
+  stopGlide(): void {
+    this.velocity.set(0, 0);
+  }
+
+  speed(): number {
+    return this.velocity.length();
+  }
+
+  /** Glidning med friktion (direkt-läget, när inga fingrar rör kartan). */
+  glide(dt: number, friction: number): void {
+    if (this.velocity.lengthSq() < 0.01) {
+      this.velocity.set(0, 0);
+      return;
+    }
+    this.panBy(this.velocity.x * dt, this.velocity.y * dt);
+    this.velocity.multiplyScalar(Math.exp(-friction * dt));
+  }
+
   /** Placerar kameran så att `camViewWidth` rutor syns på bredden vid målpunkten. */
   private apply(): void {
     const vfov = THREE.MathUtils.degToRad(VERTICAL_FOV);

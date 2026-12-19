@@ -7,6 +7,7 @@ import type { ActionMode, Controller } from '../game/controller';
 import { padRect } from '../input/zones';
 
 interface Slot {
+  id?: string;
   icon: string;
   label: string;
   category?: BuildingCategory;
@@ -49,8 +50,20 @@ export class ActionBar {
     const r = padRect();
     this.bar.style.left = `max(12px, env(safe-area-inset-left))`;
     this.bar.style.top = `${r.y0 + 8}px`;
+    for (const b of this.bar.querySelectorAll<HTMLElement>('[data-id]')) {
+      b.classList.toggle('armed', b.dataset.id === this.ctrl.armed);
+    }
     const s = this.ctrl.selectionSummary();
-    this.summary.textContent = this.ctrl.ghost ? `Placera: ${BUILDING_TYPES[this.ctrl.ghost.kind].name}` : s;
+    const direct = settings.controlScheme === 'direct';
+    if (this.ctrl.ghost) {
+      const name = BUILDING_TYPES[this.ctrl.ghost.kind].name;
+      this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
+    } else if (this.ctrl.armed) {
+      const what = this.ctrl.armed === 'retreat' ? 'Reträtt' : 'Anfall-gå';
+      this.summary.textContent = direct ? `${what}: tryck på kartan` : `${what}: sikta och tryck`;
+    } else {
+      this.summary.textContent = s;
+    }
     this.summary.style.display = this.summary.textContent ? 'block' : 'none';
   }
 
@@ -61,9 +74,15 @@ export class ActionBar {
           { icon: '🏠', label: 'Ekonomi', category: 'eco' },
           { icon: '🛡️', label: 'Militär', category: 'mil' },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
+          { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
         ];
       case 'soldier':
-        return [{ icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') }];
+        return [
+          { id: 'retreat', icon: '🏃', label: 'Reträtt', action: () => this.ctrl.arm('retreat') },
+          { id: 'attackMove', icon: '🗡️', label: 'Anfall-gå', action: () => this.ctrl.arm('attackMove') },
+          { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
+          { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
+        ];
       case 'ghost':
         return [{ icon: '✕', label: 'Avbryt', action: () => this.ctrl.cancelGhost() }];
       default:
@@ -76,6 +95,7 @@ export class ActionBar {
     for (const slot of this.slots()) {
       const b = document.createElement('button');
       b.className = 'action-btn';
+      if (slot.id) b.dataset.id = slot.id;
       b.innerHTML = `<span class="icon">${slot.icon}</span><span class="label">${slot.label}</span>`;
       if (slot.category) {
         const cat = slot.category;

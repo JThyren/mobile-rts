@@ -9,9 +9,22 @@ export type SettingDef =
   | { key: string; section: string; label: string; type: 'select'; options: { value: string; label: string }[]; default: string; help?: string };
 
 export const SETTINGS = [
+  // --- Styrsystem ---
+  {
+    key: 'controlScheme', section: 'Styrsystem', label: 'Styrsystem', type: 'select', default: 'direct',
+    options: [
+      { value: 'direct', label: 'Direkt: två fingrar panorerar, ett finger boxar' },
+      { value: 'crosshair', label: 'Korshår: joystick + box vid korshåret' },
+    ],
+  },
+  { key: 'panInertia', section: 'Styrsystem', label: 'Kartan glider efter panorering', type: 'toggle', default: true, help: 'Direkt-läget. Ett tryck när kartan glider bromsar bara.' },
+  { key: 'panFriction', section: 'Styrsystem', label: 'Hur snabbt glidningen stannar', type: 'range', min: 1, max: 12, step: 0.5, default: 5 },
+  { key: 'doubleTapTime', section: 'Styrsystem', label: 'Dubbeltryck: max tid mellan trycken', type: 'range', min: 0.2, max: 0.6, step: 0.05, default: 0.35, unit: 's', help: 'Dubbeltryck på en egen enhet markerar alla av samma typ som syns på skärmen.' },
+  { key: 'ghostOffset', section: 'Styrsystem', label: 'Spökbyggnad ovanför fingret', type: 'range', min: 0, max: 140, step: 5, default: 70, unit: 'px', help: 'Direkt-läget: när du drar spökbyggnaden hamnar den så här högt ovanför fingret, så att fingret inte skymmer.' },
+
   // --- Kamera ---
   {
-    key: 'camMode', section: 'Kamera', label: 'Joystick-läge', type: 'select', default: 'proportional',
+    key: 'camMode', section: 'Kamera', label: 'Joystick-läge (korshår)', type: 'select', default: 'proportional',
     options: [
       { value: 'constant', label: 'Konstant hastighet' },
       { value: 'proportional', label: 'Snabbare ju längre ut' },

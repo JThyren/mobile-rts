@@ -1,7 +1,7 @@
 # Designdokument – Mobile RTS
 
 Levande dokument. Här samlas alla beslut så att inget försvinner mellan arbetspassen.
-Status: **förproduktion / prototyp (M1 + första versionen av byggande)**. Senast uppdaterad: 2026-12-19.
+Status: **förproduktion / prototyp (M1b: direkt styrning + första versionen av byggande)**. Senast uppdaterad: 2026-12-19.
 
 ---
 
@@ -13,7 +13,20 @@ Status: **förproduktion / prototyp (M1 + första versionen av byggande)**. Sena
 - Behåll de strategiska besluten, designa bort det mekaniska pillet.
 - **Först: 1v1.** Flottor kommer senare.
 
-## 2. Styrning – två tummar och ett korshår
+## 2. Styrning
+
+Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard sedan första testet på telefon (korshåret kändes inte bra).
+
+### Direkt (standard)
+- **Två fingrar** som drar åt samma håll panorerar: kartan följer fingrarna. Nyp ignoreras (ingen zoom). Glidning efteråt, ett tryck medan kartan glider bromsar bara.
+- **Ett finger som drar** ritar en box direkt på skärmen. Tom box = avmarkera. Ett andra finger avbryter boxen och blir panorering.
+- **Tryck** på egen enhet = markera. **Dubbeltryck** = alla egna enheter av samma typ som syns på skärmen.
+- **Tryck** på mark/fiende/egen byggnad under bygge = order (gå / anfall-gå, anfall, bygg).
+- **Reträtt / Anfall-gå** i åtgärdsfältet: tryck på knappen, sedan på kartan.
+- **Bygga:** spökbyggnaden börjar mitt på skärmen. Tryck där den ska stå, eller dra den med ett finger (den ritas en bit ovanför fingret) och bekräfta med 🔨.
+
+### Korshår (alternativ)
+Nedan beskrivs korshårsmodellen, som finns kvar som val.
 
 Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 
@@ -140,7 +153,8 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | Milstolpe | Innehåll | Status |
 |---|---|---|
 | **M0** | Testkarta i Becastled-stil, korshår, joystickkamera (konstant/proportionell), kontrollpanel, automatisk publicering | ✅ Byggd |
-| **M1** | Enheter (soldater, villagers), box-select vid korshåret med varianter, kontextknapp + cirkelmeny, snabbt tryck på joystickytan, direkta tryck, träningsdockor, höjdbonus | ✅ Byggd – testas |
+| **M1** | Enheter (soldater, villagers), box-select vid korshåret med varianter, kontextknapp + cirkelmeny, snabbt tryck på joystickytan, direkta tryck, träningsdockor, höjdbonus | ✅ Byggd |
+| **M1b** | Direkt styrsystem: två-fingers-panorering med glidning, box med ett finger, dubbeltryck = alla av typen i bild, väpnade ordrar | ✅ Byggd – testas |
 | **M2** | Insamling och avlämning, auto-produktion, auto-rally med färgade linjer, TC-kort | |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | |

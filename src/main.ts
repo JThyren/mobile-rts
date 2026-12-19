@@ -9,6 +9,7 @@ import { CameraRig } from './render/cameraRig';
 import { PALETTE } from './render/palette';
 import { Joystick } from './input/joystick';
 import { BoxSelect } from './input/boxSelect';
+import { DirectTouch } from './input/directTouch';
 import { readKeyboard, onKey } from './input/keyboard';
 import { zoneAt, TAP_MAX_MOVE_PX, tapMaxSeconds } from './input/zones';
 import { Controller } from './game/controller';
@@ -82,6 +83,8 @@ overlay.appendChild(touchLayer);
 const hud = new Hud(overlay);
 const joystick = new Joystick(touchLayer, () => ctrl.executeContext());
 const box = new BoxSelect(touchLayer, rig);
+const direct = new DirectTouch(touchLayer, rig, ctrl);
+const isDirect = () => settings.controlScheme === 'direct';
 const actionBar = new ActionBar(overlay, ctrl);
 const contextButton = new ContextButton(overlay, ctrl);
 const panel = createControlPanel(overlay, {
@@ -91,13 +94,19 @@ const panel = createControlPanel(overlay, {
 worldView.grid.visible = settings.showGrid;
 
 // --- Inmatningsrouter: varje beröring tillhör den zon den började i ---
-type Owner = 'joy' | 'pad' | 'map';
+type Owner = 'joy' | 'pad' | 'map' | 'direct';
 const owners = new Map<number, Owner>();
 const mapTaps = new Map<number, { x: number; y: number; t: number; moved: number }>();
 let lastPadTap = 0;
 
 touchLayer.addEventListener('pointerdown', (e) => {
   if (panel.isOpen()) return;
+  if (isDirect()) {
+    touchLayer.setPointerCapture(e.pointerId);
+    owners.set(e.pointerId, 'direct');
+    direct.down(e);
+    return;
+  }
   const zone = zoneAt(e.clientX, e.clientY);
   if (zone === 'joy' && joystick.active) return;
   if (zone === 'pad' && box.active) return;
@@ -110,7 +119,8 @@ touchLayer.addEventListener('pointerdown', (e) => {
 
 touchLayer.addEventListener('pointermove', (e) => {
   const o = owners.get(e.pointerId);
-  if (o === 'joy') joystick.move(e);
+  if (o === 'direct') direct.move(e);
+  else if (o === 'joy') joystick.move(e);
   else if (o === 'pad') box.move(e);
   else if (o === 'map') {
     const t = mapTaps.get(e.pointerId);
@@ -121,7 +131,10 @@ touchLayer.addEventListener('pointermove', (e) => {
 const onPointerEnd = (e: PointerEvent) => {
   const o = owners.get(e.pointerId);
   owners.delete(e.pointerId);
-  if (o === 'joy') joystick.up(e);
+  if (o === 'direct') {
+    direct.up(e);
+    ctrl.setHover(null);
+  } else if (o === 'joy') joystick.up(e);
   else if (o === 'pad') {
     const res = box.up(e);
     ctrl.setHover(null);
@@ -137,7 +150,7 @@ const onPointerEnd = (e: PointerEvent) => {
     const t = mapTaps.get(e.pointerId);
     mapTaps.delete(e.pointerId);
     if (t && e.type === 'pointerup' && t.moved <= TAP_MAX_MOVE_PX && (e.timeStamp - t.t) / 1000 <= tapMaxSeconds()) {
-      ctrl.directTap(e.clientX, e.clientY);
+      ctrl.directTap(e.clientX, e.clientY, e.timeStamp);
     }
   }
 };
@@ -152,6 +165,12 @@ onSettingChange((key) => {
   switch (key) {
     case 'mapSeed':
       rebuildWorld();
+      break;
+    case 'controlScheme':
+      owners.clear();
+      direct.reset();
+      ctrl.cancelGhost();
+      rig.stopGlide();
       break;
     case 'shadows':
       renderer.shadowMap.enabled = settings.shadows;
@@ -209,11 +228,19 @@ function frame(): void {
   }
   const alpha = simAcc / TICK_SECONDS;
 
-  const joy = panel.isOpen() ? { dirX: 0, dirY: 0, magnitude: 0 } : joystick.read();
-  rig.update(dt, joy.magnitude > 0 ? joy : readKeyboard());
+  const directMode = isDirect();
+  overlay.classList.toggle('scheme-direct', directMode);
+  const kb = readKeyboard();
+  if (directMode) {
+    if (kb.magnitude > 0) rig.update(dt, kb);
+    else rig.glide(dt, settings.panFriction);
+  } else {
+    const joy = panel.isOpen() ? { dirX: 0, dirY: 0, magnitude: 0 } : joystick.read();
+    rig.update(dt, joy.magnitude > 0 ? joy : kb);
+  }
 
   ctrl.update();
-  ctrl.setHover(box.draw());
+  ctrl.setHover(directMode ? direct.draw() : box.draw());
   actionBar.update();
   contextButton.update();
 
@@ -231,7 +258,7 @@ function frame(): void {
   rig.crosshairGroundPoint(hit);
   const tx = Math.min(world.map.size - 1, Math.max(0, Math.floor(hit.x)));
   const tz = Math.min(world.map.size - 1, Math.max(0, Math.floor(hit.z)));
-  tileMarker.visible = !ctrl.ghost;
+  tileMarker.visible = !ctrl.ghost && !directMode;
   updateTileMarker(tx, tz);
 
   unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings);
@@ -248,6 +275,6 @@ function updateTileMarker(tx: number, tz: number): void {
 }
 
 // Så att automatiska tester kan läsa spelets tillstånd.
-(window as unknown as { __game: unknown }).__game = { get world() { return world; }, ctrl, rig };
+(window as unknown as { __game: unknown }).__game = { get world() { return world; }, ctrl, rig, direct };
 
 requestAnimationFrame(frame);

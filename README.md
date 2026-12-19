@@ -8,13 +8,21 @@ Prototyp av ett RTS för mobil i liggande läge. Styrs med två tummar och ett f
 - Kugghjulet uppe till höger öppnar kontrollpanelen där allt som påverkar känslan kan justeras.
 - På dator: WASD eller piltangenter flyttar kameran, mellanslag = order till korshåret, Esc = avbryt/avmarkera.
 
-## Styrning (M1)
+## Styrning
 
+Två styrsystem, väljs under ⚙ → Styrsystem.
+
+**Direkt (standard)**
+- **Två fingrar** drar kartan. Den glider vidare, ett tryck bromsar.
+- **Ett finger** som drar ritar en box. Tom box = avmarkera.
+- **Tryck** på en egen enhet = markera, **dubbeltryck** = alla av den typen i bild.
+- **Tryck** på mark eller fiende = order. Reträtt/Anfall-gå: tryck på knappen i åtgärdsfältet, sedan på kartan.
+- **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨).
+
+**Korshår**
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.
-- **Vänster tumme:** dra på box-ytan (nere till vänster) så ritas en box vid korshåret. Snabbt tryck = avmarkera.
-- **Kontextknappen** (ovanför joysticken): tryck = order (gå, anfall-gå, anfall, bygg, placera). Håll inne = cirkelmeny med reträtt, anfall-gå och stopp.
-- **Direkta tryck** ovanför tumzonerna: egen enhet = markera, fiende = anfall, mark = gå dit.
-- **Bygga:** markera villager → Ekonomi/Militär → välj byggnad → sikta med korshåret → tryck på hammaren.
+- **Vänster tumme:** dra på box-ytan så ritas en box vid korshåret. Snabbt tryck = avmarkera.
+- **Kontextknappen:** tryck = order, håll inne = cirkelmeny med reträtt, anfall-gå och stopp.
 
 ## Utveckling
 

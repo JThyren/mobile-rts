@@ -334,6 +334,18 @@ canvas {
   background: #ffe9b0;
 }
 
+.action-btn.armed {
+  background: #ffd6cc;
+  box-shadow: 0 0 0 3px #ff7a5c;
+}
+
+/* Direkt-läget: inget korshår, ingen joystick, inga tumzoner */
+.scheme-direct .crosshair,
+.scheme-direct .joy-base,
+.scheme-direct .zones {
+  display: none !important;
+}
+
 .action-bar.menu-open .action-btn:not(.open) {
   opacity: 0.35;
 }

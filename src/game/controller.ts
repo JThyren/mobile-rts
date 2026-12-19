@@ -7,7 +7,7 @@ import type { CameraRig } from '../render/cameraRig';
 import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
-import { BUILDING_TYPES, UNIT_TYPES, type BuildingKind } from '../sim/defs';
+import { BUILDING_TYPES, UNIT_TYPES, type BuildingKind, type UnitKind } from '../sim/defs';
 import type { Command, Unit, World } from '../sim/world';
 
 export const PLAYER = 0;
@@ -48,7 +48,10 @@ export class Controller {
   readonly hover = new Set<number>();
   ghost: Ghost | null = null;
   pings: Ping[] = [];
+  /** Väpnad order från åtgärdsfältet: nästa tryck på kartan använder den. */
+  armed: 'retreat' | 'attackMove' | null = null;
   private hit = new THREE.Vector3();
+  private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
   constructor(
     private world: World,
@@ -61,6 +64,11 @@ export class Controller {
     this.hover.clear();
     this.ghost = null;
     this.pings = [];
+    this.armed = null;
+  }
+
+  private get crosshairMode(): boolean {
+    return settings.controlScheme === 'crosshair';
   }
 
   // ---------- Markering ----------
@@ -92,18 +100,41 @@ export class Controller {
     if (r) for (const u of this.unitsInRect(r)) this.hover.add(u.id);
   }
 
-  selectRect(r: Rect): void {
+  selectRect(r: Rect, clearIfEmpty = false): void {
     const units = this.unitsInRect(r);
-    if (units.length === 0) return; // tom box ändrar inget
+    if (units.length === 0) {
+      if (clearIfEmpty) this.deselect();
+      return;
+    }
+    this.setSelection(units);
+  }
+
+  /** Alla egna enheter av en sort som syns på skärmen. */
+  selectAllVisible(kind: UnitKind): void {
+    const units = this.world.units.filter((u) => {
+      if (u.owner !== PLAYER || u.kind !== kind) return false;
+      const s = this.screenPos(u);
+      return s.x >= 0 && s.y >= 0 && s.x <= window.innerWidth && s.y <= window.innerHeight;
+    });
+    if (units.length) this.setSelection(units);
+  }
+
+  private setSelection(units: Unit[]): void {
     this.selection.clear();
     for (const u of units) this.selection.add(u.id);
     this.ghost = null;
+    this.armed = null;
     buzz(6);
   }
 
   deselect(): void {
     this.selection.clear();
     this.ghost = null;
+    this.armed = null;
+  }
+
+  arm(order: 'retreat' | 'attackMove'): void {
+    this.armed = this.armed === order ? null : order;
   }
 
   // ---------- Läge och kontext ----------
@@ -131,8 +162,11 @@ export class Controller {
     if (this.ghost) {
       return { kind: 'place', icon: '🔨', label: BUILDING_TYPES[this.ghost.kind].name, disabled: !this.ghost.valid };
     }
+    if (!this.crosshairMode) return null; // direkt-läget: order ges genom att trycka på kartan
     const units = this.selectedUnits();
     if (units.length === 0) return null;
+    if (this.armed === 'retreat') return { kind: 'move', icon: '🏃', label: 'Reträtt' };
+    if (this.armed === 'attackMove') return { kind: 'attackMove', icon: '🗡️', label: 'Anfall-gå' };
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;
 
@@ -154,12 +188,18 @@ export class Controller {
   executeContext(): void {
     const ctx = this.resolveContext();
     if (!ctx || ctx.disabled) return;
+    if (ctx.kind === 'place') {
+      this.placeGhost();
+      return;
+    }
     this.rig.crosshairGroundPoint(this.hit);
     this.executeAt(ctx, this.hit.x, this.hit.z);
+    this.armed = null;
   }
 
   /** Specialorder från cirkelmenyn, mot korshåret. */
   special(order: SpecialOrder): void {
+    this.armed = null;
     const ids = this.selectedIds();
     if (ids.length === 0) return;
     if (order === 'stop') {
@@ -173,8 +213,8 @@ export class Controller {
   }
 
   /** Direkt tryck på kartan (ovanför tumzonerna). */
-  directTap(sx: number, sy: number): void {
-    if (!settings.directTaps) return;
+  directTap(sx: number, sy: number, now = performance.now()): void {
+    if (this.crosshairMode && !settings.directTaps) return;
     const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
     if (this.ghost) {
       if (ground) {
@@ -183,13 +223,27 @@ export class Controller {
       }
       return;
     }
-    const own = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER);
-    if (own) {
-      this.selection.clear();
-      this.selection.add(own.id);
-      buzz(6);
+    // Väpnad order (Reträtt / Anfall-gå från åtgärdsfältet) går före allt annat.
+    if (this.armed && ground && this.selection.size > 0) {
+      const kind = this.armed === 'retreat' ? 'move' : 'attackMove';
+      this.executeAt({ kind, icon: '', label: '' }, ground.x, ground.z);
+      this.armed = null;
       return;
     }
+    const own = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER);
+    if (own) {
+      const last = this.lastUnitTap;
+      const isDouble = last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000 && Math.hypot(sx - last.x, sy - last.y) < 60;
+      if (isDouble) {
+        this.selectAllVisible(own.kind);
+        this.lastUnitTap = null;
+      } else {
+        this.setSelection([own]);
+        this.lastUnitTap = { kind: own.kind, at: now, x: sx, y: sy };
+      }
+      return;
+    }
+    this.lastUnitTap = null;
     if (this.selection.size === 0 || !ground) return;
     const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
     if (enemy) {
@@ -210,7 +264,16 @@ export class Controller {
 
   startGhost(kind: BuildingKind): void {
     this.ghost = { kind, tx: 0, tz: 0, valid: false, placed: 0 };
-    this.updateGhost();
+    this.armed = null;
+    // Börjar mitt på skärmen. I direkt-läget flyttas den sedan med fingret.
+    this.rig.crosshairGroundPoint(this.hit);
+    this.moveGhostTo(this.hit.x, this.hit.z);
+  }
+
+  /** Direkt-läget: spökbyggnaden följer fingret. */
+  moveGhostToScreen(sx: number, sy: number): void {
+    const g = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+    if (g) this.moveGhostTo(g.x, g.z);
   }
 
   cancelGhost(): void {
@@ -224,8 +287,12 @@ export class Controller {
       this.ghost = null;
       return;
     }
-    this.rig.crosshairGroundPoint(this.hit);
-    this.moveGhostTo(this.hit.x, this.hit.z);
+    if (this.crosshairMode) {
+      this.rig.crosshairGroundPoint(this.hit);
+      this.moveGhostTo(this.hit.x, this.hit.z);
+    } else {
+      this.ghost.valid = this.world.canPlace(this.ghost.kind, this.ghost.tx, this.ghost.tz);
+    }
   }
 
   private moveGhostTo(x: number, z: number): void {
