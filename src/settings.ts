@@ -113,6 +113,8 @@ export const SETTINGS = [
   { key: 'orderHaptics', section: 'Ordrar', label: 'Vibration vid order', type: 'toggle', default: true, help: 'Fungerar bara på Android.' },
 
   // --- Byggande ---
+  { key: 'cancelButtons', section: 'Byggande', label: 'Avbryt-knapp ovanför byggen', type: 'toggle', default: true, help: 'En liten ✕ svävar ovanför varje egen byggnad som inte är färdig.' },
+  { key: 'cancelConfirm', section: 'Byggande', label: 'Avbryt kräver två tryck', type: 'toggle', default: false, help: 'Första trycket gör knappen röd, andra trycket (inom 2 s) avbryter. Skydd mot misstag.' },
   {
     key: 'buildMenuStyle', section: 'Byggande', label: 'Byggmeny (korshårsläget)', type: 'select', default: 'fan', help: 'I direkt-läget är byggmenyn alltid en rad ovanför åtgärdsfältet.',
     options: [

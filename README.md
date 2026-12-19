@@ -16,6 +16,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Två fingrar** drar kartan, förstärkt så att kameran rör sig längre än fingrarna Efter en tydlig snärt glider den vidare, ett tryck bromsar. Lugna justeringar stannar där du släpper. Skönast: låt ena tummen vila som ankare och styr med den andra – lyft och sätt ner styrtummen igen för att fortsätta.
 - **Ett finger** som drar ritar en box. En tom box ändrar inte markeringen – avmarkera med ⊘.
 - **Tryck** på en egen enhet = markera, **dubbeltryck** = alla av den typen i bild.
+- **✕ ovanför ett bygge** = avbryt bygget.
 - **Håll ett finger vid skärmens kant** = kameran åker åt det hållet (kantscroll, som i AoE2). Dra spökbyggnaden mot kanten för att placera utanför bild.
 - **Tryck** på marken = gå dit (enheterna lämnar en strid och ignorerar fiender på vägen). Tryck på en fiende = anfall. **Håll** på marken tills ringen är full = anfall-gå. Reträtt/Anfall-gå: tryck på knappen i åtgärdsfältet (nere till vänster), sedan på kartan.
 - **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨).

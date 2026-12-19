@@ -55,7 +55,8 @@ export type Command =
   | { type: 'attack'; unitIds: number[]; targetId: number }
   | { type: 'stop'; unitIds: number[] }
   | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean }
-  | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean };
+  | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean }
+  | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number };
 
 const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
@@ -101,7 +102,7 @@ export class World {
 
   issue(cmd: Command): void {
     const units = cmd.unitIds.map((id) => this.unitById(id)).filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0);
-    if (units.length === 0 && cmd.type !== 'place') return;
+    if (units.length === 0 && cmd.type !== 'place' && cmd.type !== 'cancelBuilding') return;
 
     switch (cmd.type) {
       case 'move': {
@@ -152,6 +153,9 @@ export class World {
         for (const u of units) {
           if (u.kind === 'villager') this.setOrder(u, { type: 'build', buildingId: cmd.buildingId }, cmd.queue);
         }
+        break;
+      case 'cancelBuilding':
+        this.cancelBuilding(cmd.buildingId);
         break;
     }
   }
@@ -230,6 +234,26 @@ export class World {
     };
     this.units.push(u);
     return u;
+  }
+
+  /** Tar bort en byggnad som inte är färdig. Villagers som byggde den går vidare till nästa order i kön. */
+  private cancelBuilding(id: number): void {
+    const b = this.buildingById(id);
+    if (!b || b.progress >= 1) return;
+    this.buildings = this.buildings.filter((o) => o !== b);
+    // Rutorna blir som på kartan igen.
+    for (let z = b.tz; z < b.tz + b.size; z++) {
+      for (let x = b.tx; x < b.tx + b.size; x++) {
+        const i = z * this.grid.size + x;
+        this.grid.blocked[i] = this.map.blocked[i];
+      }
+    }
+    const isThis = (o: Order) => o.type === 'build' && o.buildingId === id;
+    for (const u of this.units) {
+      u.queue = u.queue.filter((o) => !isThis(o));
+      if (u.resume && isThis(u.resume)) u.resume = null;
+      if (isThis(u.order)) this.nextOrder(u);
+    }
   }
 
   private blockFootprint(b: Building): void {

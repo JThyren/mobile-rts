@@ -276,6 +276,11 @@ export class Controller {
 
   // ---------- Byggande ----------
 
+  /** Avbryter en egen byggnad som inte är färdig. */
+  cancelBuilding(buildingId: number): void {
+    this.issue({ type: 'cancelBuilding', unitIds: [], buildingId });
+  }
+
   startGhost(kind: BuildingKind): void {
     this.ghost = { kind, tx: 0, tz: 0, valid: false, placed: 0 };
     this.armed = null;

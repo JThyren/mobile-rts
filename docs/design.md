@@ -29,6 +29,7 @@ Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard seda
 - **Gå trumfar aggro.** Tryck på marken är en ren gå-order som standard: enheterna lämnar en pågående strid och ignorerar fiender på vägen. Framme blir de vanliga igen och slåss automatiskt mot fiender inom räckhåll (aggro).
 - **Håll på marken = anfall-gå** (soldater markerade): en ring fylls runt fingret (0,45 s), när den är full ges ordern. Håll på en fiende = anfall. Dras fingret innan ringen är full blir det en box som vanligt. Bara villagers markerade = ingen hållorder (box som vanligt). Stridsläge alltså bara via håll, tryck på fiende eller Anfall-gå-knappen.
 - **Reträtt / Anfall-gå** i åtgärdsfältet: tryck på knappen, sedan på kartan.
+- **Avbryt bygge**: en liten ✕ svävar ovanför varje egen byggnad som inte är färdig. Tryck = bygget försvinner, marken blir fri och villagers som byggde går vidare till nästa bygge i kön. Valfritt skydd: två tryck (första gör knappen röd). Återbetalning av resurser när ekonomin finns (M2, förslag: 100 % som i AoE2).
 - **Åtgärdsfältet sitter i nedre vänstra hörnet** (det satt mitt på vänsterkanten och skymde synen). Byggmenyn öppnas som en rad precis ovanför fältet; håll på Ekonomi/Militär och dra till byggnaden fungerar som förut. 🔨 (bekräfta placering) sitter nere till höger. Korshårsläget behåller den gamla placeringen.
 - **Bygga:** spökbyggnaden börjar mitt på skärmen. Tryck där den ska stå, eller dra den med ett finger (den ritas en bit ovanför fingret) och bekräfta med 🔨.
 
