@@ -6,6 +6,7 @@ import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './p
 import {
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, START_STOCK, RESOURCE_KINDS, canAfford,
+  GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
 } from './defs';
@@ -280,10 +281,23 @@ export class World {
       case 'gather': {
         const n = this.nodes[cmd.nodeId];
         if (!n || n.amount <= 0) return;
-        for (const u of units) {
-          if (u.kind !== 'villager') continue;
-          // Går fyndigheten inte att nå (t.ex. ett träd mitt i skogen) tas närmaste nåbara av samma sort.
-          const target = this.hasFreeSide(n.tx, n.tz) ? n : this.nearestNode(n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS);
+        // De närmaste tar den tryckta fyndigheten (högst GATHER_ORDER_PER_NODE), resten sprids ut
+        // på bästa fyndigheterna runt omkring (nära avlämningen, inte trängsel).
+        const vills = units.filter((u) => u.kind === 'villager');
+        const cx = n.tx + 0.5;
+        const cz = n.tz + 0.5;
+        vills.sort((a, b) => dist(a, { x: cx, z: cz }) - dist(b, { x: cx, z: cz }) || a.id - b.id);
+        for (const u of vills) u.order = { type: 'idle' }; // räknas inte som trängsel på sina gamla fyndigheter
+        let onTapped = 0;
+        for (const u of vills) {
+          let target: ResourceNode | undefined;
+          // Går fyndigheten inte att nå (t.ex. ett träd mitt i skogen) tas en nåbar av samma sort.
+          if (this.hasFreeSide(n.tx, n.tz) && onTapped < GATHER_ORDER_PER_NODE) {
+            target = n;
+            onTapped++;
+          } else {
+            target = this.pickNode(u, n.kind, cx, cz, RETASK_RADIUS);
+          }
           if (target) this.setOrder(u, { type: 'gather', nodeId: target.id, phase: 'go' }, false);
         }
         break;
@@ -583,7 +597,7 @@ export class World {
         u.path = [];
         // Tillbaka till samma fyndighet, eller en likadan i närheten om den tagit slut.
         const n = this.nodes[o.nodeId];
-        const next = n && n.amount > 0 ? n : n ? this.nearestNode(n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS) : undefined;
+        const next = n && n.amount > 0 ? n : n ? this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id) : undefined;
         if (next) {
           o.nodeId = next.id;
           o.phase = 'go';
@@ -603,7 +617,7 @@ export class World {
     let n = this.nodes[o.nodeId];
     if (!n || n.amount <= 0) {
       // Slut: ta en likadan i närheten, annars gå och lämna det som bärs.
-      const next = n ? this.nearestNode(n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS) : undefined;
+      const next = n ? this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id) : undefined;
       if (next) {
         o.nodeId = next.id;
         o.phase = 'go';
@@ -625,7 +639,7 @@ export class World {
         u.path = this.pathToBuilding(u, rect);
         if (u.path.length === 0) {
           // Inringad (t.ex. mitt i skogen): ta en nåbar likadan i närheten.
-          const next = this.nearestNode(n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id);
+          const next = this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id);
           if (next) o.nodeId = next.id;
           else this.nextOrder(u);
         }
@@ -663,10 +677,24 @@ export class World {
     this.events.push({ type: 'depleted', nodeId: n.id });
   }
 
-  /** Närmaste fyndighet av en sort, inom en radie, som har en fri ruta bredvid sig. */
-  private nearestNode(kind: NodeKind, x: number, z: number, radius: number, exclude = -1): ResourceNode | undefined {
+  /**
+   * Bästa fyndigheten av en sort inom radien från (x, z), för villager u: nära en avlämning,
+   * inte för långt att gå och utan trängsel (se GATHER_* i defs). Bara fyndigheter med en fri sida.
+   */
+  private pickNode(u: Unit, kind: NodeKind, x: number, z: number, radius: number, exclude = -1): ResourceNode | undefined {
+    const resource = NODE_TYPES[kind].resource;
+    const drops: FootprintRect[] = [];
+    for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === u.owner) drops.push(o);
+    for (const b of this.buildings) {
+      if (b.owner === u.owner && b.progress >= 1 && BUILDING_TYPES[b.kind].dropoff?.includes(resource)) drops.push(b);
+    }
+    const crowd = new Map<number, number>();
+    for (const o of this.units) {
+      if (o === u || o.owner !== u.owner || o.order.type !== 'gather') continue;
+      crowd.set(o.order.nodeId, (crowd.get(o.order.nodeId) ?? 0) + 1);
+    }
     let best: ResourceNode | undefined;
-    let bd = radius * radius;
+    let bs = Infinity;
     const r = Math.ceil(radius);
     const cx = Math.floor(x);
     const cz = Math.floor(z);
@@ -674,9 +702,14 @@ export class World {
       for (let tx = cx - r; tx <= cx + r; tx++) {
         const n = this.nodeAt(tx, tz);
         if (!n || n.kind !== kind || n.id === exclude) continue;
-        const d = (tx + 0.5 - x) ** 2 + (tz + 0.5 - z) ** 2;
-        if (d < bd && this.hasFreeSide(tx, tz)) {
-          bd = d;
+        const p = { x: tx + 0.5, z: tz + 0.5 };
+        if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius * radius) continue;
+        let dDrop = drops.length ? Infinity : 0;
+        for (const d of drops) dDrop = Math.min(dDrop, distToRect(p, d));
+        const score = dDrop + GATHER_TRAVEL_WEIGHT * dist(u, p) + GATHER_CROWD_PENALTY * (crowd.get(n.id) ?? 0);
+        // Tie-break på id så att valet är deterministiskt.
+        if ((score < bs - 1e-9 || (Math.abs(score - bs) <= 1e-9 && best && n.id < best.id)) && this.hasFreeSide(tx, tz)) {
+          bs = score;
           best = n;
         }
       }
@@ -717,7 +750,7 @@ export class World {
     let bd = Infinity;
     for (const nk of Object.keys(NODE_TYPES) as NodeKind[]) {
       if (!kinds.includes(NODE_TYPES[nk].resource)) continue;
-      const n = this.nearestNode(nk, cx, cz, 8);
+      const n = this.pickNode(u, nk, cx, cz, 8);
       if (n) {
         const d = (n.tx + 0.5 - cx) ** 2 + (n.tz + 0.5 - cz) ** 2;
         if (d < bd) {

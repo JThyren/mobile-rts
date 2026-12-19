@@ -129,6 +129,16 @@ export const NODE_TYPES: Record<NodeKind, { resource: ResourceKind; amount: numb
 
 /** Tar en fyndighet slut letar villagern efter en likadan inom så här många rutor. */
 export const RETASK_RADIUS = 7;
+/**
+ * Val av nästa fyndighet (när en tar slut, när flera får samma order, efter bygge av avlämning):
+ * poäng = avstånd fyndighet→närmaste avlämning + vikt × avstånd villager→fyndighet
+ *       + trängselstraff per annan villager som redan samlar där. Lägst vinner.
+ * Ger ett jämnt hygge närmast lägret i stället för en gång rakt in i skogen.
+ */
+export const GATHER_TRAVEL_WEIGHT = 0.5;
+export const GATHER_CROWD_PENALTY = 2.5;
+/** Så många villagers får samma fyndighet direkt när en grupp får en samla-order; resten sprids ut. */
+export const GATHER_ORDER_PER_NODE = 2;
 
 export function canAfford(stock: Stock, cost: Cost): boolean {
   return RESOURCE_KINDS.every((k) => stock[k] >= (cost[k] ?? 0));
