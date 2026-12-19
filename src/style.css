@@ -296,6 +296,21 @@ canvas {
   pointer-events: none !important;
 }
 
+/* Långt tryck = anfall-gå: ringen fylls runt fingret */
+.hold-ring {
+  --p: 0;
+  position: absolute;
+  display: none;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(rgba(255, 122, 92, 0.95) calc(var(--p) * 360deg), rgba(255, 255, 255, 0.35) 0);
+  -webkit-mask: radial-gradient(circle, transparent 37px, #000 38px);
+  mask: radial-gradient(circle, transparent 37px, #000 38px);
+  pointer-events: none !important;
+}
+
 /* --- Markeringstext --- */
 .selection-summary {
   position: absolute;

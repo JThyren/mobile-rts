@@ -17,7 +17,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Ett finger** som drar ritar en box. En tom box ändrar inte markeringen – avmarkera med ⊘.
 - **Tryck** på en egen enhet = markera, **dubbeltryck** = alla av den typen i bild.
 - **Håll ett finger vid skärmens kant** = kameran åker åt det hållet (kantscroll, som i AoE2). Dra spökbyggnaden mot kanten för att placera utanför bild.
-- **Tryck** på mark eller fiende = order. Reträtt/Anfall-gå: tryck på knappen i åtgärdsfältet (nere till vänster), sedan på kartan.
+- **Tryck** på marken = gå dit (enheterna lämnar en strid och ignorerar fiender på vägen). Tryck på en fiende = anfall. **Håll** på marken tills ringen är full = anfall-gå. Reträtt/Anfall-gå: tryck på knappen i åtgärdsfältet (nere till vänster), sedan på kartan.
 - **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨).
 
 **Korshår**

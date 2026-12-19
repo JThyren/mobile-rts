@@ -175,7 +175,7 @@ export class Controller {
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
       return { kind: 'build', icon: '🔨', label: 'Bygg', buildingId: b.id };
     }
-    if (units.some((u) => u.kind === 'soldier') && settings.groundOrder === 'attackMove') {
+    if (units.some((u) => u.kind === 'soldier') && settings.groundTap === 'attackMove') {
       return { kind: 'attackMove', icon: '🗡️', label: 'Anfall-gå' };
     }
     return { kind: 'move', icon: '🥾', label: 'Gå' };
@@ -253,8 +253,25 @@ export class Controller {
       this.executeAt({ kind: 'build', icon: '', label: '', buildingId: b.id }, ground.x, ground.z);
       return;
     }
-    const attackMove = units.some((u) => u.kind === 'soldier') && settings.groundOrder === 'attackMove';
+    const attackMove = units.some((u) => u.kind === 'soldier') && settings.groundTap === 'attackMove';
     this.executeAt({ kind: attackMove ? 'attackMove' : 'move', icon: '', label: '' }, ground.x, ground.z);
+  }
+
+  /** Direkt-läget: kan ett långt tryck ge en order just nu (soldater markerade, ingen byggplacering)? */
+  canHoldOrder(): boolean {
+    return !this.ghost && this.selectedUnits().some((u) => UNIT_TYPES[u.kind].aggro > 0);
+  }
+
+  /** Direkt-läget: långt tryck. Fiende = anfall, annars anfall-gå. Returnerar om en order gavs. */
+  directHold(sx: number, sy: number): boolean {
+    if (!this.canHoldOrder()) return false;
+    const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+    if (!ground) return false;
+    this.armed = null;
+    const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
+    if (enemy) this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
+    else this.executeAt({ kind: 'attackMove', icon: '', label: '' }, ground.x, ground.z);
+    return true;
   }
 
   // ---------- Byggande ----------

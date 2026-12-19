@@ -100,12 +100,15 @@ export const SETTINGS = [
   { key: 'contextLongPress', section: 'Ordrar', label: 'Långtryck för specialordrar', type: 'range', min: 0.2, max: 0.8, step: 0.05, default: 0.35, unit: 's' },
   { key: 'aimAssist', section: 'Ordrar', label: 'Sikthjälp (radie runt korshåret)', type: 'range', min: 0, max: 80, step: 2, default: 36, unit: 'px', help: 'Hur nära korshåret en fiende måste vara för att räknas som mål.' },
   {
-    key: 'groundOrder', section: 'Ordrar', label: 'Soldater, order på mark', type: 'select', default: 'attackMove',
+    // Ny nyckel (var groundOrder) så att den nya standarden gäller även om gamla inställningar finns sparade.
+    key: 'groundTap', section: 'Ordrar', label: 'Tryck på marken (soldater)', type: 'select', default: 'move',
     options: [
+      { value: 'move', label: 'Gå (ignorera fiender – lämna en strid)' },
       { value: 'attackMove', label: 'Anfall-gå (slåss på vägen)' },
-      { value: 'move', label: 'Gå (ignorera fiender)' },
     ],
   },
+  { key: 'holdAttack', section: 'Ordrar', label: 'Håll på marken = anfall-gå', type: 'toggle', default: true, help: 'Direkt-läget, när soldater är markerade. Håll fingret stilla tills ringen är full. Håller du på en fiende blir det anfall.' },
+  { key: 'holdAttackTime', section: 'Ordrar', label: 'Hålltid för anfall-gå', type: 'range', min: 0.25, max: 1, step: 0.05, default: 0.45, unit: 's', help: 'Drar du fingret innan dess blir det en box som vanligt.' },
   { key: 'directTaps', section: 'Ordrar', label: 'Direkta tryck på kartan', type: 'toggle', default: true, help: 'Tryck ovanför tumzonerna: egen enhet = markera, fiende = anfall, mark = gå dit.' },
   { key: 'orderHaptics', section: 'Ordrar', label: 'Vibration vid order', type: 'toggle', default: true, help: 'Fungerar bara på Android.' },
 
