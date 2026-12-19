@@ -244,6 +244,7 @@ function frame(): void {
   const directMode = isDirect();
   overlay.classList.toggle('scheme-direct', directMode);
   const kb = readKeyboard();
+  if (kb.magnitude > 0) ctrl.stopFollow();
   if (directMode) {
     if (kb.magnitude > 0) rig.update(dt, kb);
     else rig.glide(dt, settings.panFriction);
@@ -254,6 +255,12 @@ function frame(): void {
   }
 
   ctrl.update();
+  // Följ-läget: kameran glider mjukt efter de följda enheterna.
+  const follow = ctrl.followTarget();
+  if (follow) {
+    const tau = settings.followSmoothing;
+    rig.followTo(follow.x, follow.z, tau <= 0 ? 1 : 1 - Math.exp(-dt / tau));
+  }
   ctrl.setHover(directMode ? direct.draw() : box.draw());
   actionBar.update();
   buildingCancel.update(now);
@@ -281,7 +288,7 @@ function frame(): void {
   tileMarker.visible = !ctrl.ghost && !directMode;
   updateTileMarker(tx, tz);
 
-  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings);
+  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.selectedBuilding);
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) });
   renderer.render(scene, rig.camera);
   requestAnimationFrame(frame);

@@ -75,6 +75,12 @@ export class CameraRig {
     this.apply();
   }
 
+  /** Följ-läget: glider mjukt mot en punkt (k = andel av avståndet den här bildrutan). */
+  followTo(x: number, z: number, k: number): void {
+    this.velocity.set(0, 0);
+    this.panBy((x - this.target.x) * k, (z - this.target.z) * k);
+  }
+
   /** Startar glidning med en viss hastighet (rutor/s). */
   setGlide(vx: number, vz: number): void {
     this.velocity.set(vx, vz);

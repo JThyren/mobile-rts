@@ -1,7 +1,7 @@
 # Designdokument – Mobile RTS
 
 Levande dokument. Här samlas alla beslut så att inget försvinner mellan arbetspassen.
-Status: **förproduktion / prototyp (M2a: resursinhämtning)**. Senast uppdaterad: 2026-12-19.
+Status: **förproduktion / prototyp (M2a: resursinhämtning + hållningar, följ-läge, rivning)**. Senast uppdaterad: 2026-12-19.
 
 ---
 
@@ -25,10 +25,16 @@ Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard seda
 - **Kantscroll (test, som i AoE2)**: håll ett finger stilla i kantzonen (50 px) i 0,15 s så åker kameran åt det hållet. Fortare ju närmare kanten, mjuk uppstart, en pil vid fingret visar riktningen. Riktning fri (från skärmens mitt mot fingret, styr genom att glida längs kanten) eller som AoE2 (kantens riktning, hörn diagonalt). Väntetiden gör att tryck och box från kanten fungerar som vanligt. Spökbyggnaden dras mot kanten → kartan scrollar, så man kan placera utanför bild. Finns parallellt med två-fingers-panoreringen; allt justerbart under "Kantscroll".
 - **Ett finger som drar** ritar en box direkt på skärmen. En box som inte träffar några enheter ändrar inte markeringen; avmarkera med ⊘ i åtgärdsfältet. Ett andra finger avbryter boxen och blir panorering.
 - **Tryck** på egen enhet = markera. **Dubbeltryck** = alla egna enheter av samma typ som syns på skärmen.
-- **Tryck** på mark/fiende/egen byggnad under bygge = order (gå, anfall, bygg).
-- **Gå trumfar aggro.** Tryck på marken är en ren gå-order som standard: enheterna lämnar en pågående strid och ignorerar fiender på vägen. Framme blir de vanliga igen och slåss automatiskt mot fiender inom räckhåll (aggro).
-- **Håll på marken = anfall-gå** (soldater markerade): en ring fylls runt fingret (0,45 s), när den är full ges ordern. Håll på en fiende = anfall. Dras fingret innan ringen är full blir det en box som vanligt. Bara villagers markerade = ingen hållorder (box som vanligt). Stridsläge alltså bara via håll, tryck på fiende eller Anfall-gå-knappen.
-- **Anfall-gå** i åtgärdsfältet: tryck på knappen, sedan på kartan. Reträtt-knappen togs bort (ett vanligt tryck på marken gör samma sak sedan gå trumfar aggro).
+- **Tryck** på mark/fiende/egen byggnad under bygge = order (gå, anfall, bygg). Tryck på en egen byggnad (som inte ska byggas på) = markera den.
+- **Tryck på marken = anfall-gå** (soldater): de slåss mot det de stöter på längs vägen. **Tryck bakom enheterna = reträtt**: pekar trycket mer än 95° bort från närmaste fiende som laget ser (inom 10 rutor från gruppen) blir det en ren gå-order som ignorerar fiender, så att man kan dra ut svaga enheter ur en strid. Inga fiender nära = alltid anfall-gå. Framme slåss enheterna igen enligt sin hållning. Läget (smart / alltid anfall-gå / alltid gå), vinkeln och radien är inställningar. Villagers går alltid.
+- **Håll-ringen för anfall-gå och Anfall-gå-knappen togs bort** (ägaren gillade inte ringen; anfall-gå är nu standard). Reträtt-knappen togs bort tidigare.
+- **Hållning (som i AoE2)**, knappen längst till vänster i soldatfältet visar markeringens hållning och öppnar en rad med tre val:
+  - 🔥 **Aggressiv** (standard): aggro-radie 6 rutor. Förföljer fienden så länge **laget** ser den (någon egen enhet eller byggnad har den inom sin synvidd) – men synen i sig drar inte igång någon strid, bara aggro-radien.
+  - 🛡️ **Defensiv**: aggro-radien är 55 % av den aggressiva. Förföljer högst 4 rutor från där jakten började och går sedan tillbaka dit (en vanlig gå-order, så att samma fiende inte drar iväg den igen).
+  - 🧱 **Stå kvar**: flyttar sig aldrig på egen hand, slår fiender inom vapnets räckvidd. En uttrycklig order (tryck på fiende/mark) lyds som vanligt.
+  - Synvidd: villager 4, soldat 6, stadshus och torn 8, andra byggnader 3. Ingen dimma än – synen används bara för förföljelse (och senare för krigsdimman).
+- **🎥 Följ** (soldatfältet): kameran glider mjukt efter de markerade enheternas mittpunkt (mjukhet är en inställning). Följet slutar när man panorerar själv (två fingrar, kantscroll, tangentbord), trycker på knappen igen eller när alla följda enheter är döda.
+- **Riv byggnad:** tryck på en egen byggnad → den markeras (vit ram på marken) och fältet visar 🗑️ Riv · Avmarkera. Två tryck på Riv (första gör knappen röd, inom 2 s; går att stänga av). Ofärdig byggnad = som avbryt (allt tillbaka). Färdig = försvinner utan återbetalning, folk inne släpps ut, marken blir fri.
 - **Sök skydd** (villagers, 🛖 i fältet): villagers springer till närmaste egna skydd med plats och går in – osynliga och osårbara. Skydd: stadshuset (15 platser) och färdiga torn (5). Fullt → nästa skydd med plats. Ovanför ett skydd med folk inne visas "🛖 n ⬆"; tryck = alla kommer ut. Senare: skydd skjuter fler pilar per enhet inne (som i AoE2), stadsklocka för alla villagers på en gång.
 - **Avbryt bygge**: en liten ✕ svävar ovanför varje egen byggnad som inte är färdig. Tryck = bygget försvinner, marken blir fri och villagers som byggde går vidare till nästa bygge i kön. Valfritt skydd: två tryck (första gör knappen röd). Återbetalning av resurser när ekonomin finns (M2, förslag: 100 % som i AoE2).
 - **Åtgärdsfältet sitter i nedre vänstra hörnet** (det satt mitt på vänsterkanten och skymde synen). Byggmenyn öppnas som en rad precis ovanför fältet; håll på Ekonomi/Militär och dra till byggnaden fungerar som förut. 🔨 (bekräfta placering) sitter nere till höger. Korshårsläget behåller den gamla placeringen.
@@ -89,8 +95,8 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 | Markerat | Åtgärdsfält (vänster) | Kontextknapp (höger) |
 |---|---|---|
 | Villager | Ekonomi · Militär · Skydd · Stopp · Avmarkera | Samla / bygg / reparera / gå |
-| Soldater | Anfall-gå · Stopp · Avmarkera (senare: Hållning · Formation) | Anfall / anfall-gå |
-| Byggnad | Producera · Forska · Auto-produktion · Rally | Sätt rallypunkt |
+| Soldater | Hållning · 🎥 Följ · Stopp · Avmarkera (senare: Formation) | Anfall / anfall-gå |
+| Byggnad | 🗑️ Riv · Avmarkera (senare: Producera · Forska · Auto-produktion · Rally) | Sätt rallypunkt |
 | Blandat | Soldaterna prioriteras | Som soldater |
 
 ## 4. Byggande
@@ -205,6 +211,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M1** | Enheter (soldater, villagers), box-select vid korshåret med varianter, kontextknapp + cirkelmeny, snabbt tryck på joystickytan, direkta tryck, träningsdockor, höjdbonus | ✅ Byggd |
 | **M1b** | Direkt styrsystem: två-fingers-panorering med glidning, box med ett finger, dubbeltryck = alla av typen i bild, väpnade ordrar | ✅ Byggd – testas |
 | **M2a** | Insamling och avlämning, resursrad, byggkostnader och återbetalning, fyndigheter som tar slut, modeller för ekonomibyggnaderna | ✅ Byggd – testas |
+| **M2a+** | Hållningar (aggressiv/defensiv/stå kvar), lagets synvidd, anfall-gå som standard med reträtt bakåt, följ-läge, markera och riva byggnader | ✅ Byggd – testas |
 | **M2b** | Villager-produktion, befolkning (hus), auto-produktion, auto-rally med färgade linjer, TC-kort | |
 | **M2c** | Åkrar, jakt/får, lediga villagers, marknad | |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |

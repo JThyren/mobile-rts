@@ -3,8 +3,8 @@
 
 import { settings } from '../settings';
 import {
-  BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, canAfford, missing,
-  type BuildingCategory, type BuildingKind, type Cost,
+  BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, STANCES, STANCE_LIST, canAfford, missing,
+  type BuildingCategory, type BuildingKind, type Cost, type Stance,
 } from '../sim/defs';
 import type { ActionMode, Controller } from '../game/controller';
 import { padRect } from '../input/zones';
@@ -34,6 +34,10 @@ export class ActionBar {
   private dragPointer: number | null = null;
   private dragOrigin = { x: 0, y: 0 };
   private highlighted: BuildingKind | null = null;
+  /** Hållningsraden är öppen. */
+  private stanceOpen = false;
+  /** Riv: första trycket gjordes då (två-tryck-skydd). */
+  private deleteArmedAt = -1;
 
   constructor(host: HTMLElement, private readonly ctrl: Controller) {
     this.bar = document.createElement('div');
@@ -49,6 +53,7 @@ export class ActionBar {
     const mode = this.ctrl.actionMode();
     if (mode !== this.mode) {
       this.mode = mode;
+      this.deleteArmedAt = -1;
       this.closeMenu();
       this.render();
     }
@@ -60,8 +65,24 @@ export class ActionBar {
       this.bar.style.bottom = 'auto';
       this.bar.style.top = `${padRect().y0 + 8}px`;
     }
+    const now = performance.now();
+    if (this.deleteArmedAt >= 0 && now - this.deleteArmedAt > 2000) this.deleteArmedAt = -1;
     for (const b of this.bar.querySelectorAll<HTMLElement>('[data-id]')) {
-      b.classList.toggle('armed', b.dataset.id === this.ctrl.armed);
+      const id = b.dataset.id;
+      const on = id === 'follow' ? this.ctrl.following !== null : id === 'delete' ? this.deleteArmedAt >= 0 : id === 'stance' ? this.stanceOpen : id === this.ctrl.armed;
+      b.classList.toggle(id === 'delete' ? 'confirm' : 'armed', on);
+    }
+    // Hållningsknappen visar markeringens hållning.
+    const stanceBtn = this.bar.querySelector<HTMLElement>('[data-id="stance"]');
+    if (stanceBtn) {
+      const st = this.ctrl.stance();
+      const icon = st ? STANCES[st].icon : '⚖️';
+      const label = st ? STANCES[st].name : 'Blandad';
+      const iconEl = stanceBtn.querySelector('.icon')!;
+      const labelEl = stanceBtn.querySelector('.label')!;
+      if (iconEl.textContent !== icon) iconEl.textContent = icon;
+      if (labelEl.textContent !== label) labelEl.textContent = label;
+      if (this.stanceOpen) for (const el of this.menu.querySelectorAll<HTMLElement>('[data-stance]')) el.classList.toggle('hot', el.dataset.stance === st);
     }
     const s = this.ctrl.selectionSummary();
     const direct = settings.controlScheme === 'direct';
@@ -73,6 +94,8 @@ export class ActionBar {
       const name = BUILDING_TYPES[g.kind].name;
       if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
       else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
+    } else if (this.deleteArmedAt >= 0) {
+      this.summary.textContent = 'Tryck 🗑️ igen för att riva';
     } else if (this.ctrl.armed) {
       const what = this.ctrl.armed === 'retreat' ? 'Reträtt' : 'Anfall-gå';
       this.summary.textContent = direct ? `${what}: tryck på kartan` : `${what}: sikta och tryck`;
@@ -94,8 +117,14 @@ export class ActionBar {
         ];
       case 'soldier':
         return [
-          { id: 'attackMove', icon: '🗡️', label: 'Anfall-gå', action: () => this.ctrl.arm('attackMove') },
+          { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => this.toggleStanceMenu() },
+          { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
+          { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
+        ];
+      case 'building':
+        return [
+          { id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() },
           { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
         ];
       case 'ghost':
@@ -124,6 +153,44 @@ export class ActionBar {
       }
       this.bar.appendChild(b);
     }
+  }
+
+  private onDelete(): void {
+    const now = performance.now();
+    if (settings.deleteConfirm && this.deleteArmedAt < 0) {
+      this.deleteArmedAt = now;
+      navigator.vibrate?.(10);
+      return;
+    }
+    this.deleteArmedAt = -1;
+    this.ctrl.deleteSelectedBuilding();
+  }
+
+  // --- Hållning: en rad med tre val ovanför fältet ---
+
+  private toggleStanceMenu(): void {
+    if (this.stanceOpen) {
+      this.closeMenu();
+      return;
+    }
+    this.closeMenu();
+    this.stanceOpen = true;
+    const barRect = this.bar.getBoundingClientRect();
+    STANCE_LIST.forEach((st: Stance, i) => {
+      const def = STANCES[st];
+      const el = document.createElement('button');
+      el.className = 'build-item stance-item';
+      el.dataset.stance = st;
+      el.innerHTML = `<span class="icon">${def.icon}</span><span class="label">${def.name}</span>`;
+      el.style.left = `${barRect.left + 31 + i * ROW_SPACING}px`;
+      el.style.top = `${barRect.top - 48}px`;
+      el.addEventListener('click', () => {
+        this.ctrl.setStance(st);
+        this.closeMenu();
+      });
+      this.menu.appendChild(el);
+    });
+    this.menu.style.display = 'block';
   }
 
   // --- Byggmeny: tryck för att öppna, eller håll och dra till en byggnad och släpp ---
@@ -222,6 +289,7 @@ export class ActionBar {
 
   private closeMenu(): void {
     this.openCategory = null;
+    this.stanceOpen = false;
     this.highlighted = null;
     this.items = [];
     this.menu.innerHTML = '';

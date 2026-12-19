@@ -100,15 +100,18 @@ export const SETTINGS = [
   { key: 'contextLongPress', section: 'Ordrar', label: 'Långtryck för specialordrar', type: 'range', min: 0.2, max: 0.8, step: 0.05, default: 0.35, unit: 's' },
   { key: 'aimAssist', section: 'Ordrar', label: 'Sikthjälp (radie runt korshåret)', type: 'range', min: 0, max: 80, step: 2, default: 36, unit: 'px', help: 'Hur nära korshåret en fiende måste vara för att räknas som mål.' },
   {
-    // Ny nyckel (var groundOrder) så att den nya standarden gäller även om gamla inställningar finns sparade.
-    key: 'groundTap', section: 'Ordrar', label: 'Tryck på marken (soldater)', type: 'select', default: 'move',
+    // Ny nyckel (var groundTap, dessförinnan groundOrder) så att den nya standarden gäller även om gamla inställningar finns sparade.
+    key: 'groundTapMode', section: 'Ordrar', label: 'Tryck på marken (soldater)', type: 'select', default: 'smart',
+    help: 'Smart: anfall-gå, men trycker du bakom enheterna (bort från närmaste fiende) blir det reträtt – de går dit utan att slåss.',
     options: [
-      { value: 'move', label: 'Gå (ignorera fiender – lämna en strid)' },
-      { value: 'attackMove', label: 'Anfall-gå (slåss på vägen)' },
+      { value: 'smart', label: 'Smart (anfall-gå, reträtt bakåt)' },
+      { value: 'attackMove', label: 'Alltid anfall-gå' },
+      { value: 'move', label: 'Alltid gå (ignorera fiender)' },
     ],
   },
-  { key: 'holdAttack', section: 'Ordrar', label: 'Håll på marken = anfall-gå', type: 'toggle', default: true, help: 'Direkt-läget, när soldater är markerade. Håll fingret stilla tills ringen är full. Håller du på en fiende blir det anfall.' },
-  { key: 'holdAttackTime', section: 'Ordrar', label: 'Hålltid för anfall-gå', type: 'range', min: 0.25, max: 1, step: 0.05, default: 0.45, unit: 's', help: 'Drar du fingret innan dess blir det en box som vanligt.' },
+  { key: 'retreatAngle', section: 'Ordrar', label: 'Reträtt: vinkel bort från fienden', type: 'range', min: 45, max: 150, step: 5, default: 95, unit: '°', help: 'Smart tryck: pekar trycket mer än så här många grader bort från närmaste fiende blir det reträtt. 90° = allt bakom enheterna.' },
+  { key: 'retreatEnemyRadius', section: 'Ordrar', label: 'Reträtt: fiender inom', type: 'range', min: 4, max: 20, step: 1, default: 10, unit: 'rutor', help: 'Bara fiender som laget ser och som är så här nära gruppen räknas. Inga fiender nära = alltid anfall-gå.' },
+  { key: 'followSmoothing', section: 'Ordrar', label: 'Följ-läge: mjukhet', type: 'range', min: 0, max: 1, step: 0.05, default: 0.25, unit: 's', help: '🎥 Följ: hur mjukt kameran glider efter enheterna. 0 = låst på dem. Panorerar du själv slutar följet.' },
   { key: 'directTaps', section: 'Ordrar', label: 'Direkta tryck på kartan', type: 'toggle', default: true, help: 'Tryck ovanför tumzonerna: egen enhet = markera, fiende = anfall, mark = gå dit.' },
   { key: 'orderHaptics', section: 'Ordrar', label: 'Vibration vid order', type: 'toggle', default: true, help: 'Fungerar bara på Android.' },
 
@@ -122,6 +125,7 @@ export const SETTINGS = [
       { value: 'grid', label: 'Rad med knappar' },
     ],
   },
+  { key: 'deleteConfirm', section: 'Byggande', label: 'Riv kräver två tryck', type: 'toggle', default: true, help: 'Markera en egen byggnad och tryck 🗑️ Riv. Första trycket gör knappen röd, andra (inom 2 s) river.' },
   { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
 
   // --- Visning ---

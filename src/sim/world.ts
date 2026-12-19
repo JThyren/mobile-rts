@@ -6,7 +6,8 @@ import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './p
 import {
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, START_STOCK, RESOURCE_KINDS, canAfford,
-  type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock,
+  DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
+  type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
 } from './defs';
 
 export const TICK_SECONDS = 1 / 20;
@@ -48,6 +49,10 @@ export interface Unit {
   carry: number;
   /** Senaste "hugget" vid insamling (för animation). */
   lastWorkAt: number;
+  /** Hållning (bara enheter som slåss på egen hand bryr sig). */
+  stance: Stance;
+  /** Där den senaste automatiska jakten började (defensiv: hur långt den får förfölja, och vart den går tillbaka). */
+  chaseFrom: { x: number; z: number };
 }
 
 /** En fyndighet på kartan (träd, bärbuske, guld, sten). id = index i map.objects. */
@@ -95,7 +100,9 @@ export type Command =
   | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'seekShelter'; unitIds: number[] }
   | { type: 'ungarrison'; unitIds: number[]; shelterId: number }
-  | { type: 'gather'; unitIds: number[]; nodeId: number };
+  | { type: 'gather'; unitIds: number[]; nodeId: number }
+  | { type: 'setStance'; unitIds: number[]; stance: Stance }
+  | { type: 'deleteBuilding'; unitIds: number[]; buildingId: number };
 
 const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
@@ -196,7 +203,8 @@ export class World {
     const units = cmd.unitIds
       .map((id) => this.unitById(id))
       .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null);
-    if (units.length === 0 && cmd.type !== 'place' && cmd.type !== 'cancelBuilding' && cmd.type !== 'ungarrison') return;
+    const unitless = cmd.type === 'place' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding';
+    if (units.length === 0 && !unitless) return;
 
     switch (cmd.type) {
       case 'move': {
@@ -262,6 +270,12 @@ export class World {
         break;
       case 'ungarrison':
         this.ungarrison(cmd.shelterId);
+        break;
+      case 'setStance':
+        for (const u of units) if (UNIT_TYPES[u.kind].aggro > 0) u.stance = cmd.stance;
+        break;
+      case 'deleteBuilding':
+        this.deleteBuilding(cmd.buildingId);
         break;
       case 'gather': {
         const n = this.nodes[cmd.nodeId];
@@ -348,7 +362,7 @@ export class World {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
       hp: UNIT_TYPES[kind].hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
       cooldown: 0, resume: null, lastAttackAt: -99, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
-      carryKind: null, carry: 0, lastWorkAt: -99,
+      carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
     };
     this.units.push(u);
     return u;
@@ -362,13 +376,7 @@ export class World {
     // Full återbetalning.
     const cost = BUILDING_TYPES[b.kind].cost;
     for (const k of RESOURCE_KINDS) this.stock[b.owner][k] += cost[k] ?? 0;
-    // Rutorna blir som på kartan igen.
-    for (let z = b.tz; z < b.tz + b.size; z++) {
-      for (let x = b.tx; x < b.tx + b.size; x++) {
-        const i = z * this.grid.size + x;
-        this.grid.blocked[i] = this.map.blocked[i];
-      }
-    }
+    this.freeFootprint(b);
     const isThis = (o: Order) => o.type === 'build' && o.buildingId === id;
     for (const u of this.units) {
       u.queue = u.queue.filter((o) => !isThis(o));
@@ -432,15 +440,18 @@ export class World {
 
     switch (o.type) {
       case 'idle': {
-        if (def.aggro > 0) {
-          const e = this.nearestEnemy(u, def.aggro);
-          if (e) this.engage(u, e, { type: 'idle' });
+        const r = this.aggroRadius(u);
+        if (r > 0) {
+          const e = this.nearestEnemy(u, r);
+          // Defensiv: tillbaka dit den stod när jakten är över (en vanlig gå-order, annars
+          // drar samma fiende iväg den igen på vägen). Övriga stannar där striden slutade.
+          if (e) this.engage(u, e, u.stance === 'defensive' ? { type: 'move', x: u.x, z: u.z, attackMove: false } : { type: 'idle' });
         }
         break;
       }
       case 'move': {
-        if (o.attackMove && def.aggro > 0) {
-          const e = this.nearestEnemy(u, def.aggro);
+        if (o.attackMove && this.aggroRadius(u) > 0) {
+          const e = this.nearestEnemy(u, this.aggroRadius(u));
           if (e) {
             this.engage(u, e, o);
             break;
@@ -452,7 +463,7 @@ export class World {
       }
       case 'attack': {
         const t = this.unitById(o.targetId);
-        const giveUp = !t || t.hp <= 0 || t.garrisonedIn !== null || (o.auto && dist(u, t) > def.aggro * 1.8);
+        const giveUp = !t || t.hp <= 0 || t.garrisonedIn !== null || (o.auto && this.stopChasing(u, t));
         if (giveUp) {
           const r = u.resume;
           if (r && r.type !== 'idle') {
@@ -484,6 +495,13 @@ export class World {
             u.repathTimer = 0.5;
           }
           this.followPath(u, dt);
+          // Vägen tog slut strax utom räckhåll (målet står vid ett hinder): sista biten rakt fram.
+          if (u.path.length === 0 && edge < 1) {
+            const d = dist(u, t) || 1;
+            const step = Math.min(def.speed * dt, edge - def.range);
+            u.x += ((t.x - u.x) / d) * step;
+            u.z += ((t.z - u.z) / d) * step;
+          }
         }
         break;
       }
@@ -750,7 +768,76 @@ export class World {
     });
   }
 
+  // ---------- Hållningar ----------
+
+  /** Hur långt bort enheten själv upptäcker fiender, efter hållning. 0 = aldrig. */
+  private aggroRadius(u: Unit): number {
+    const def = UNIT_TYPES[u.kind];
+    if (def.aggro <= 0) return 0;
+    switch (u.stance) {
+      case 'standGround':
+        // Vapnets räckvidd (kant till kant) + egen radie + en typisk målradie,
+        // så att allt den ser också går att slå utan att flytta sig.
+        return def.range + def.radius + 0.3;
+      case 'defensive':
+        return def.aggro * DEFENSIVE_AGGRO_FACTOR;
+      default:
+        return def.aggro;
+    }
+  }
+
+  /** Automatisk jakt: dags att släppa målet? */
+  private stopChasing(u: Unit, t: Unit): boolean {
+    const def = UNIT_TYPES[u.kind];
+    switch (u.stance) {
+      case 'standGround':
+        // Rör sig aldrig: utom räckhåll = släpp.
+        return dist(u, t) - def.radius - UNIT_TYPES[t.kind].radius > def.range + 0.05;
+      case 'defensive':
+        return dist(u, u.chaseFrom) > DEFENSIVE_LEASH || dist(u, t) > this.aggroRadius(u) * 1.6;
+      default:
+        // Aggressiv: så länge laget ser fienden.
+        return !this.visibleTo(u.owner, t.x, t.z);
+    }
+  }
+
+  /** Ser laget punkten? (Någon egen enhet eller byggnad har den inom synhåll.) */
+  visibleTo(owner: number, x: number, z: number): boolean {
+    const p = { x, z };
+    for (const u of this.units) {
+      if (u.owner === owner && u.garrisonedIn === null && u.hp > 0 && dist(u, p) <= UNIT_TYPES[u.kind].sight) return true;
+    }
+    for (const b of this.buildings) {
+      if (b.owner === owner && distToRect(p, b) <= (BUILDING_TYPES[b.kind].sight ?? BUILDING_SIGHT)) return true;
+    }
+    for (const o of this.map.objects) {
+      if (o.kind === 'townCenter' && o.owner === owner && distToRect(p, o) <= TOWN_CENTER_SIGHT) return true;
+    }
+    return false;
+  }
+
+  /** Rivning: ofärdiga byggen avbryts (med återbetalning), färdiga försvinner utan ersättning. */
+  private deleteBuilding(id: number): void {
+    const b = this.buildingById(id);
+    if (!b) return;
+    if (b.progress < 1) {
+      this.cancelBuilding(id);
+      return;
+    }
+    this.ungarrison(b.id);
+    this.buildings = this.buildings.filter((o) => o !== b);
+    this.freeFootprint(b);
+  }
+
+  /** Rutorna under en borttagen byggnad blir fria (byggnader kan bara stå på fria rutor). */
+  private freeFootprint(b: Building): void {
+    for (let z = b.tz; z < b.tz + b.size; z++) {
+      for (let x = b.tx; x < b.tx + b.size; x++) this.grid.blocked[z * this.grid.size + x] = 0;
+    }
+  }
+
   private engage(u: Unit, enemy: Unit, resume: Order): void {
+    u.chaseFrom = { x: u.x, z: u.z };
     u.resume = resume;
     u.order = { type: 'attack', targetId: enemy.id, auto: true };
     u.path = [];

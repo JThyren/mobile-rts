@@ -7,8 +7,8 @@ import type { CameraRig } from '../render/cameraRig';
 import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
-import { BUILDING_TYPES, UNIT_TYPES, RESOURCES, canAfford, type BuildingKind, type UnitKind, type NodeKind, type Stock } from '../sim/defs';
-import type { Command, ResourceNode, Unit, World } from '../sim/world';
+import { BUILDING_TYPES, UNIT_TYPES, RESOURCES, canAfford, type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance } from '../sim/defs';
+import type { Building, Command, ResourceNode, Unit, World } from '../sim/world';
 
 export const PLAYER = 0;
 
@@ -52,7 +52,7 @@ export interface Ping {
   at: number;
 }
 
-export type ActionMode = 'none' | 'villager' | 'soldier' | 'ghost';
+export type ActionMode = 'none' | 'villager' | 'soldier' | 'ghost' | 'building';
 
 export class Controller {
   readonly selection = new Set<number>();
@@ -62,6 +62,10 @@ export class Controller {
   pings: Ping[] = [];
   /** Väpnad order från åtgärdsfältet: nästa tryck på kartan använder den. */
   armed: 'retreat' | 'attackMove' | null = null;
+  /** Följ-läget: kameran följer de här enheterna. */
+  following: number[] | null = null;
+  /** Markerad egen byggnad (för rivning m.m.). Utesluter enhetsmarkering. */
+  selectedBuilding: number | null = null;
   private hit = new THREE.Vector3();
   private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
@@ -77,6 +81,8 @@ export class Controller {
     this.ghost = null;
     this.pings = [];
     this.armed = null;
+    this.following = null;
+    this.selectedBuilding = null;
   }
 
   private get crosshairMode(): boolean {
@@ -133,6 +139,7 @@ export class Controller {
     for (const u of units) this.selection.add(u.id);
     this.ghost = null;
     this.armed = null;
+    this.selectedBuilding = null;
     buzz(6);
   }
 
@@ -140,6 +147,81 @@ export class Controller {
     this.selection.clear();
     this.ghost = null;
     this.armed = null;
+    this.selectedBuilding = null;
+  }
+
+  // ---------- Byggnader ----------
+
+  private selectBuilding(b: Building): void {
+    this.selection.clear();
+    this.ghost = null;
+    this.armed = null;
+    this.selectedBuilding = b.id;
+    buzz(6);
+  }
+
+  building(): Building | undefined {
+    return this.selectedBuilding === null ? undefined : this.world.buildingById(this.selectedBuilding);
+  }
+
+  /** River den markerade byggnaden (ofärdig = avbryts med pengarna tillbaka). */
+  deleteSelectedBuilding(): void {
+    const b = this.building();
+    if (!b) return;
+    this.issue({ type: 'deleteBuilding', unitIds: [], buildingId: b.id });
+    this.selectedBuilding = null;
+    buzz([15, 30, 15]);
+  }
+
+  // ---------- Hållning ----------
+
+  /** Gemensam hållning för markerade stridande enheter, eller null om de har olika. */
+  stance(): Stance | null {
+    const fighters = this.selectedUnits().filter((u) => UNIT_TYPES[u.kind].aggro > 0);
+    if (fighters.length === 0) return null;
+    const first = fighters[0].stance;
+    return fighters.every((u) => u.stance === first) ? first : null;
+  }
+
+  setStance(stance: Stance): void {
+    const ids = this.selectedIds();
+    if (ids.length) this.issue({ type: 'setStance', unitIds: ids, stance });
+  }
+
+  // ---------- Följ-läge ----------
+
+  toggleFollow(): void {
+    if (this.following) {
+      this.following = null;
+      return;
+    }
+    const ids = this.selectedIds();
+    this.following = ids.length ? ids : null;
+    buzz(6);
+  }
+
+  stopFollow(): void {
+    this.following = null;
+  }
+
+  /** Mittpunkten av de följda enheterna som lever och syns, eller null (och följet slutar). */
+  followTarget(): { x: number; z: number } | null {
+    if (!this.following) return null;
+    let x = 0;
+    let z = 0;
+    let n = 0;
+    for (const id of this.following) {
+      const u = this.world.unitById(id);
+      if (!u || u.hp <= 0 || u.garrisonedIn !== null) continue;
+      x += u.px + (u.x - u.px) * 0.5;
+      z += u.pz + (u.z - u.pz) * 0.5;
+      n++;
+    }
+    if (n === 0) {
+      this.following = null;
+      return null;
+    }
+    return { x: x / n, z: z / n };
   }
 
   arm(order: 'retreat' | 'attackMove'): void {
@@ -151,13 +233,18 @@ export class Controller {
   actionMode(): ActionMode {
     if (this.ghost) return 'ghost';
     const units = this.selectedUnits();
-    if (units.length === 0) return 'none';
+    if (units.length === 0) return this.building() ? 'building' : 'none';
     return units.some((u) => u.kind === 'villager') && !units.some((u) => u.kind === 'soldier') ? 'villager' : 'soldier';
   }
 
   selectionSummary(): string {
     const units = this.selectedUnits();
-    if (units.length === 0) return '';
+    if (units.length === 0) {
+      const b = this.building();
+      if (!b) return '';
+      const def = BUILDING_TYPES[b.kind];
+      return b.progress < 1 ? `${def.icon} ${def.name} – byggs ${Math.floor(b.progress * 100)} %` : `${def.icon} ${def.name}`;
+    }
     const s = units.filter((u) => u.kind === 'soldier').length;
     const v = units.filter((u) => u.kind === 'villager').length;
     const parts: string[] = [];
@@ -201,7 +288,7 @@ export class Controller {
       const n = this.nodeNearScreen(cx, cy, settings.aimAssist);
       if (n) return { kind: 'gather', ...GATHER_LABEL[n.kind], nodeId: n.id };
     }
-    if (units.some((u) => u.kind === 'soldier') && settings.groundTap === 'attackMove') {
+    if (this.groundOrder(this.hit.x, this.hit.z) === 'attackMove') {
       return { kind: 'attackMove', icon: '🗡️', label: 'Anfall-gå' };
     }
     return { kind: 'move', icon: '🥾', label: 'Gå' };
@@ -267,7 +354,18 @@ export class Controller {
       return;
     }
     this.lastUnitTap = null;
-    if (this.selection.size === 0 || !ground) return;
+    if (!ground) return;
+    const units0 = this.selectedUnits();
+    const tapped = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
+    if (tapped && tapped.owner === PLAYER && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
+      // Tryck på egen byggnad markerar den (utom när villagers ska bygga på den).
+      this.selectBuilding(tapped);
+      return;
+    }
+    if (this.selection.size === 0) {
+      this.selectedBuilding = null;
+      return;
+    }
     const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
     if (enemy) {
       this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
@@ -286,25 +384,48 @@ export class Controller {
         return;
       }
     }
-    const attackMove = units.some((u) => u.kind === 'soldier') && settings.groundTap === 'attackMove';
-    this.executeAt({ kind: attackMove ? 'attackMove' : 'move', icon: '', label: '' }, ground.x, ground.z);
+    this.executeAt({ kind: this.groundOrder(ground.x, ground.z), icon: '', label: '' }, ground.x, ground.z);
   }
 
-  /** Direkt-läget: kan ett långt tryck ge en order just nu (soldater markerade, ingen byggplacering)? */
-  canHoldOrder(): boolean {
-    return !this.ghost && this.selectedUnits().some((u) => UNIT_TYPES[u.kind].aggro > 0);
-  }
-
-  /** Direkt-läget: långt tryck. Fiende = anfall, annars anfall-gå. Returnerar om en order gavs. */
-  directHold(sx: number, sy: number): boolean {
-    if (!this.canHoldOrder()) return false;
-    const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
-    if (!ground) return false;
-    this.armed = null;
-    const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
-    if (enemy) this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
-    else this.executeAt({ kind: 'attackMove', icon: '', label: '' }, ground.x, ground.z);
-    return true;
+  /**
+   * Tryck på marken: anfall-gå som standard. Trycker man bakom enheterna, bort från
+   * närmaste fiende, blir det en vanlig gå-order (reträtt) som struntar i fiender.
+   */
+  groundOrder(x: number, z: number): 'move' | 'attackMove' {
+    const units = this.selectedUnits();
+    if (!units.some((u) => UNIT_TYPES[u.kind].aggro > 0)) return 'move';
+    const mode = settings.groundTapMode;
+    if (mode === 'move') return 'move';
+    if (mode === 'attackMove') return 'attackMove';
+    let cx = 0;
+    let cz = 0;
+    for (const u of units) {
+      cx += u.x;
+      cz += u.z;
+    }
+    cx /= units.length;
+    cz /= units.length;
+    // Närmaste fiende som laget ser, nära gruppen.
+    let enemy: Unit | undefined;
+    let bd = settings.retreatEnemyRadius;
+    for (const e of this.world.units) {
+      if (e.owner === PLAYER || e.hp <= 0 || e.garrisonedIn !== null) continue;
+      const d = Math.hypot(e.x - cx, e.z - cz);
+      if (d < bd && this.world.visibleTo(PLAYER, e.x, e.z)) {
+        bd = d;
+        enemy = e;
+      }
+    }
+    if (!enemy) return 'attackMove';
+    const tx = x - cx;
+    const tz = z - cz;
+    const tl = Math.hypot(tx, tz);
+    if (tl < 0.5) return 'attackMove';
+    const ex = enemy.x - cx;
+    const ez = enemy.z - cz;
+    const cos = (tx * ex + tz * ez) / (tl * Math.max(1e-6, Math.hypot(ex, ez)));
+    const angle = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+    return angle > settings.retreatAngle ? 'move' : 'attackMove';
   }
 
   /** Spelarens resurser. */
@@ -448,6 +569,7 @@ export class Controller {
   update(): void {
     // Döda enheter och enheter som gått in i ett skydd tas bort ur markeringen.
     for (const id of this.selection) if (!(this.world.unitById(id)?.garrisonedIn === null)) this.selection.delete(id);
+    if (this.selectedBuilding !== null && !this.building()) this.selectedBuilding = null;
     this.updateGhost();
     const now = performance.now();
     this.pings = this.pings.filter((p) => now - p.at < 700);

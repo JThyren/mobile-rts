@@ -13,15 +13,34 @@ export interface UnitDef {
   range: number;
   /** Sekunder mellan slag. */
   cooldown: number;
-  /** Hur långt bort enheten själv upptäcker fiender (0 = aldrig). */
+  /** Hur långt bort enheten själv upptäcker fiender i aggressiv hållning (0 = aldrig). */
   aggro: number;
+  /** Synvidd i rutor. Laget ser allt som någon egen enhet eller byggnad ser. */
+  sight: number;
 }
 
 export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
-  villager: { name: 'Villager', hp: 25, speed: 2.3, radius: 0.26, damage: 3, range: 0.25, cooldown: 1.5, aggro: 0 },
-  soldier: { name: 'Soldat', hp: 45, speed: 2.6, radius: 0.3, damage: 6, range: 0.3, cooldown: 1.2, aggro: 5 },
-  dummy: { name: 'Träningsdocka', hp: 120, speed: 0, radius: 0.32, damage: 0, range: 0, cooldown: 1, aggro: 0 },
+  villager: { name: 'Villager', hp: 25, speed: 2.3, radius: 0.26, damage: 3, range: 0.25, cooldown: 1.5, aggro: 0, sight: 4 },
+  soldier: { name: 'Soldat', hp: 45, speed: 2.6, radius: 0.3, damage: 6, range: 0.3, cooldown: 1.2, aggro: 6, sight: 6 },
+  dummy: { name: 'Träningsdocka', hp: 120, speed: 0, radius: 0.32, damage: 0, range: 0, cooldown: 1, aggro: 0, sight: 2 },
 };
+
+// ---------- Hållningar (som i AoE2) ----------
+
+export type Stance = 'aggressive' | 'defensive' | 'standGround';
+export const STANCE_LIST: Stance[] = ['aggressive', 'defensive', 'standGround'];
+export const STANCES: Record<Stance, { name: string; icon: string; help: string }> = {
+  aggressive: { name: 'Aggressiv', icon: '🔥', help: 'Stor aggro-radie, förföljer så länge laget ser fienden' },
+  defensive: { name: 'Defensiv', icon: '🛡️', help: 'Liten aggro-radie, förföljer en bit och går tillbaka' },
+  standGround: { name: 'Stå kvar', icon: '🧱', help: 'Rör sig inte, anfaller inom vapnets räckvidd' },
+};
+/** Defensiv: aggro-radien är så här stor del av den aggressiva. */
+export const DEFENSIVE_AGGRO_FACTOR = 0.55;
+/** Defensiv: förföljer högst så här långt från där jakten började, sedan tillbaka. */
+export const DEFENSIVE_LEASH = 4;
+/** Stadshusets och tornets synvidd; övriga byggnader ser lite runt sig. */
+export const TOWN_CENTER_SIGHT = 8;
+export const BUILDING_SIGHT = 3;
 
 /** Höjdbonus: anfallare som står minst så här mycket högre gör extra skada. */
 export const HEIGHT_BONUS_MIN_DIFF = 0.4;
@@ -46,6 +65,8 @@ export interface BuildingDef {
   cost: Cost;
   /** Resurser som villagers kan lämna här (stadshuset tar emot allt). */
   dropoff?: ResourceKind[];
+  /** Synvidd (annars BUILDING_SIGHT). */
+  sight?: number;
 }
 
 /** Stadshusets (TC) skyddsplatser. */
@@ -60,7 +81,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: '⚔️', cost: { wood: 140 } },
   archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 140 } },
   stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 140 } },
-  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 40, stone: 120 } },
+  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 40, stone: 120 }, sight: 8 },
 };
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {

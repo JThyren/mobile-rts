@@ -74,6 +74,8 @@ interface BuildingObj {
   /** Delar som snurrar när byggnaden är klar (kvarnens vingar). */
   spinners: THREE.Object3D[];
   bar: HealthBar;
+  /** Markeringsram på marken runt grunden (skapas när byggnaden markeras första gången). */
+  sel?: THREE.Mesh;
 }
 
 class HealthBar {
@@ -114,7 +116,7 @@ export class UnitsView {
     this.setGhost(null);
   }
 
-  sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[]): void {
+  sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuilding: number | null = null): void {
     const map = this.world.map;
     const time = this.world.time;
 
@@ -193,6 +195,12 @@ export class UnitsView {
         const m = c as THREE.Mesh;
         if (m.isMesh && m.userData.wall) m.material = p < 1 ? MAT.scaffold : (m.userData.finalMat as THREE.Material);
       });
+      const isSel = b.id === selectedBuilding;
+      if (isSel && !o.sel) o.sel = createBuildingSelection(b.size);
+      if (o.sel) {
+        if (isSel && !o.sel.parent) o.root.add(o.sel);
+        if (!isSel && o.sel.parent) o.root.remove(o.sel);
+      }
       o.bar.group.visible = p < 1;
       if (p < 1) {
         o.bar.set(p, MAT.barBuild);
@@ -607,4 +615,15 @@ function footprintHeight(world: World, tx: number, tz: number, s: number): numbe
 
 function easeOut(t: number): number {
   return 1 - (1 - t) * (1 - t);
+}
+
+/** Fyrkantig ram på marken runt en markerad byggnad (en ring med fyra hörn, vriden 45°). */
+function createBuildingSelection(size: number): THREE.Mesh {
+  const half = size / 2 + 0.12;
+  const w = 0.1;
+  const geo = new THREE.RingGeometry(half * Math.SQRT2, (half + w) * Math.SQRT2, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(geo, MAT.ring);
+  m.position.y = 0.04;
+  m.renderOrder = 2;
+  return m;
 }

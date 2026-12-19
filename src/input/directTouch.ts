@@ -3,7 +3,6 @@
 //   en tumme kan vila som "ankare" medan den andra styr (full fart), eller båda röra sig åt samma håll
 // - ett finger som drar = box-select direkt på skärmen (eller flytta spökbyggnaden)
 // - ett finger som hålls stilla vid skärmens kant = kantscroll (som i AoE2)
-// - håll ett finger stilla (soldater markerade) = anfall-gå dit, eller anfall om det är en fiende
 // - snabbt tryck = markera enhet / order / placera byggnad (via Controller.directTap)
 // - ett tryck när kartan glider bromsar bara
 
@@ -13,7 +12,7 @@ import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect } from './zones';
 
-type Mode = 'idle' | 'single' | 'box' | 'ghostDrag' | 'pan' | 'edge' | 'held' | 'consumed';
+type Mode = 'idle' | 'single' | 'box' | 'ghostDrag' | 'pan' | 'edge' | 'consumed';
 
 interface Finger {
   x: number;
@@ -54,7 +53,6 @@ export class DirectTouch {
   private readonly tmp2 = new THREE.Vector3();
   private readonly el: HTMLDivElement;
   private readonly arrow: HTMLDivElement;
-  private readonly ring: HTMLDivElement;
   /** Kantscrollens uppstart 0..1. */
   private edgeRamp = 0;
 
@@ -64,9 +62,7 @@ export class DirectTouch {
     this.arrow = document.createElement('div');
     this.arrow.className = 'edge-arrow';
     this.arrow.textContent = '➤';
-    this.ring = document.createElement('div');
-    this.ring.className = 'hold-ring';
-    layer.append(this.el, this.arrow, this.ring);
+    layer.append(this.el, this.arrow);
   }
 
   reset(): void {
@@ -74,7 +70,6 @@ export class DirectTouch {
     this.mode = 'idle';
     this.el.style.display = 'none';
     this.arrow.style.display = 'none';
-    this.ring.style.display = 'none';
   }
 
   down(e: PointerEvent): void {
@@ -98,6 +93,7 @@ export class DirectTouch {
     if (this.mode !== 'pan') {
       // Det som första fingret höll på med avbryts; alla fingrar börjar panorera härifrån.
       this.mode = 'pan';
+      this.ctrl.stopFollow(); // man tar över kameran själv
       for (const o of this.fingers.values()) this.resetPanTracking(o, t);
     }
   }
@@ -146,7 +142,6 @@ export class DirectTouch {
         break;
       case 'ghostDrag':
       case 'edge':
-      case 'held':
         this.mode = 'idle';
         break;
       case 'pan':
@@ -198,7 +193,6 @@ export class DirectTouch {
       this.mode = 'edge';
       this.edgeRamp = 0;
     }
-    this.updateHold(f, now);
     const scrolling = f && (this.mode === 'edge' || (this.mode === 'ghostDrag' && settings.edgeGhost));
     const depth = scrolling ? this.edgeDepth(f) : 0;
     if (!f || !scrolling || depth <= 0) {
@@ -206,6 +200,7 @@ export class DirectTouch {
       this.arrow.style.display = 'none';
       return;
     }
+    this.ctrl.stopFollow();
     this.edgeRamp = settings.edgeRamp <= 0 ? 1 : Math.min(1, this.edgeRamp + dt / settings.edgeRamp);
     const dir = this.edgeDir(f);
     // Skärmriktning → markriktning vid skärmens mitt.
@@ -230,36 +225,6 @@ export class DirectTouch {
     this.arrow.style.top = `${f.y - dir.y * 46}px`;
     this.arrow.style.opacity = `${0.35 + 0.6 * ramp}`;
     this.arrow.style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
-  }
-
-  /**
-   * Långt tryck: en ring fylls vid fingret, och när den är full ges anfall-gå (eller anfall på en fiende).
-   * Rör sig fingret innan dess blir det en box som vanligt. I kantzonen vinner kantscrollen.
-   */
-  private updateHold(f: Finger | null, now: number): void {
-    const possible =
-      f && this.mode === 'single' && settings.holdAttack && this.ctrl.canHoldOrder() && !(settings.edgeScroll && this.edgeDepth(f) > 0);
-    if (!f || !possible) {
-      this.ring.style.display = 'none';
-      return;
-    }
-    const total = settings.holdAttackTime * 1000;
-    const elapsed = now - f.t;
-    if (elapsed >= total) {
-      this.ring.style.display = 'none';
-      if (this.ctrl.directHold(f.x, f.y)) this.mode = 'held';
-      return;
-    }
-    // Ringen visas först efter en kort stund, så att vanliga tryck inte blinkar till.
-    const showAfter = Math.min(100, total / 3);
-    if (elapsed < showAfter) {
-      this.ring.style.display = 'none';
-      return;
-    }
-    this.ring.style.display = 'block';
-    this.ring.style.left = `${f.x}px`;
-    this.ring.style.top = `${f.y}px`;
-    this.ring.style.setProperty('--p', String((elapsed - showAfter) / (total - showAfter)));
   }
 
   /** Hur djupt in i kantzonen fingret är: 0 = utanför, 1 = längst ut vid kanten. */
