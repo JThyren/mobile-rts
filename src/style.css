@@ -286,6 +286,16 @@ canvas {
   pointer-events: none !important;
 }
 
+/* Kantscroll: pil vid fingret som visar åt vilket håll kameran åker */
+.edge-arrow {
+  position: absolute;
+  display: none;
+  font-size: 30px;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  pointer-events: none !important;
+}
+
 /* --- Markeringstext --- */
 .selection-summary {
   position: absolute;

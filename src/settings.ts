@@ -27,6 +27,21 @@ export const SETTINGS = [
   { key: 'doubleTapTime', section: 'Styrsystem', label: 'Dubbeltryck: max tid mellan trycken', type: 'range', min: 0.2, max: 0.6, step: 0.05, default: 0.35, unit: 's', help: 'Dubbeltryck på en egen enhet markerar alla av samma typ som syns på skärmen.' },
   { key: 'ghostOffset', section: 'Styrsystem', label: 'Spökbyggnad ovanför fingret', type: 'range', min: 0, max: 140, step: 5, default: 70, unit: 'px', help: 'Direkt-läget: när du drar spökbyggnaden hamnar den så här högt ovanför fingret, så att fingret inte skymmer.' },
 
+  // --- Kantscroll (direkt-läget) ---
+  { key: 'edgeScroll', section: 'Kantscroll', label: 'Kantscroll', type: 'toggle', default: true, help: 'Direkt-läget: håll ett finger stilla vid skärmens kant så åker kameran åt det hållet (som i AoE2). Två-fingers-panoreringen finns kvar.' },
+  { key: 'edgeWidth', section: 'Kantscroll', label: 'Kantzonens bredd', type: 'range', min: 20, max: 120, step: 2, default: 50, unit: 'px' },
+  { key: 'edgeDelay', section: 'Kantscroll', label: 'Väntetid innan kameran åker', type: 'range', min: 0, max: 0.6, step: 0.05, default: 0.15, unit: 's', help: 'Så att ett snabbt tryck vid kanten fortfarande markerar, och en box kan dras från kanten.' },
+  { key: 'edgeSpeed', section: 'Kantscroll', label: 'Fart', type: 'range', min: 5, max: 80, step: 1, default: 24, unit: 'rutor/s', help: 'Farten längst ut vid kanten. Vid kantzonens inre gräns är den hälften.' },
+  { key: 'edgeRamp', section: 'Kantscroll', label: 'Uppstart', type: 'range', min: 0, max: 1, step: 0.05, default: 0.25, unit: 's', help: 'Hur lång tid det tar att nå full fart, så att kameran inte rycker igång.' },
+  {
+    key: 'edgeDirection', section: 'Kantscroll', label: 'Riktning', type: 'select', default: 'free',
+    options: [
+      { value: 'free', label: 'Fri: från skärmens mitt mot fingret' },
+      { value: 'axis', label: 'Som AoE2: kantens riktning, hörn = diagonalt' },
+    ],
+  },
+  { key: 'edgeGhost', section: 'Kantscroll', label: 'Scrolla när spökbyggnaden dras mot kanten', type: 'toggle', default: true },
+
   // --- Kamera ---
   {
     key: 'camMode', section: 'Kamera', label: 'Joystick-läge (korshår)', type: 'select', default: 'proportional',

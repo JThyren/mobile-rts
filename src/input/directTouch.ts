@@ -2,6 +2,7 @@
 // - två fingrar = panorera. Varje finger flyttar kartan med sin egen rörelse:
 //   en tumme kan vila som "ankare" medan den andra styr (full fart), eller båda röra sig åt samma håll
 // - ett finger som drar = box-select direkt på skärmen (eller flytta spökbyggnaden)
+// - ett finger som hålls stilla vid skärmens kant = kantscroll (som i AoE2)
 // - snabbt tryck = markera enhet / order / placera byggnad (via Controller.directTap)
 // - ett tryck när kartan glider bromsar bara
 
@@ -11,7 +12,7 @@ import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect } from './zones';
 
-type Mode = 'idle' | 'single' | 'box' | 'ghostDrag' | 'pan' | 'consumed';
+type Mode = 'idle' | 'single' | 'box' | 'ghostDrag' | 'pan' | 'edge' | 'consumed';
 
 interface Finger {
   x: number;
@@ -46,22 +47,29 @@ const ANCHOR_REST_MS = 200;
 
 export class DirectTouch {
   private fingers = new Map<number, Finger>();
-  private mode: Mode = 'idle';
+  mode: Mode = 'idle';
   private wasGliding = false;
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
   private readonly el: HTMLDivElement;
+  private readonly arrow: HTMLDivElement;
+  /** Kantscrollens uppstart 0..1. */
+  private edgeRamp = 0;
 
   constructor(layer: HTMLElement, private readonly rig: CameraRig, private readonly ctrl: Controller) {
     this.el = document.createElement('div');
     this.el.className = 'box-select';
-    layer.appendChild(this.el);
+    this.arrow = document.createElement('div');
+    this.arrow.className = 'edge-arrow';
+    this.arrow.textContent = '➤';
+    layer.append(this.el, this.arrow);
   }
 
   reset(): void {
     this.fingers.clear();
     this.mode = 'idle';
     this.el.style.display = 'none';
+    this.arrow.style.display = 'none';
   }
 
   down(e: PointerEvent): void {
@@ -132,6 +140,7 @@ export class DirectTouch {
         this.mode = 'idle';
         break;
       case 'ghostDrag':
+      case 'edge':
         this.mode = 'idle';
         break;
       case 'pan':
@@ -171,6 +180,78 @@ export class DirectTouch {
     this.el.style.width = `${r.x1 - r.x0}px`;
     this.el.style.height = `${r.y1 - r.y0}px`;
     return r;
+  }
+
+  /**
+   * Varje bildruta: kantscroll. Ett finger som står still sänder inga händelser,
+   * så kanten kontrolleras här och inte i move().
+   */
+  frame(dt: number, now: number): void {
+    const f = this.fingers.size === 1 ? this.fingers.values().next().value! : null;
+    if (f && settings.edgeScroll && this.mode === 'single' && now - f.t >= settings.edgeDelay * 1000 && this.edgeDepth(f) > 0) {
+      this.mode = 'edge';
+      this.edgeRamp = 0;
+    }
+    const scrolling = f && (this.mode === 'edge' || (this.mode === 'ghostDrag' && settings.edgeGhost));
+    const depth = scrolling ? this.edgeDepth(f) : 0;
+    if (!f || !scrolling || depth <= 0) {
+      this.edgeRamp = 0;
+      this.arrow.style.display = 'none';
+      return;
+    }
+    this.edgeRamp = settings.edgeRamp <= 0 ? 1 : Math.min(1, this.edgeRamp + dt / settings.edgeRamp);
+    const dir = this.edgeDir(f);
+    // Skärmriktning → markriktning vid skärmens mitt.
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight / 2;
+    const a = this.rig.screenToGround(cx, cy, this.tmp);
+    const b = this.rig.screenToGround(cx + dir.x * 100, cy + dir.y * 100, this.tmp2);
+    if (!a || !b) return;
+    const wx = b.x - a.x;
+    const wz = b.z - a.z;
+    const len = Math.hypot(wx, wz) || 1;
+    // Mjuk uppstart (ease-in) och fortare ju närmare kanten.
+    const ramp = this.edgeRamp * this.edgeRamp * (3 - 2 * this.edgeRamp);
+    const speed = settings.edgeSpeed * ramp * (0.5 + 0.5 * depth);
+    this.rig.panBy((wx / len) * speed * dt, (wz / len) * speed * dt);
+    if (this.mode === 'ghostDrag') this.ctrl.moveGhostToScreen(f.x, f.y - settings.ghostOffset);
+
+    // Pil vid fingret, en bit in mot mitten, som visar åt vilket håll kameran åker.
+    const ang = Math.atan2(dir.y, dir.x);
+    this.arrow.style.display = 'block';
+    this.arrow.style.left = `${f.x - dir.x * 46}px`;
+    this.arrow.style.top = `${f.y - dir.y * 46}px`;
+    this.arrow.style.opacity = `${0.35 + 0.6 * ramp}`;
+    this.arrow.style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
+  }
+
+  /** Hur djupt in i kantzonen fingret är: 0 = utanför, 1 = längst ut vid kanten. */
+  private edgeDepth(f: Finger): number {
+    const w = settings.edgeWidth;
+    const d = Math.min(f.x, f.y, window.innerWidth - f.x, window.innerHeight - f.y);
+    return d >= w ? 0 : Math.min(1, (w - d) / w);
+  }
+
+  /** Scrollriktning i skärmkoordinater (enhetsvektor). */
+  private edgeDir(f: Finger): { x: number; y: number } {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    if (settings.edgeDirection === 'axis') {
+      // Som AoE2: varje kant ger sin riktning, i ett hörn (båda kanterna) blir det diagonalt.
+      const w = settings.edgeWidth;
+      let x = 0;
+      let y = 0;
+      if (f.x < w) x = -1;
+      else if (f.x > W - w) x = 1;
+      if (f.y < w) y = -1;
+      else if (f.y > H - w) y = 1;
+      const l = Math.hypot(x, y) || 1;
+      return { x: x / l, y: y / l };
+    }
+    const x = f.x - W / 2;
+    const y = f.y - H / 2;
+    const l = Math.hypot(x, y) || 1;
+    return { x: x / l, y: y / l };
   }
 
   private resetPanTracking(f: Finger, now: number): void {

@@ -234,6 +234,7 @@ function frame(): void {
   if (directMode) {
     if (kb.magnitude > 0) rig.update(dt, kb);
     else rig.glide(dt, settings.panFriction);
+    direct.frame(dt, now);
   } else {
     const joy = panel.isOpen() ? { dirX: 0, dirY: 0, magnitude: 0 } : joystick.read();
     rig.update(dt, joy.magnitude > 0 ? joy : kb);
