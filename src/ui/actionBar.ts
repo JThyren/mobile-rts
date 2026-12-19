@@ -1,4 +1,4 @@
-// Åtgärdsfältet ovanför box-ytan. Innehållet byts efter vad som är markerat,
+// Åtgärdsfältet: i direkt-läget i nedre vänstra hörnet (ur vägen för synen), i korshårsläget ovanför box-ytan. Innehållet byts efter vad som är markerat,
 // men platserna är alltid desamma. Ekonomi/Militär öppnar byggmenyn (solfjäder eller rad).
 
 import { settings } from '../settings';
@@ -15,6 +15,8 @@ interface Slot {
 }
 
 const FAN_SPREAD = (124 * Math.PI) / 180;
+/** Avstånd mellan byggnaderna i raden ovanför fältet. */
+const ROW_SPACING = 72;
 const FAN_MIN_RADIUS = 118;
 const FAN_ITEM_SPACING = 70;
 const PICK_RADIUS = 44;
@@ -47,9 +49,14 @@ export class ActionBar {
       this.closeMenu();
       this.render();
     }
-    const r = padRect();
     this.bar.style.left = `max(12px, env(safe-area-inset-left))`;
-    this.bar.style.top = `${r.y0 + 8}px`;
+    if (settings.controlScheme === 'direct') {
+      this.bar.style.top = 'auto';
+      this.bar.style.bottom = `max(12px, env(safe-area-inset-bottom))`;
+    } else {
+      this.bar.style.bottom = 'auto';
+      this.bar.style.top = `${padRect().y0 + 8}px`;
+    }
     for (const b of this.bar.querySelectorAll<HTMLElement>('[data-id]')) {
       b.classList.toggle('armed', b.dataset.id === this.ctrl.armed);
     }
@@ -163,7 +170,10 @@ export class ActionBar {
     const oy = r.top + r.height / 2;
     this.dragOrigin = { x: ox, y: oy };
     const kinds = BUILDINGS_BY_CATEGORY[cat];
-    const fan = settings.buildMenuStyle === 'fan';
+    // Fältet längst ner (direkt-läget): byggnaderna i en rad precis ovanför fältet, nära tummen.
+    const bottom = settings.controlScheme === 'direct';
+    const fan = !bottom && settings.buildMenuStyle === 'fan';
+    const barRect = this.bar.getBoundingClientRect();
 
     kinds.forEach((kind, i) => {
       const def = BUILDING_TYPES[kind];
@@ -180,6 +190,9 @@ export class ActionBar {
         const a = n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1);
         x = ox + Math.cos(a) * radius;
         y = Math.min(window.innerHeight - 36, Math.max(36, oy + Math.sin(a) * radius));
+      } else if (bottom) {
+        x = barRect.left + 31 + i * ROW_SPACING;
+        y = barRect.top - 44;
       } else {
         x = 40 + i * 72;
         y = r.top - 48;

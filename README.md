@@ -16,7 +16,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Två fingrar** drar kartan, förstärkt så att kameran rör sig längre än fingrarna Efter en tydlig snärt glider den vidare, ett tryck bromsar. Lugna justeringar stannar där du släpper. Skönast: låt ena tummen vila som ankare och styr med den andra – lyft och sätt ner styrtummen igen för att fortsätta.
 - **Ett finger** som drar ritar en box. En tom box ändrar inte markeringen – avmarkera med ⊘.
 - **Tryck** på en egen enhet = markera, **dubbeltryck** = alla av den typen i bild.
-- **Tryck** på mark eller fiende = order. Reträtt/Anfall-gå: tryck på knappen i åtgärdsfältet, sedan på kartan.
+- **Tryck** på mark eller fiende = order. Reträtt/Anfall-gå: tryck på knappen i åtgärdsfältet (nere till vänster), sedan på kartan.
 - **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨).
 
 **Korshår**

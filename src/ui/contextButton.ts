@@ -43,8 +43,14 @@ export class ContextButton {
 
   update(): void {
     const ctx = this.ctrl.resolveContext();
-    const r = joyRect();
-    this.btn.style.top = `${r.y0 + 8}px`;
+    if (settings.controlScheme === 'direct') {
+      // Direkt-läget: bara 🔨 vid byggplacering, nere till höger ur vägen för synen.
+      this.btn.style.top = 'auto';
+      this.btn.style.bottom = `max(16px, env(safe-area-inset-bottom))`;
+    } else {
+      this.btn.style.bottom = 'auto';
+      this.btn.style.top = `${joyRect().y0 + 8}px`;
+    }
     if (!ctx) {
       this.btn.style.display = 'none';
       if (this.radialOpen) this.closeRadial();

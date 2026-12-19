@@ -96,7 +96,7 @@ export const SETTINGS = [
 
   // --- Byggande ---
   {
-    key: 'buildMenuStyle', section: 'Byggande', label: 'Byggmeny', type: 'select', default: 'fan',
+    key: 'buildMenuStyle', section: 'Byggande', label: 'Byggmeny (korshårsläget)', type: 'select', default: 'fan', help: 'I direkt-läget är byggmenyn alltid en rad ovanför åtgärdsfältet.',
     options: [
       { value: 'fan', label: 'Solfjäder' },
       { value: 'grid', label: 'Rad med knappar' },

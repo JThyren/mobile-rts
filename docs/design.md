@@ -26,6 +26,7 @@ Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard seda
 - **Tryck** på egen enhet = markera. **Dubbeltryck** = alla egna enheter av samma typ som syns på skärmen.
 - **Tryck** på mark/fiende/egen byggnad under bygge = order (gå / anfall-gå, anfall, bygg).
 - **Reträtt / Anfall-gå** i åtgärdsfältet: tryck på knappen, sedan på kartan.
+- **Åtgärdsfältet sitter i nedre vänstra hörnet** (det satt mitt på vänsterkanten och skymde synen). Byggmenyn öppnas som en rad precis ovanför fältet; håll på Ekonomi/Militär och dra till byggnaden fungerar som förut. 🔨 (bekräfta placering) sitter nere till höger. Korshårsläget behåller den gamla placeringen.
 - **Bygga:** spökbyggnaden börjar mitt på skärmen. Tryck där den ska stå, eller dra den med ett finger (den ritas en bit ovanför fingret) och bekräfta med 🔨.
 
 ### Korshår (alternativ)
@@ -95,7 +96,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 4. Kontextknappen (hammare) placerar. Villagers går och bygger.
 5. Spöket ligger kvar för fler av samma sort; ✕ med vänster tumme avslutar.
 - Med direkta tryck: tryck på kartan eller dra från solfjädern.
-- Öppet: solfjäder eller rutnät (testas). Bygga utan att markera villager (närmaste lediga skickas)?
+- Direkt-läget: rad ovanför fältet (solfjädern blev trång i hörnet). Korshårsläget: solfjäder eller rad (inställning). Bygga utan att markera villager (närmaste lediga skickas)?
 - Idéer: föreslagna avlämningsplatser vid avlägsna fyndigheter; rader av byggnader (murar/åkrar) senare.
 
 ## 5. Ekonomi och makro
