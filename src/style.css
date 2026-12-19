@@ -296,6 +296,92 @@ canvas {
   pointer-events: none !important;
 }
 
+/* --- Håll = anfall-gå: animation runt/ovanför fingret (tummen täcker det som ligger under) --- */
+.hold-fx,
+.hold-done {
+  --p: 0;
+  --hot: color-mix(in srgb, #ff5a3c calc(var(--p) * 100%), #ffffff);
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none !important;
+}
+.hold-fx { display: none; }
+.hold-done { --p: 1; animation: hold-done 0.45s ease-out forwards; }
+.hold-fx.target,
+.hold-done.target { --hot: #ff3b2a; }
+@keyframes hold-done {
+  0% { transform: scale(1); opacity: 1; }
+  30% { transform: scale(0.85); opacity: 1; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+
+/* Sikte: fyra hörn dras ihop från utanför tummen mot fingret */
+.hold-lockon,
+.hold-done-lockon { --r: calc(86px - 62px * var(--p)); }
+.hold-fx .c,
+.hold-done .c {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border: 0 solid var(--hot);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
+.c.tl { left: calc(-1 * var(--r)); top: calc(-1 * var(--r)); border-width: 5px 0 0 5px; border-top-left-radius: 6px; }
+.c.tr { left: calc(var(--r) - 20px); top: calc(-1 * var(--r)); border-width: 5px 5px 0 0; border-top-right-radius: 6px; }
+.c.bl { left: calc(-1 * var(--r)); top: calc(var(--r) - 20px); border-width: 0 0 5px 5px; border-bottom-left-radius: 6px; }
+.c.br { left: calc(var(--r) - 20px); top: calc(var(--r) - 20px); border-width: 0 5px 5px 0; border-bottom-right-radius: 6px; }
+.hold-lockon .hold-icon,
+.hold-done-lockon .hold-icon {
+  position: absolute;
+  left: 0;
+  top: calc(-1 * var(--r) - 26px);
+  transform: translate(-50%, -50%) scale(calc(0.6 + 0.5 * var(--p)));
+  opacity: calc(0.3 + 0.7 * var(--p));
+  font-size: 30px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6));
+}
+
+/* ⚔️ ovanför fingret med en stapel som fylls */
+.hold-swords .hold-icon,
+.hold-done-swords .hold-icon {
+  position: absolute;
+  left: 0;
+  top: -96px;
+  transform: translate(-50%, -50%) scale(calc(0.7 + 0.5 * var(--p)));
+  font-size: 40px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+}
+.hold-bar {
+  position: absolute;
+  left: -36px;
+  top: -66px;
+  width: 72px;
+  height: 9px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+  overflow: hidden;
+}
+.hold-fill {
+  width: calc(var(--p) * 100%);
+  height: 100%;
+  background: var(--hot);
+}
+
+/* Ring: stor nog att synas runt tummen */
+.hold-ringfill {
+  position: absolute;
+  left: -70px;
+  top: -70px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: conic-gradient(var(--hot) calc(var(--p) * 360deg), rgba(255, 255, 255, 0.35) 0);
+  -webkit-mask: radial-gradient(circle, transparent 60px, #000 61px);
+  mask: radial-gradient(circle, transparent 60px, #000 61px);
+}
+
 /* --- Resursrad --- */
 .resource-bar {
   position: absolute;

@@ -3,6 +3,7 @@
 //   en tumme kan vila som "ankare" medan den andra styr (full fart), eller båda röra sig åt samma håll
 // - ett finger som drar = box-select direkt på skärmen (eller flytta spökbyggnaden)
 // - ett finger som hålls stilla vid skärmens kant = kantscroll (som i AoE2)
+// - håll ett finger stilla (soldater markerade) = anfall-gå dit, eller anfall om det är en fiende
 // - snabbt tryck = markera enhet / order / placera byggnad (via Controller.directTap)
 // - ett tryck när kartan glider bromsar bara
 
@@ -11,8 +12,9 @@ import { settings } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect } from './zones';
+import { HoldFx } from '../ui/holdFx';
 
-type Mode = 'idle' | 'single' | 'box' | 'ghostDrag' | 'pan' | 'edge' | 'consumed';
+type Mode = 'idle' | 'single' | 'box' | 'ghostDrag' | 'pan' | 'edge' | 'held' | 'consumed';
 
 interface Finger {
   x: number;
@@ -53,6 +55,7 @@ export class DirectTouch {
   private readonly tmp2 = new THREE.Vector3();
   private readonly el: HTMLDivElement;
   private readonly arrow: HTMLDivElement;
+  private readonly holdFx: HoldFx;
   /** Kantscrollens uppstart 0..1. */
   private edgeRamp = 0;
 
@@ -63,6 +66,7 @@ export class DirectTouch {
     this.arrow.className = 'edge-arrow';
     this.arrow.textContent = '➤';
     layer.append(this.el, this.arrow);
+    this.holdFx = new HoldFx(layer);
   }
 
   reset(): void {
@@ -70,6 +74,7 @@ export class DirectTouch {
     this.mode = 'idle';
     this.el.style.display = 'none';
     this.arrow.style.display = 'none';
+    this.holdFx.hide();
   }
 
   down(e: PointerEvent): void {
@@ -142,6 +147,7 @@ export class DirectTouch {
         break;
       case 'ghostDrag':
       case 'edge':
+      case 'held':
         this.mode = 'idle';
         break;
       case 'pan':
@@ -193,6 +199,7 @@ export class DirectTouch {
       this.mode = 'edge';
       this.edgeRamp = 0;
     }
+    this.updateHold(f, now);
     const scrolling = f && (this.mode === 'edge' || (this.mode === 'ghostDrag' && settings.edgeGhost));
     const depth = scrolling ? this.edgeDepth(f) : 0;
     if (!f || !scrolling || depth <= 0) {
@@ -225,6 +232,39 @@ export class DirectTouch {
     this.arrow.style.top = `${f.y - dir.y * 46}px`;
     this.arrow.style.opacity = `${0.35 + 0.6 * ramp}`;
     this.arrow.style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
+  }
+
+  /**
+   * Långt tryck: animationen (HoldFx) visas vid fingret, och när den är klar ges anfall-gå
+   * (eller anfall på en fiende). Rör sig fingret innan dess blir det en box som vanligt.
+   * I kantzonen vinner kantscrollen.
+   */
+  private updateHold(f: Finger | null, now: number): void {
+    const possible =
+      f && this.mode === 'single' && settings.holdAttack && this.ctrl.canHoldOrder() && !(settings.edgeScroll && this.edgeDepth(f) > 0);
+    if (!f || !possible) {
+      this.holdFx.hide();
+      return;
+    }
+    const total = settings.holdAttackTime * 1000;
+    const elapsed = now - f.t;
+    if (elapsed >= total) {
+      const kind = this.ctrl.directHold(f.x, f.y);
+      if (kind) {
+        this.mode = 'held';
+        this.holdFx.done(f.x, f.y, kind);
+      } else {
+        this.holdFx.hide();
+      }
+      return;
+    }
+    // Animationen visas först efter en kort stund, så att vanliga tryck inte blinkar till.
+    const showAfter = Math.min(110, total / 3);
+    if (elapsed < showAfter) {
+      this.holdFx.hide();
+      return;
+    }
+    this.holdFx.show(f.x, f.y, (elapsed - showAfter) / (total - showAfter), this.ctrl.holdKindAt(f.x, f.y));
   }
 
   /** Hur djupt in i kantzonen fingret är: 0 = utanför, 1 = längst ut vid kanten. */

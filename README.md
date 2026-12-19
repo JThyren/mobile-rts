@@ -19,7 +19,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Tryck på ett träd, en buske, guld eller sten** med villagers markerade = samla. De lämnar vid stadshuset eller närmaste kvarn/sågverk/gruvläger. Resurserna syns överst.
 - **✕ ovanför ett bygge** = avbryt bygget (resurserna kommer tillbaka).
 - **Håll ett finger vid skärmens kant** = kameran åker åt det hållet (kantscroll, som i AoE2). Dra spökbyggnaden mot kanten för att placera utanför bild.
-- **Tryck** på marken = anfall-gå (soldaterna slåss mot det de möter). **Tryck bakom enheterna**, bort från fienden = reträtt: de går dit utan att slåss. Tryck på en fiende = anfall.
+- **Tryck** på marken = gå dit (enheterna lämnar en strid och ignorerar fiender på vägen). Tryck på en fiende = anfall. **Håll** på marken tills siktet dragits ihop = anfall-gå (håll på en fiende = anfall). Animationen kan bytas i ⚙ → Ordrar.
 - **Hållning** (första knappen i soldatfältet): 🔥 Aggressiv jagar så länge laget ser fienden, 🛡️ Defensiv jagar en bit och går tillbaka, 🧱 Stå kvar rör sig inte men slår det som kommer inom räckhåll.
 - **🎥 Följ** = kameran följer de markerade soldaterna. Panorera själv för att släppa.
 - **Tryck på en egen byggnad** = markera den. **🗑️ Riv** två gånger river den (ofärdiga byggen ger tillbaka resurserna).

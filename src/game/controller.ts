@@ -387,14 +387,40 @@ export class Controller {
     this.executeAt({ kind: this.groundOrder(ground.x, ground.z), icon: '', label: '' }, ground.x, ground.z);
   }
 
+  /** Direkt-läget: kan ett långt tryck ge en order just nu (stridande enheter markerade, ingen byggplacering)? */
+  canHoldOrder(): boolean {
+    return !this.ghost && this.selectedUnits().some((u) => UNIT_TYPES[u.kind].aggro > 0);
+  }
+
+  /** Vad ett långt tryck här skulle bli: anfall på en fiende, annars anfall-gå. */
+  holdKindAt(sx: number, sy: number): 'attack' | 'attackMove' {
+    return this.enemyNearScreen(sx, sy, settings.aimAssist) ? 'attack' : 'attackMove';
+  }
+
+  /** Direkt-läget: långt tryck. Fiende = anfall, annars anfall-gå. Returnerar vilken order som gavs. */
+  directHold(sx: number, sy: number): 'attack' | 'attackMove' | null {
+    if (!this.canHoldOrder()) return null;
+    const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+    if (!ground) return null;
+    this.armed = null;
+    const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
+    if (enemy) {
+      this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
+      return 'attack';
+    }
+    this.executeAt({ kind: 'attackMove', icon: '', label: '' }, ground.x, ground.z);
+    return 'attackMove';
+  }
+
   /**
-   * Tryck på marken: anfall-gå som standard. Trycker man bakom enheterna, bort från
+   * Tryck på marken (standard: gå – ignorera fiender, så att enheterna aldrig fastnar).
+   * Smart läge (inställning): anfall-gå, men tryck bakom enheterna blir reträtt. Trycker man bakom enheterna, bort från
    * närmaste fiende, blir det en vanlig gå-order (reträtt) som struntar i fiender.
    */
   groundOrder(x: number, z: number): 'move' | 'attackMove' {
     const units = this.selectedUnits();
     if (!units.some((u) => UNIT_TYPES[u.kind].aggro > 0)) return 'move';
-    const mode = settings.groundTapMode;
+    const mode = settings.groundTapOrder;
     if (mode === 'move') return 'move';
     if (mode === 'attackMove') return 'attackMove';
     let cx = 0;
