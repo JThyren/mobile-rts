@@ -34,12 +34,14 @@ export const SETTINGS = [
   { key: 'edgeSpeed', section: 'Kantscroll', label: 'Fart', type: 'range', min: 5, max: 80, step: 1, default: 24, unit: 'rutor/s', help: 'Farten längst ut vid kanten. Vid kantzonens inre gräns är den hälften.' },
   { key: 'edgeRamp', section: 'Kantscroll', label: 'Uppstart', type: 'range', min: 0, max: 1, step: 0.05, default: 0.25, unit: 's', help: 'Hur lång tid det tar att nå full fart, så att kameran inte rycker igång.' },
   {
-    key: 'edgeDirection', section: 'Kantscroll', label: 'Riktning', type: 'select', default: 'free',
+    // Ny nyckel (var edgeDirection) så att AoE2-läget blir standard även om gamla inställningar finns sparade.
+    key: 'edgeDir', section: 'Kantscroll', label: 'Riktning', type: 'select', default: 'axis',
     options: [
+      { value: 'axis', label: 'Som AoE2: rakt åt kantens håll, hörn = diagonalt' },
       { value: 'free', label: 'Fri: från skärmens mitt mot fingret' },
-      { value: 'axis', label: 'Som AoE2: kantens riktning, hörn = diagonalt' },
     ],
   },
+  { key: 'edgeCorner', section: 'Kantscroll', label: 'Hörnens storlek', type: 'range', min: 20, max: 200, step: 5, default: 90, unit: 'px', help: 'AoE2-läget: så här nära ett hörn (längs kanten) blir det diagonalt. Annars går kameran rakt åt kantens håll.' },
   { key: 'edgeGhost', section: 'Kantscroll', label: 'Scrolla när spökbyggnaden dras mot kanten', type: 'toggle', default: true },
 
   // --- Kamera ---

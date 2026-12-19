@@ -278,15 +278,25 @@ export class DirectTouch {
   private edgeDir(f: Finger): { x: number; y: number } {
     const W = window.innerWidth;
     const H = window.innerHeight;
-    if (settings.edgeDirection === 'axis') {
-      // Som AoE2: varje kant ger sin riktning, i ett hörn (båda kanterna) blir det diagonalt.
+    if (settings.edgeDir === 'axis') {
+      // Som AoE2: rakt åt kantens håll – nere = rakt ner, vänster = rakt åt vänster, aldrig snett.
+      // Bara i hörnen (inom edgeCorner från den andra kanten) blir det diagonalt.
       const w = settings.edgeWidth;
-      let x = 0;
-      let y = 0;
-      if (f.x < w) x = -1;
-      else if (f.x > W - w) x = 1;
-      if (f.y < w) y = -1;
-      else if (f.y > H - w) y = 1;
+      const c = Math.max(w, settings.edgeCorner);
+      const left = f.x < w;
+      const right = f.x > W - w;
+      const top = f.y < w;
+      const bottom = f.y > H - w;
+      let x = left ? -1 : right ? 1 : 0;
+      let y = top ? -1 : bottom ? 1 : 0;
+      if (top || bottom) {
+        if (f.x < c) x = -1;
+        else if (f.x > W - c) x = 1;
+      }
+      if (left || right) {
+        if (f.y < c) y = -1;
+        else if (f.y > H - c) y = 1;
+      }
       const l = Math.hypot(x, y) || 1;
       return { x: x / l, y: y / l };
     }
