@@ -1,0 +1,326 @@
+// Spelarens "hjärna" på den här enheten: markering, kontextorder, direkta tryck,
+// byggplacering. Översätter inmatning till kommandon till simuleringen.
+
+import * as THREE from 'three';
+import { settings } from '../settings';
+import type { CameraRig } from '../render/cameraRig';
+import type { Rect } from '../input/zones';
+import { inRect } from '../input/zones';
+import { heightAt } from '../sim/testMap';
+import { BUILDING_TYPES, UNIT_TYPES, type BuildingKind } from '../sim/defs';
+import type { Command, Unit, World } from '../sim/world';
+
+export const PLAYER = 0;
+
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place';
+
+export interface ContextInfo {
+  kind: ContextKind;
+  icon: string;
+  label: string;
+  disabled?: boolean;
+  targetId?: number;
+  buildingId?: number;
+}
+
+export type SpecialOrder = 'retreat' | 'attackMove' | 'stop';
+
+export interface Ghost {
+  kind: BuildingKind;
+  tx: number;
+  tz: number;
+  valid: boolean;
+  placed: number;
+}
+
+export interface Ping {
+  x: number;
+  z: number;
+  color: number;
+  at: number;
+}
+
+export type ActionMode = 'none' | 'villager' | 'soldier' | 'ghost';
+
+export class Controller {
+  readonly selection = new Set<number>();
+  /** Enheter inom boxen medan den ritas. */
+  readonly hover = new Set<number>();
+  ghost: Ghost | null = null;
+  pings: Ping[] = [];
+  private hit = new THREE.Vector3();
+
+  constructor(
+    private world: World,
+    private readonly rig: CameraRig,
+  ) {}
+
+  setWorld(world: World): void {
+    this.world = world;
+    this.selection.clear();
+    this.hover.clear();
+    this.ghost = null;
+    this.pings = [];
+  }
+
+  // ---------- Markering ----------
+
+  selectedUnits(): Unit[] {
+    const out: Unit[] = [];
+    for (const id of this.selection) {
+      const u = this.world.unitById(id);
+      if (u) out.push(u);
+    }
+    return out;
+  }
+
+  /** Egna enheter vars skärmposition ligger i rektangeln (med soldatprioritet). */
+  unitsInRect(r: Rect): Unit[] {
+    const inside = this.world.units.filter((u) => {
+      if (u.owner !== PLAYER) return false;
+      const s = this.screenPos(u);
+      return inRect(r, s.x, s.y);
+    });
+    if (settings.boxSoldierPriority && inside.some((u) => u.kind === 'soldier')) {
+      return inside.filter((u) => u.kind === 'soldier');
+    }
+    return inside;
+  }
+
+  setHover(r: Rect | null): void {
+    this.hover.clear();
+    if (r) for (const u of this.unitsInRect(r)) this.hover.add(u.id);
+  }
+
+  selectRect(r: Rect): void {
+    const units = this.unitsInRect(r);
+    if (units.length === 0) return; // tom box ändrar inget
+    this.selection.clear();
+    for (const u of units) this.selection.add(u.id);
+    this.ghost = null;
+    buzz(6);
+  }
+
+  deselect(): void {
+    this.selection.clear();
+    this.ghost = null;
+  }
+
+  // ---------- Läge och kontext ----------
+
+  actionMode(): ActionMode {
+    if (this.ghost) return 'ghost';
+    const units = this.selectedUnits();
+    if (units.length === 0) return 'none';
+    return units.some((u) => u.kind === 'villager') && !units.some((u) => u.kind === 'soldier') ? 'villager' : 'soldier';
+  }
+
+  selectionSummary(): string {
+    const units = this.selectedUnits();
+    if (units.length === 0) return '';
+    const s = units.filter((u) => u.kind === 'soldier').length;
+    const v = units.filter((u) => u.kind === 'villager').length;
+    const parts: string[] = [];
+    if (s) parts.push(`${s} ${s === 1 ? 'soldat' : 'soldater'}`);
+    if (v) parts.push(`${v} villager${v === 1 ? '' : 's'}`);
+    return parts.join(' · ');
+  }
+
+  /** Vad kontextknappen skulle göra just nu, med korshåret som mål. */
+  resolveContext(): ContextInfo | null {
+    if (this.ghost) {
+      return { kind: 'place', icon: '🔨', label: BUILDING_TYPES[this.ghost.kind].name, disabled: !this.ghost.valid };
+    }
+    const units = this.selectedUnits();
+    if (units.length === 0) return null;
+    const cx = window.innerWidth / 2;
+    const cy = window.innerHeight / 2;
+
+    const enemy = this.enemyNearScreen(cx, cy, settings.aimAssist);
+    if (enemy) return { kind: 'attack', icon: '⚔️', label: 'Anfall', targetId: enemy.id };
+
+    this.rig.crosshairGroundPoint(this.hit);
+    const b = this.world.buildingAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z));
+    if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
+      return { kind: 'build', icon: '🔨', label: 'Bygg', buildingId: b.id };
+    }
+    if (units.some((u) => u.kind === 'soldier') && settings.groundOrder === 'attackMove') {
+      return { kind: 'attackMove', icon: '🗡️', label: 'Anfall-gå' };
+    }
+    return { kind: 'move', icon: '🥾', label: 'Gå' };
+  }
+
+  /** Kontextknappen / snabbt tryck på joystickytan. */
+  executeContext(): void {
+    const ctx = this.resolveContext();
+    if (!ctx || ctx.disabled) return;
+    this.rig.crosshairGroundPoint(this.hit);
+    this.executeAt(ctx, this.hit.x, this.hit.z);
+  }
+
+  /** Specialorder från cirkelmenyn, mot korshåret. */
+  special(order: SpecialOrder): void {
+    const ids = this.selectedIds();
+    if (ids.length === 0) return;
+    if (order === 'stop') {
+      this.issue({ type: 'stop', unitIds: ids });
+      buzz(10);
+      return;
+    }
+    this.rig.crosshairGroundPoint(this.hit);
+    this.issue({ type: 'move', unitIds: ids, x: this.hit.x, z: this.hit.z, attackMove: order === 'attackMove' });
+    this.ping(this.hit.x, this.hit.z, order === 'attackMove' ? 0xff7a5c : 0xbfe3ff);
+  }
+
+  /** Direkt tryck på kartan (ovanför tumzonerna). */
+  directTap(sx: number, sy: number): void {
+    if (!settings.directTaps) return;
+    const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+    if (this.ghost) {
+      if (ground) {
+        this.moveGhostTo(ground.x, ground.z);
+        this.placeGhost();
+      }
+      return;
+    }
+    const own = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER);
+    if (own) {
+      this.selection.clear();
+      this.selection.add(own.id);
+      buzz(6);
+      return;
+    }
+    if (this.selection.size === 0 || !ground) return;
+    const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
+    if (enemy) {
+      this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
+      return;
+    }
+    const units = this.selectedUnits();
+    const b = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
+    if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
+      this.executeAt({ kind: 'build', icon: '', label: '', buildingId: b.id }, ground.x, ground.z);
+      return;
+    }
+    const attackMove = units.some((u) => u.kind === 'soldier') && settings.groundOrder === 'attackMove';
+    this.executeAt({ kind: attackMove ? 'attackMove' : 'move', icon: '', label: '' }, ground.x, ground.z);
+  }
+
+  // ---------- Byggande ----------
+
+  startGhost(kind: BuildingKind): void {
+    this.ghost = { kind, tx: 0, tz: 0, valid: false, placed: 0 };
+    this.updateGhost();
+  }
+
+  cancelGhost(): void {
+    this.ghost = null;
+  }
+
+  /** Spökbyggnaden följer korshåret. Anropas varje bildruta. */
+  updateGhost(): void {
+    if (!this.ghost) return;
+    if (!this.selectedUnits().some((u) => u.kind === 'villager')) {
+      this.ghost = null;
+      return;
+    }
+    this.rig.crosshairGroundPoint(this.hit);
+    this.moveGhostTo(this.hit.x, this.hit.z);
+  }
+
+  private moveGhostTo(x: number, z: number): void {
+    if (!this.ghost) return;
+    const s = BUILDING_TYPES[this.ghost.kind].size;
+    this.ghost.tx = Math.round(x - s / 2);
+    this.ghost.tz = Math.round(z - s / 2);
+    this.ghost.valid = this.world.canPlace(this.ghost.kind, this.ghost.tx, this.ghost.tz);
+  }
+
+  private placeGhost(): void {
+    const g = this.ghost;
+    if (!g || !g.valid) {
+      buzz([20, 40, 20]);
+      return;
+    }
+    const villagers = this.selectedUnits().filter((u) => u.kind === 'villager').map((u) => u.id);
+    this.issue({ type: 'place', unitIds: villagers, kind: g.kind, tx: g.tx, tz: g.tz, queue: g.placed > 0 });
+    const s = BUILDING_TYPES[g.kind].size;
+    this.ping(g.tx + s / 2, g.tz + s / 2, 0xffe08a);
+    g.placed++;
+    if (!settings.ghostRepeat) this.ghost = null;
+    else g.valid = this.world.canPlace(g.kind, g.tx, g.tz);
+  }
+
+  // ---------- Hjälpare ----------
+
+  private executeAt(ctx: ContextInfo, x: number, z: number): void {
+    const ids = this.selectedIds();
+    switch (ctx.kind) {
+      case 'place':
+        this.placeGhost();
+        return;
+      case 'attack':
+        this.issue({ type: 'attack', unitIds: ids, targetId: ctx.targetId! });
+        this.ping(x, z, 0xff5a4a);
+        return;
+      case 'build':
+        this.issue({ type: 'build', unitIds: ids, buildingId: ctx.buildingId!, queue: false });
+        this.ping(x, z, 0xffe08a);
+        return;
+      case 'move':
+      case 'attackMove':
+        this.issue({ type: 'move', unitIds: ids, x, z, attackMove: ctx.kind === 'attackMove' });
+        this.ping(x, z, ctx.kind === 'attackMove' ? 0xff7a5c : 0xbfe3ff);
+        return;
+    }
+  }
+
+  private issue(cmd: Command): void {
+    this.world.issue(cmd);
+    buzz(10);
+  }
+
+  private selectedIds(): number[] {
+    return this.selectedUnits().map((u) => u.id);
+  }
+
+  private ping(x: number, z: number, color: number): void {
+    this.pings.push({ x, z, color, at: performance.now() });
+  }
+
+  /** Rensar bort döda enheter ur markeringen. Anropas varje bildruta. */
+  update(): void {
+    for (const id of this.selection) if (!this.world.unitById(id)) this.selection.delete(id);
+    this.updateGhost();
+    const now = performance.now();
+    this.pings = this.pings.filter((p) => now - p.at < 700);
+  }
+
+  screenPos(u: Unit): { x: number; y: number } {
+    const y = heightAt(this.world.map, u.x, u.z) + UNIT_TYPES[u.kind].radius;
+    return this.rig.worldToScreen(u.x, y, u.z);
+  }
+
+  private unitNearScreen(sx: number, sy: number, radius: number, filter: (u: Unit) => boolean): Unit | undefined {
+    let best: Unit | undefined;
+    let bd = radius;
+    for (const u of this.world.units) {
+      if (!filter(u)) continue;
+      const s = this.screenPos(u);
+      const d = Math.hypot(s.x - sx, s.y - sy);
+      if (d < bd) {
+        bd = d;
+        best = u;
+      }
+    }
+    return best;
+  }
+
+  private enemyNearScreen(sx: number, sy: number, radius: number): Unit | undefined {
+    return this.unitNearScreen(sx, sy, Math.max(radius, 1), (u) => u.owner !== PLAYER);
+  }
+}
+
+function buzz(pattern: number | number[]): void {
+  if (settings.orderHaptics) navigator.vibrate?.(pattern);
+}

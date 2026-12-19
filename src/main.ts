@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import './style.css';
 import { settings, setSetting, onSettingChange } from './settings';
-import { generateTestMap, heightAt, type GameMap } from './sim/testMap';
+import { heightAt } from './sim/testMap';
+import { World, TICK_SECONDS } from './sim/world';
 import { buildWorld, type WorldView } from './render/world';
+import { UnitsView } from './render/unitsView';
 import { CameraRig } from './render/cameraRig';
 import { PALETTE } from './render/palette';
 import { Joystick } from './input/joystick';
-import { readKeyboard } from './input/keyboard';
+import { BoxSelect } from './input/boxSelect';
+import { readKeyboard, onKey } from './input/keyboard';
+import { zoneAt, TAP_MAX_MOVE_PX, tapMaxSeconds } from './input/zones';
+import { Controller } from './game/controller';
 import { createControlPanel } from './ui/controlPanel';
+import { ActionBar } from './ui/actionBar';
+import { ContextButton } from './ui/contextButton';
 import { Hud } from './ui/hud';
 
 const app = document.getElementById('app')!;
@@ -23,8 +30,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(PALETTE.sky);
 
 // Varmt dagsljus. Solen följer kameran så att skuggorna alltid är skarpa i bild.
-const hemi = new THREE.HemisphereLight(0xfff4e0, 0x8f8462, 1.35);
-scene.add(hemi);
+scene.add(new THREE.HemisphereLight(0xfff4e0, 0x8f8462, 1.35));
 const sun = new THREE.DirectionalLight(0xffe9c4, 2.4);
 const SUN_OFFSET = new THREE.Vector3(-14, 26, 10);
 sun.castShadow = true;
@@ -33,34 +39,38 @@ sun.shadow.bias = -0.0008;
 sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
-// --- Karta och värld ---
-let map: GameMap = generateTestMap(settings.mapSeed);
-let world: WorldView = buildWorld(map);
-scene.add(world.root);
+// --- Värld ---
+let world = new World(settings.mapSeed);
+let worldView: WorldView = buildWorld(world.map);
+scene.add(worldView.root);
+const unitsView = new UnitsView(world);
+scene.add(unitsView.root);
 
-const rig = new CameraRig(map);
-const start = map.playerStarts[0];
-rig.lookAt(start.tx, start.tz);
+const rig = new CameraRig(world.map);
+rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
+const ctrl = new Controller(world, rig);
 
-function rebuildMap(): void {
-  scene.remove(world.root);
-  world.dispose();
-  map = generateTestMap(settings.mapSeed);
-  world = buildWorld(map);
-  world.grid.visible = settings.showGrid;
-  scene.add(world.root);
-  rig.setMap(map);
-  rig.lookAt(map.playerStarts[0].tx, map.playerStarts[0].tz);
+function rebuildWorld(): void {
+  scene.remove(worldView.root);
+  worldView.dispose();
+  world = new World(settings.mapSeed);
+  worldView = buildWorld(world.map);
+  worldView.grid.visible = settings.showGrid;
+  scene.add(worldView.root);
+  unitsView.setWorld(world);
+  ctrl.setWorld(world);
+  rig.setMap(world.map);
+  rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
 }
 
-// Markerar rutan under korshåret (blir snäpp-ruta för byggnader senare).
+// Markerar rutan under korshåret.
 const tileMarker = new THREE.LineLoop(
   new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)),
   new THREE.LineBasicMaterial({ color: PALETTE.crosshairTile, transparent: true, opacity: 0.8 }),
 );
 scene.add(tileMarker);
 
-// --- UI och inmatning ---
+// --- UI ---
 const overlay = document.createElement('div');
 overlay.className = 'overlay';
 app.appendChild(overlay);
@@ -69,18 +79,79 @@ const touchLayer = document.createElement('div');
 touchLayer.className = 'touch-layer';
 overlay.appendChild(touchLayer);
 
-const joystick = new Joystick(touchLayer);
 const hud = new Hud(overlay);
+const joystick = new Joystick(touchLayer, () => ctrl.executeContext());
+const box = new BoxSelect(touchLayer, rig);
+const actionBar = new ActionBar(overlay, ctrl);
+const contextButton = new ContextButton(overlay, ctrl);
 const panel = createControlPanel(overlay, {
   randomMap: () => setSetting('mapSeed', 1 + Math.floor(Math.random() * 99999)),
 });
 
-world.grid.visible = settings.showGrid;
+worldView.grid.visible = settings.showGrid;
+
+// --- Inmatningsrouter: varje beröring tillhör den zon den började i ---
+type Owner = 'joy' | 'pad' | 'map';
+const owners = new Map<number, Owner>();
+const mapTaps = new Map<number, { x: number; y: number; t: number; moved: number }>();
+let lastPadTap = 0;
+
+touchLayer.addEventListener('pointerdown', (e) => {
+  if (panel.isOpen()) return;
+  const zone = zoneAt(e.clientX, e.clientY);
+  if (zone === 'joy' && joystick.active) return;
+  if (zone === 'pad' && box.active) return;
+  touchLayer.setPointerCapture(e.pointerId);
+  owners.set(e.pointerId, zone);
+  if (zone === 'joy') joystick.down(e);
+  else if (zone === 'pad') box.down(e);
+  else mapTaps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 });
+});
+
+touchLayer.addEventListener('pointermove', (e) => {
+  const o = owners.get(e.pointerId);
+  if (o === 'joy') joystick.move(e);
+  else if (o === 'pad') box.move(e);
+  else if (o === 'map') {
+    const t = mapTaps.get(e.pointerId);
+    if (t) t.moved = Math.max(t.moved, Math.hypot(e.clientX - t.x, e.clientY - t.y));
+  }
+});
+
+const onPointerEnd = (e: PointerEvent) => {
+  const o = owners.get(e.pointerId);
+  owners.delete(e.pointerId);
+  if (o === 'joy') joystick.up(e);
+  else if (o === 'pad') {
+    const res = box.up(e);
+    ctrl.setHover(null);
+    if (res.type === 'box') ctrl.selectRect(res.rect);
+    else if (res.type === 'tap') {
+      const now = e.timeStamp;
+      if (settings.padTap === 'deselect') ctrl.deselect();
+      else if (now - lastPadTap < 350) ctrl.deselect();
+      else ctrl.executeContext();
+      lastPadTap = now;
+    }
+  } else if (o === 'map') {
+    const t = mapTaps.get(e.pointerId);
+    mapTaps.delete(e.pointerId);
+    if (t && e.type === 'pointerup' && t.moved <= TAP_MAX_MOVE_PX && (e.timeStamp - t.t) / 1000 <= tapMaxSeconds()) {
+      ctrl.directTap(e.clientX, e.clientY);
+    }
+  }
+};
+touchLayer.addEventListener('pointerup', onPointerEnd);
+touchLayer.addEventListener('pointercancel', onPointerEnd);
+
+// Tangentbord (dator): mellanslag = order, Esc = avbryt/avmarkera.
+onKey(' ', () => ctrl.executeContext());
+onKey('escape', () => (ctrl.ghost ? ctrl.cancelGhost() : ctrl.deselect()));
 
 onSettingChange((key) => {
   switch (key) {
     case 'mapSeed':
-      rebuildMap();
+      rebuildWorld();
       break;
     case 'shadows':
       renderer.shadowMap.enabled = settings.shadows;
@@ -90,14 +161,12 @@ onSettingChange((key) => {
       });
       break;
     case 'pixelRatio':
-      resize();
-      break;
-    case 'showGrid':
-      world.grid.visible = settings.showGrid;
-      break;
     case 'camViewWidth':
     case 'camPitch':
       resize();
+      break;
+    case 'showGrid':
+      worldView.grid.visible = settings.showGrid;
       break;
     default:
       joystick.refresh();
@@ -123,16 +192,30 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
-// --- Spelloop ---
-const clock = new THREE.Clock();
+// --- Spelloop: simuleringen i fast takt, renderingen så ofta som möjligt ---
+let lastFrame = performance.now();
 const hit = new THREE.Vector3();
+let simAcc = 0;
 
 function frame(): void {
-  const dt = Math.min(clock.getDelta(), 0.1);
+  const now = performance.now();
+  const dt = Math.min((now - lastFrame) / 1000, 0.1);
+  lastFrame = now;
+
+  simAcc += dt;
+  while (simAcc >= TICK_SECONDS) {
+    world.tick(TICK_SECONDS);
+    simAcc -= TICK_SECONDS;
+  }
+  const alpha = simAcc / TICK_SECONDS;
 
   const joy = panel.isOpen() ? { dirX: 0, dirY: 0, magnitude: 0 } : joystick.read();
-  const input = joy.magnitude > 0 ? joy : readKeyboard();
-  rig.update(dt, input);
+  rig.update(dt, joy.magnitude > 0 ? joy : readKeyboard());
+
+  ctrl.update();
+  ctrl.setHover(box.draw());
+  actionBar.update();
+  contextButton.update();
 
   // Solen och skuggkameran följer det man tittar på.
   sun.target.position.copy(rig.target);
@@ -146,11 +229,13 @@ function frame(): void {
   }
 
   rig.crosshairGroundPoint(hit);
-  const tx = Math.min(map.size - 1, Math.max(0, Math.floor(hit.x)));
-  const tz = Math.min(map.size - 1, Math.max(0, Math.floor(hit.z)));
+  const tx = Math.min(world.map.size - 1, Math.max(0, Math.floor(hit.x)));
+  const tz = Math.min(world.map.size - 1, Math.max(0, Math.floor(hit.z)));
+  tileMarker.visible = !ctrl.ghost;
   updateTileMarker(tx, tz);
 
-  hud.update(dt, { x: tx, z: tz, h: heightAt(map, tx + 0.5, tz + 0.5) });
+  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings);
+  hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) });
   renderer.render(scene, rig.camera);
   requestAnimationFrame(frame);
 }
@@ -158,8 +243,11 @@ function frame(): void {
 function updateTileMarker(tx: number, tz: number): void {
   const pos = tileMarker.geometry.getAttribute('position') as THREE.BufferAttribute;
   const corners = [[tx, tz], [tx + 1, tz], [tx + 1, tz + 1], [tx, tz + 1]];
-  corners.forEach(([x, z], i) => pos.setXYZ(i, x, heightAt(map, x, z) + 0.04, z));
+  corners.forEach(([x, z], i) => pos.setXYZ(i, x, heightAt(world.map, x, z) + 0.04, z));
   pos.needsUpdate = true;
 }
+
+// Så att automatiska tester kan läsa spelets tillstånd.
+(window as unknown as { __game: unknown }).__game = { get world() { return world; }, ctrl, rig };
 
 requestAnimationFrame(frame);

@@ -1,0 +1,191 @@
+// Åtgärdsfältet ovanför box-ytan. Innehållet byts efter vad som är markerat,
+// men platserna är alltid desamma. Ekonomi/Militär öppnar byggmenyn (solfjäder eller rad).
+
+import { settings } from '../settings';
+import { BUILDINGS_BY_CATEGORY, BUILDING_TYPES, type BuildingCategory, type BuildingKind } from '../sim/defs';
+import type { ActionMode, Controller } from '../game/controller';
+import { padRect } from '../input/zones';
+
+interface Slot {
+  icon: string;
+  label: string;
+  category?: BuildingCategory;
+  action?: () => void;
+}
+
+const FAN_SPREAD = (124 * Math.PI) / 180;
+const FAN_MIN_RADIUS = 118;
+const FAN_ITEM_SPACING = 70;
+const PICK_RADIUS = 44;
+
+export class ActionBar {
+  private readonly bar: HTMLDivElement;
+  private readonly menu: HTMLDivElement;
+  private readonly summary: HTMLDivElement;
+  private mode: ActionMode | null = null;
+  private openCategory: BuildingCategory | null = null;
+  private items: { el: HTMLButtonElement; kind: BuildingKind; x: number; y: number }[] = [];
+  private dragPointer: number | null = null;
+  private dragOrigin = { x: 0, y: 0 };
+  private highlighted: BuildingKind | null = null;
+
+  constructor(host: HTMLElement, private readonly ctrl: Controller) {
+    this.bar = document.createElement('div');
+    this.bar.className = 'action-bar';
+    this.menu = document.createElement('div');
+    this.menu.className = 'build-menu';
+    this.summary = document.createElement('div');
+    this.summary.className = 'selection-summary';
+    host.append(this.bar, this.menu, this.summary);
+  }
+
+  update(): void {
+    const mode = this.ctrl.actionMode();
+    if (mode !== this.mode) {
+      this.mode = mode;
+      this.closeMenu();
+      this.render();
+    }
+    const r = padRect();
+    this.bar.style.left = `max(12px, env(safe-area-inset-left))`;
+    this.bar.style.top = `${r.y0 + 8}px`;
+    const s = this.ctrl.selectionSummary();
+    this.summary.textContent = this.ctrl.ghost ? `Placera: ${BUILDING_TYPES[this.ctrl.ghost.kind].name}` : s;
+    this.summary.style.display = this.summary.textContent ? 'block' : 'none';
+  }
+
+  private slots(): Slot[] {
+    switch (this.mode) {
+      case 'villager':
+        return [
+          { icon: '🏠', label: 'Ekonomi', category: 'eco' },
+          { icon: '🛡️', label: 'Militär', category: 'mil' },
+          { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
+        ];
+      case 'soldier':
+        return [{ icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') }];
+      case 'ghost':
+        return [{ icon: '✕', label: 'Avbryt', action: () => this.ctrl.cancelGhost() }];
+      default:
+        return [];
+    }
+  }
+
+  private render(): void {
+    this.bar.innerHTML = '';
+    for (const slot of this.slots()) {
+      const b = document.createElement('button');
+      b.className = 'action-btn';
+      b.innerHTML = `<span class="icon">${slot.icon}</span><span class="label">${slot.label}</span>`;
+      if (slot.category) {
+        const cat = slot.category;
+        b.addEventListener('pointerdown', (e) => this.onCategoryDown(e, b, cat));
+        b.addEventListener('pointermove', (e) => this.onCategoryMove(e));
+        b.addEventListener('pointerup', (e) => this.onCategoryUp(e));
+        b.addEventListener('pointercancel', () => (this.dragPointer = null));
+      } else if (slot.action) {
+        const act = slot.action;
+        b.addEventListener('click', act);
+      }
+      this.bar.appendChild(b);
+    }
+  }
+
+  // --- Byggmeny: tryck för att öppna, eller håll och dra till en byggnad och släpp ---
+
+  private onCategoryDown(e: PointerEvent, btn: HTMLButtonElement, cat: BuildingCategory): void {
+    e.preventDefault();
+    if (this.openCategory === cat) {
+      this.closeMenu();
+      return;
+    }
+    this.openMenu(btn, cat);
+    this.dragPointer = e.pointerId;
+    btn.setPointerCapture(e.pointerId);
+    navigator.vibrate?.(6);
+  }
+
+  private onCategoryMove(e: PointerEvent): void {
+    if (e.pointerId !== this.dragPointer) return;
+    const moved = Math.hypot(e.clientX - this.dragOrigin.x, e.clientY - this.dragOrigin.y);
+    let best: BuildingKind | null = null;
+    if (moved > 30) {
+      let bd = PICK_RADIUS;
+      for (const it of this.items) {
+        const d = Math.hypot(e.clientX - it.x, e.clientY - it.y);
+        if (d < bd) {
+          bd = d;
+          best = it.kind;
+        }
+      }
+    }
+    if (best !== this.highlighted) {
+      this.highlighted = best;
+      for (const it of this.items) it.el.classList.toggle('hot', it.kind === best);
+      if (best) navigator.vibrate?.(4);
+    }
+  }
+
+  private onCategoryUp(e: PointerEvent): void {
+    if (e.pointerId !== this.dragPointer) return;
+    this.dragPointer = null;
+    if (this.highlighted) this.choose(this.highlighted);
+    // annars: menyn står kvar öppen så att man kan trycka på en byggnad
+  }
+
+  private openMenu(btn: HTMLButtonElement, cat: BuildingCategory): void {
+    this.closeMenu();
+    this.openCategory = cat;
+    btn.classList.add('open');
+    this.bar.classList.add('menu-open');
+    const r = btn.getBoundingClientRect();
+    const ox = r.left + r.width / 2;
+    const oy = r.top + r.height / 2;
+    this.dragOrigin = { x: ox, y: oy };
+    const kinds = BUILDINGS_BY_CATEGORY[cat];
+    const fan = settings.buildMenuStyle === 'fan';
+
+    kinds.forEach((kind, i) => {
+      const def = BUILDING_TYPES[kind];
+      const el = document.createElement('button');
+      el.className = 'build-item';
+      el.innerHTML = `<span class="icon">${def.icon}</span><span class="label">${def.name}</span>`;
+      let x: number;
+      let y: number;
+      if (fan) {
+        // Bågen öppnar sig åt höger, mot skärmens mitt. Samma byggnad hamnar alltid i samma riktning.
+        const n = kinds.length;
+        const spread = n === 1 ? 0 : FAN_SPREAD * Math.min(1, (n - 1) / 4);
+        const radius = n === 1 ? FAN_MIN_RADIUS : Math.max(FAN_MIN_RADIUS, ((n - 1) * FAN_ITEM_SPACING) / spread);
+        const a = n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1);
+        x = ox + Math.cos(a) * radius;
+        y = Math.min(window.innerHeight - 36, Math.max(36, oy + Math.sin(a) * radius));
+      } else {
+        x = 40 + i * 72;
+        y = r.top - 48;
+      }
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.addEventListener('click', () => this.choose(kind));
+      this.menu.appendChild(el);
+      this.items.push({ el, kind, x, y });
+    });
+    this.menu.style.display = 'block';
+  }
+
+  private choose(kind: BuildingKind): void {
+    this.closeMenu();
+    this.ctrl.startGhost(kind);
+    navigator.vibrate?.(10);
+  }
+
+  private closeMenu(): void {
+    this.openCategory = null;
+    this.highlighted = null;
+    this.items = [];
+    this.menu.innerHTML = '';
+    this.menu.style.display = 'none';
+    this.bar.querySelectorAll('.open').forEach((el) => el.classList.remove('open'));
+    this.bar.classList.remove('menu-open');
+  }
+}

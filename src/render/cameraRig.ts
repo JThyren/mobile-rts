@@ -22,6 +22,8 @@ export class CameraRig {
   readonly target = new THREE.Vector3();
   private velocity = new THREE.Vector2();
   private map: GameMap;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly tmp = new THREE.Vector3();
 
   constructor(map: GameMap) {
     this.map = map;
@@ -76,27 +78,44 @@ export class CameraRig {
     this.camera.lookAt(this.target);
   }
 
-  /**
-   * Var korshårets stråle träffar terrängen. Stegar längs strålen mot höjdkartan
-   * (billigare än en raycast mot alla trianglar, och använder simuleringens höjddata).
-   */
+  /** Var korshårets stråle träffar terrängen. */
   crosshairGroundPoint(out = new THREE.Vector3()): THREE.Vector3 {
-    const origin = this.camera.position;
-    const dir = this.target.clone().sub(origin).normalize();
+    const dir = this.target.clone().sub(this.camera.position).normalize();
+    return this.marchToGround(this.camera.position, dir, out) ?? out.copy(this.target);
+  }
+
+  /** Var en skärmpunkt (pixlar) träffar terrängen, eller null. */
+  screenToGround(sx: number, sy: number, out = new THREE.Vector3()): THREE.Vector3 | null {
+    const ndc = new THREE.Vector2((sx / window.innerWidth) * 2 - 1, -(sy / window.innerHeight) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    return this.marchToGround(this.raycaster.ray.origin, this.raycaster.ray.direction, out);
+  }
+
+  /** Skärmposition (pixlar) för en punkt i världen. */
+  worldToScreen(x: number, y: number, z: number): { x: number; y: number } {
+    const p = this.tmp.set(x, y, z).project(this.camera);
+    return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
+  }
+
+  /**
+   * Stegar längs en stråle mot höjdkartan (billigare än raycast mot alla trianglar,
+   * och använder simuleringens höjddata).
+   */
+  private marchToGround(origin: THREE.Vector3, dir: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 | null {
     const p = new THREE.Vector3();
-    let prev = 0;
-    const maxT = origin.distanceTo(this.target) * 1.5;
-    for (let t = 0; t < maxT; t += 0.2) {
+    const step = 0.2;
+    let prev = Infinity;
+    const maxT = 300;
+    for (let t = 0; t < maxT; t += step) {
       p.copy(origin).addScaledVector(dir, t);
       const above = p.y - heightAt(this.map, p.x, p.z);
       if (above <= 0) {
-        // Linjär förfining mellan förra steget och detta.
-        const f = prev / (prev - above);
-        return out.copy(origin).addScaledVector(dir, t - 0.2 + 0.2 * f);
+        const f = prev === Infinity ? 1 : prev / (prev - above);
+        return out.copy(origin).addScaledVector(dir, t - step + step * f);
       }
       prev = above;
     }
-    return out.copy(this.target);
+    return null;
   }
 }
 

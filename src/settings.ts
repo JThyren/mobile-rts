@@ -34,8 +34,57 @@ export const SETTINGS = [
   },
   { key: 'joyRadius', section: 'Joystick', label: 'Radie', type: 'range', min: 30, max: 120, step: 1, default: 60, unit: 'px' },
   { key: 'joyDeadzone', section: 'Joystick', label: 'Dödzon', type: 'range', min: 0, max: 0.5, step: 0.01, default: 0.12, help: 'Andel av radien där inget händer.' },
-  { key: 'joyZoneWidth', section: 'Joystick', label: 'Joystickytans bredd', type: 'range', min: 0.25, max: 0.6, step: 0.01, default: 0.45, help: 'Andel av skärmens bredd, räknat från höger kant.' },
+  { key: 'joyZoneWidth', section: 'Joystick', label: 'Joystickytans bredd', type: 'range', min: 0.25, max: 0.6, step: 0.01, default: 0.4, help: 'Andel av skärmens bredd, räknat från höger kant.' },
   { key: 'joyHaptics', section: 'Joystick', label: 'Vibration vid start', type: 'toggle', default: true, help: 'Fungerar bara på Android.' },
+
+  { key: 'joyTapOrder', section: 'Joystick', label: 'Snabbt tryck på joystickytan = order', type: 'toggle', default: true },
+
+  // --- Zoner ---
+  { key: 'zoneHeight', section: 'Zoner', label: 'Tumzonernas höjd', type: 'range', min: 0.3, max: 1, step: 0.01, default: 0.7, help: 'Andel av skärmens höjd, räknat nerifrån. Gäller både box-ytan och joystickytan. Ovanför zonerna fungerar direkta tryck.' },
+  { key: 'padWidth', section: 'Zoner', label: 'Box-ytans bredd', type: 'range', min: 0.2, max: 0.5, step: 0.01, default: 0.36, help: 'Andel av skärmens bredd, räknat från vänster kant.' },
+
+  // --- Markering ---
+  {
+    key: 'boxMode', section: 'Markering', label: 'Box-läge', type: 'select', default: 'corner',
+    options: [
+      { value: 'corner', label: 'Hörn: ena hörnet på korshåret' },
+      { value: 'centered', label: 'Centrerad: växer runt korshåret' },
+    ],
+  },
+  { key: 'boxGain', section: 'Markering', label: 'Förstärkning', type: 'range', min: 1, max: 5, step: 0.1, default: 2.5, help: 'Hur många pixlar boxen växer per pixel tummen rör sig.' },
+  { key: 'boxWorldAnchor', section: 'Markering', label: 'Lås boxens start i världen', type: 'toggle', default: true, help: 'Hörn-läget: startpunkten sitter fast på marken, så boxen växer när du flyttar kameran med höger tumme.' },
+  { key: 'boxSoldierPriority', section: 'Markering', label: 'Prioritera soldater', type: 'toggle', default: true, help: 'Om boxen innehåller både soldater och villagers väljs bara soldaterna.' },
+  {
+    key: 'padTap', section: 'Markering', label: 'Snabbt tryck på box-ytan', type: 'select', default: 'deselect',
+    options: [
+      { value: 'deselect', label: 'Avmarkera' },
+      { value: 'order', label: 'Ge order (dubbeltryck avmarkerar)' },
+    ],
+  },
+
+  // --- Ordrar ---
+  { key: 'tapMaxTime', section: 'Ordrar', label: 'Max tid för ett snabbt tryck', type: 'range', min: 0.15, max: 0.6, step: 0.05, default: 0.3, unit: 's', help: 'Gäller tryck på joystickytan, box-ytan och kartan. Längre = tryck som varar längre räknas ändå som tryck.' },
+  { key: 'contextLongPress', section: 'Ordrar', label: 'Långtryck för specialordrar', type: 'range', min: 0.2, max: 0.8, step: 0.05, default: 0.35, unit: 's' },
+  { key: 'aimAssist', section: 'Ordrar', label: 'Sikthjälp (radie runt korshåret)', type: 'range', min: 0, max: 80, step: 2, default: 36, unit: 'px', help: 'Hur nära korshåret en fiende måste vara för att räknas som mål.' },
+  {
+    key: 'groundOrder', section: 'Ordrar', label: 'Soldater, order på mark', type: 'select', default: 'attackMove',
+    options: [
+      { value: 'attackMove', label: 'Anfall-gå (slåss på vägen)' },
+      { value: 'move', label: 'Gå (ignorera fiender)' },
+    ],
+  },
+  { key: 'directTaps', section: 'Ordrar', label: 'Direkta tryck på kartan', type: 'toggle', default: true, help: 'Tryck ovanför tumzonerna: egen enhet = markera, fiende = anfall, mark = gå dit.' },
+  { key: 'orderHaptics', section: 'Ordrar', label: 'Vibration vid order', type: 'toggle', default: true, help: 'Fungerar bara på Android.' },
+
+  // --- Byggande ---
+  {
+    key: 'buildMenuStyle', section: 'Byggande', label: 'Byggmeny', type: 'select', default: 'fan',
+    options: [
+      { value: 'fan', label: 'Solfjäder' },
+      { value: 'grid', label: 'Rad med knappar' },
+    ],
+  },
+  { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
 
   // --- Visning ---
   { key: 'showFps', section: 'Visning', label: 'Visa FPS', type: 'toggle', default: true },

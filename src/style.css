@@ -106,8 +106,6 @@ canvas {
 
 .zone {
   position: absolute;
-  top: 0;
-  bottom: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -118,13 +116,11 @@ canvas {
 }
 
 .zone-left {
-  left: 0;
   background: rgba(80, 140, 255, 0.12);
   border-right: 1px dashed rgba(255, 255, 255, 0.5);
 }
 
 .zone-right {
-  right: 0;
   background: rgba(255, 160, 60, 0.12);
   border-left: 1px dashed rgba(255, 255, 255, 0.5);
 }
@@ -277,4 +273,136 @@ canvas {
   .rotate-hint {
     display: flex;
   }
+}
+
+/* --- Box-select --- */
+.box-select {
+  position: absolute;
+  display: none;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+  pointer-events: none !important;
+}
+
+/* --- Markeringstext --- */
+.selection-summary {
+  position: absolute;
+  left: 50%;
+  top: max(8px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  font-size: 13px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(255, 250, 240, 0.8);
+  pointer-events: none !important;
+}
+
+/* --- Åtgärdsfält och byggmeny --- */
+.action-bar {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  pointer-events: none !important;
+}
+
+.action-btn,
+.build-item,
+.radial-item,
+.context-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  color: #3a3226;
+  font-family: inherit;
+  touch-action: none;
+}
+
+.action-btn {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  background: rgba(255, 250, 240, 0.9);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  pointer-events: auto;
+}
+
+.action-btn.open {
+  background: #ffe9b0;
+}
+
+.action-bar.menu-open .action-btn:not(.open) {
+  opacity: 0.35;
+}
+
+.icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.label {
+  font-size: 10px;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+
+.build-menu,
+.radial {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none !important;
+}
+
+.build-item,
+.radial-item {
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(255, 250, 240, 0.95);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  pointer-events: auto;
+  transition: transform 0.08s;
+}
+
+.build-item.hot,
+.radial-item.hot {
+  background: #ffe08a;
+  transform: translate(-50%, -50%) scale(1.15);
+}
+
+.radial-item {
+  pointer-events: none;
+}
+
+/* --- Kontextknapp --- */
+.context-btn {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: rgba(255, 250, 240, 0.92);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.context-btn .icon {
+  font-size: 30px;
+}
+
+.context-btn.attack {
+  background: #ffd6cc;
+}
+
+.context-btn.pressed {
+  transform: scale(0.94);
+}
+
+.context-btn.disabled {
+  opacity: 0.45;
 }

@@ -1,7 +1,7 @@
 # Designdokument – Mobile RTS
 
 Levande dokument. Här samlas alla beslut så att inget försvinner mellan arbetspassen.
-Status: **förproduktion / prototyp (M0)**. Senast uppdaterad: 2026-12-19.
+Status: **förproduktion / prototyp (M1 + första versionen av byggande)**. Senast uppdaterad: 2026-12-19.
 
 ---
 
@@ -139,14 +139,15 @@ Mål: testa **kontrollkänslan**, inte spelet.
 
 | Milstolpe | Innehåll | Status |
 |---|---|---|
-| **M0** | Testkarta i Becastled-stil, korshår, joystickkamera (konstant/proportionell), kontrollpanel, automatisk publicering | ✅ Byggd – testas |
-| **M1** | Enheter (soldater, villagers), box-select vid korshåret med varianter, kontextknapp, ordrar, direkta tryck som alternativ, fiendedocka | |
+| **M0** | Testkarta i Becastled-stil, korshår, joystickkamera (konstant/proportionell), kontrollpanel, automatisk publicering | ✅ Byggd |
+| **M1** | Enheter (soldater, villagers), box-select vid korshåret med varianter, kontextknapp + cirkelmeny, snabbt tryck på joystickytan, direkta tryck, träningsdockor, höjdbonus | ✅ Byggd – testas |
 | **M2** | Insamling och avlämning, auto-produktion, auto-rally med färgade linjer, TC-kort | |
-| **M3** | Åtgärdsfält, byggsolfjäder, placering vid korshåret med snäpp | |
+| **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | |
 
 ## 10. Öppna frågor
 
+- **Soldatprioritet stänger ute villagers:** står en enda soldat bland villagers går de inte att box-markera. Idéer: filterknappar efter markering, dubbeltryck på en villager = markera alla villagers i bild, eller prioritet bara när soldaterna är fler.
 - Multiplayer som mål, eller singleplayer mot AI först?
 - Android eller iOS först?
 - Minikarta och varningar som går att trycka på (behövs nästan säkert när kameran inte zoomar).

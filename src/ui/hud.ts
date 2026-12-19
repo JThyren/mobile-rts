@@ -1,6 +1,7 @@
 // Korshår, FPS, versions-id, tumzoner och vridskylt.
 
 import { settings } from '../settings';
+import { joyRect, padRect, type Rect } from '../input/zones';
 
 declare const __BUILD_ID__: string;
 
@@ -26,7 +27,7 @@ export class Hud {
     this.zones.className = 'zones';
     this.leftZone = document.createElement('div');
     this.leftZone.className = 'zone zone-left';
-    this.leftZone.textContent = 'Box-yta (kommer i M1)';
+    this.leftZone.textContent = 'Box-yta';
     this.rightZone = document.createElement('div');
     this.rightZone.className = 'zone zone-right';
     this.rightZone.textContent = 'Joystick';
@@ -53,8 +54,16 @@ export class Hud {
     this.info.textContent = parts.join(' · ');
 
     this.zones.style.display = settings.showZones ? 'block' : 'none';
-    const w = settings.joyZoneWidth * 100;
-    this.rightZone.style.width = `${w}%`;
-    this.leftZone.style.width = `${Math.min(40, 100 - w)}%`;
+    if (settings.showZones) {
+      place(this.leftZone, padRect());
+      place(this.rightZone, joyRect());
+    }
   }
+}
+
+function place(el: HTMLElement, r: Rect): void {
+  el.style.left = `${r.x0}px`;
+  el.style.top = `${r.y0}px`;
+  el.style.width = `${r.x1 - r.x0}px`;
+  el.style.height = `${r.y1 - r.y0}px`;
 }
