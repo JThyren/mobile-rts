@@ -7,12 +7,20 @@ import type { CameraRig } from '../render/cameraRig';
 import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
-import { BUILDING_TYPES, UNIT_TYPES, type BuildingKind, type UnitKind } from '../sim/defs';
-import type { Command, Unit, World } from '../sim/world';
+import { BUILDING_TYPES, UNIT_TYPES, RESOURCES, canAfford, type BuildingKind, type UnitKind, type NodeKind, type Stock } from '../sim/defs';
+import type { Command, ResourceNode, Unit, World } from '../sim/world';
 
 export const PLAYER = 0;
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather';
+
+/** Ikon och verb för att samla från en fyndighet. */
+const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
+  tree: { icon: '🪓', label: 'Hugg' },
+  berries: { icon: '🫐', label: 'Plocka' },
+  gold: { icon: '⛏️', label: 'Gräv guld' },
+  stone: { icon: '⛏️', label: 'Bryt sten' },
+};
 
 export interface ContextInfo {
   kind: ContextKind;
@@ -21,6 +29,7 @@ export interface ContextInfo {
   disabled?: boolean;
   targetId?: number;
   buildingId?: number;
+  nodeId?: number;
 }
 
 export type SpecialOrder = 'retreat' | 'attackMove' | 'stop';
@@ -29,7 +38,10 @@ export interface Ghost {
   kind: BuildingKind;
   tx: number;
   tz: number;
+  /** Går att placera: ledig plats och råd. */
   valid: boolean;
+  /** Har råd (röd spökbyggnad och "saknar …" annars). */
+  affordable: boolean;
   placed: number;
 }
 
@@ -150,7 +162,17 @@ export class Controller {
     const v = units.filter((u) => u.kind === 'villager').length;
     const parts: string[] = [];
     if (s) parts.push(`${s} ${s === 1 ? 'soldat' : 'soldater'}`);
-    if (v) parts.push(`${v} villager${v === 1 ? '' : 's'}`);
+    if (v) {
+      // Vad villagers gör: t.ex. "5 villagers – 🪵 2 · 🍖 2 · 🪙 1".
+      const jobs = new Map<string, number>();
+      for (const u of units) {
+        if (u.kind !== 'villager' || u.order.type !== 'gather') continue;
+        const n = this.world.nodes[u.order.nodeId];
+        if (n) jobs.set(RESOURCES[n.resource].icon, (jobs.get(RESOURCES[n.resource].icon) ?? 0) + 1);
+      }
+      const what = [...jobs].map(([icon, c]) => `${icon} ${c}`).join(' · ');
+      parts.push(`${v} villager${v === 1 ? '' : 's'}${what ? ` – ${what}` : ''}`);
+    }
     return parts.join(' · ');
   }
 
@@ -174,6 +196,10 @@ export class Controller {
     const b = this.world.buildingAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z));
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
       return { kind: 'build', icon: '🔨', label: 'Bygg', buildingId: b.id };
+    }
+    if (units.some((u) => u.kind === 'villager')) {
+      const n = this.nodeNearScreen(cx, cy, settings.aimAssist);
+      if (n) return { kind: 'gather', ...GATHER_LABEL[n.kind], nodeId: n.id };
     }
     if (units.some((u) => u.kind === 'soldier') && settings.groundTap === 'attackMove') {
       return { kind: 'attackMove', icon: '🗡️', label: 'Anfall-gå' };
@@ -253,6 +279,13 @@ export class Controller {
       this.executeAt({ kind: 'build', icon: '', label: '', buildingId: b.id }, ground.x, ground.z);
       return;
     }
+    if (units.some((u) => u.kind === 'villager')) {
+      const n = this.nodeNearScreen(sx, sy, 28);
+      if (n) {
+        this.executeAt({ kind: 'gather', icon: '', label: '', nodeId: n.id }, ground.x, ground.z);
+        return;
+      }
+    }
     const attackMove = units.some((u) => u.kind === 'soldier') && settings.groundTap === 'attackMove';
     this.executeAt({ kind: attackMove ? 'attackMove' : 'move', icon: '', label: '' }, ground.x, ground.z);
   }
@@ -272,6 +305,11 @@ export class Controller {
     if (enemy) this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
     else this.executeAt({ kind: 'attackMove', icon: '', label: '' }, ground.x, ground.z);
     return true;
+  }
+
+  /** Spelarens resurser. */
+  stock(): Stock {
+    return this.world.stock[PLAYER];
   }
 
   // ---------- Skydd ----------
@@ -295,7 +333,7 @@ export class Controller {
   }
 
   startGhost(kind: BuildingKind): void {
-    this.ghost = { kind, tx: 0, tz: 0, valid: false, placed: 0 };
+    this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, placed: 0 };
     this.armed = null;
     // Börjar mitt på skärmen. I direkt-läget flyttas den sedan med fingret.
     this.rig.crosshairGroundPoint(this.hit);
@@ -323,7 +361,7 @@ export class Controller {
       this.rig.crosshairGroundPoint(this.hit);
       this.moveGhostTo(this.hit.x, this.hit.z);
     } else {
-      this.ghost.valid = this.world.canPlace(this.ghost.kind, this.ghost.tx, this.ghost.tz);
+      this.refreshGhost();
     }
   }
 
@@ -332,7 +370,15 @@ export class Controller {
     const s = BUILDING_TYPES[this.ghost.kind].size;
     this.ghost.tx = Math.round(x - s / 2);
     this.ghost.tz = Math.round(z - s / 2);
-    this.ghost.valid = this.world.canPlace(this.ghost.kind, this.ghost.tx, this.ghost.tz);
+    this.refreshGhost();
+  }
+
+  /** Ledig plats och råd? Resurserna ändras hela tiden, så detta körs varje bildruta. */
+  private refreshGhost(): void {
+    const g = this.ghost;
+    if (!g) return;
+    g.affordable = canAfford(this.world.stock[PLAYER], BUILDING_TYPES[g.kind].cost);
+    g.valid = g.affordable && this.world.canPlace(g.kind, g.tx, g.tz);
   }
 
   private placeGhost(): void {
@@ -347,7 +393,7 @@ export class Controller {
     this.ping(g.tx + s / 2, g.tz + s / 2, 0xffe08a);
     g.placed++;
     if (!settings.ghostRepeat) this.ghost = null;
-    else g.valid = this.world.canPlace(g.kind, g.tx, g.tz);
+    else this.refreshGhost();
   }
 
   // ---------- Hjälpare ----------
@@ -362,6 +408,17 @@ export class Controller {
         this.issue({ type: 'attack', unitIds: ids, targetId: ctx.targetId! });
         this.ping(x, z, 0xff5a4a);
         return;
+      case 'gather': {
+        // Villagers samlar, andra markerade enheter går dit.
+        const units = this.selectedUnits();
+        const vill = units.filter((u) => u.kind === 'villager').map((u) => u.id);
+        const others = units.filter((u) => u.kind !== 'villager').map((u) => u.id);
+        this.issue({ type: 'gather', unitIds: vill, nodeId: ctx.nodeId! });
+        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false });
+        const n = this.world.nodes[ctx.nodeId!];
+        this.ping(n ? n.tx + 0.5 : x, n ? n.tz + 0.5 : z, n ? RESOURCES[n.resource].color : 0xffffff);
+        return;
+      }
       case 'build':
         this.issue({ type: 'build', unitIds: ids, buildingId: ctx.buildingId!, queue: false });
         this.ping(x, z, 0xffe08a);
@@ -411,6 +468,27 @@ export class Controller {
       if (d < bd) {
         bd = d;
         best = u;
+      }
+    }
+    return best;
+  }
+
+  /** Fyndighet (som finns kvar) närmast en skärmpunkt, inom radien. */
+  nodeNearScreen(sx: number, sy: number, radius: number): ResourceNode | undefined {
+    let best: ResourceNode | undefined;
+    let bd = radius;
+    const map = this.world.map;
+    for (const n of this.world.nodes) {
+      if (!n || n.amount <= 0) continue;
+      const x = n.tx + 0.5;
+      const z = n.tz + 0.5;
+      // Mitt på modellen (träd är högre).
+      const y = heightAt(map, x, z) + (n.kind === 'tree' ? 0.8 : 0.3);
+      const p = this.rig.worldToScreen(x, y, z);
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < bd) {
+        bd = d;
+        best = n;
       }
     }
     return best;

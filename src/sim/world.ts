@@ -5,7 +5,8 @@ import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './pathfinding';
 import {
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
-  type UnitKind, type BuildingKind,
+  NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, START_STOCK, RESOURCE_KINDS, canAfford,
+  type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock,
 } from './defs';
 
 export const TICK_SECONDS = 1 / 20;
@@ -15,7 +16,9 @@ export type Order =
   | { type: 'move'; x: number; z: number; attackMove: boolean }
   | { type: 'attack'; targetId: number; auto: boolean }
   | { type: 'build'; buildingId: number }
-  | { type: 'shelter'; shelterId: number };
+  | { type: 'shelter'; shelterId: number }
+  /** Samla: gå till fyndigheten, samla tills händerna är fulla, lämna vid närmaste avlämning, tillbaka. */
+  | { type: 'gather'; nodeId: number; phase: 'go' | 'work' | 'return' };
 
 export interface Unit {
   id: number;
@@ -40,7 +43,27 @@ export interface Unit {
   isBuilding: boolean;
   /** Skyddet (Shelter.id) enheten sitter i, annars null. Då syns den inte och kan inte skadas. */
   garrisonedIn: number | null;
+  /** Vad villagern bär och hur mycket (0 = tomhänt). */
+  carryKind: ResourceKind | null;
+  carry: number;
+  /** Senaste "hugget" vid insamling (för animation). */
+  lastWorkAt: number;
 }
+
+/** En fyndighet på kartan (träd, bärbuske, guld, sten). id = index i map.objects. */
+export interface ResourceNode {
+  id: number;
+  kind: NodeKind;
+  resource: ResourceKind;
+  tx: number;
+  tz: number;
+  amount: number;
+}
+
+/** Händelser som gränssnittet kan visa (t.ex. "+10" vid avlämning). Töms av den som läser. */
+export type SimEvent =
+  | { type: 'dropoff'; owner: number; kind: ResourceKind; amount: number; x: number; z: number }
+  | { type: 'depleted'; nodeId: number };
 
 /** En byggnad man kan söka skydd i: stadshuset (negativt id) eller ett färdigt torn (byggnadens id). */
 export interface Shelter {
@@ -71,7 +94,8 @@ export type Command =
   | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean }
   | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'seekShelter'; unitIds: number[] }
-  | { type: 'ungarrison'; unitIds: number[]; shelterId: number };
+  | { type: 'ungarrison'; unitIds: number[]; shelterId: number }
+  | { type: 'gather'; unitIds: number[]; nodeId: number };
 
 const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
@@ -79,6 +103,8 @@ const DUMMY_RESPAWN_SECONDS = 6;
 const BUILD_REACH = 0.55;
 /** Hur nära en mellanpunkt på vägen en enhet måste komma för att gå vidare mot nästa. */
 const WAYPOINT_REACH = 0.4;
+/** Hur ofta ett "hugg" animeras vid insamling (sekunder). */
+const WORK_SWING_SECONDS = 0.9;
 
 export class World {
   readonly map: GameMap;
@@ -86,12 +112,29 @@ export class World {
   units: Unit[] = [];
   buildings: Building[] = [];
   time = 0;
+  /** Resurser per spelare. */
+  readonly stock: Stock[] = [{ ...START_STOCK }, { ...START_STOCK }];
+  /** Fyndigheter, index = index i map.objects (null för stadshusen). */
+  readonly nodes: (ResourceNode | null)[];
+  /** Hur mycket varje fyndighet innehåller just nu (samma index). Läses av renderingen. */
+  readonly nodeAmount: Float32Array;
+  /** Rutan -> fyndighetens id, -1 = ingen. */
+  private readonly nodeAtTile: Int32Array;
+  events: SimEvent[] = [];
   private nextId = 1;
   private respawns: { at: number; x: number; z: number; owner: number }[] = [];
 
   constructor(seed: number) {
     this.map = generateTestMap(seed);
     this.grid = { size: this.map.size, blocked: this.map.blocked.slice() };
+    this.nodes = this.map.objects.map((o, i) => {
+      if (o.kind === 'townCenter') return null;
+      const t = NODE_TYPES[o.kind];
+      return { id: i, kind: o.kind, resource: t.resource, tx: o.tx, tz: o.tz, amount: t.amount };
+    });
+    this.nodeAmount = new Float32Array(this.nodes.map((n) => n?.amount ?? 0));
+    this.nodeAtTile = new Int32Array(this.map.size * this.map.size).fill(-1);
+    for (const n of this.nodes) if (n) this.nodeAtTile[n.tz * this.map.size + n.tx] = n.id;
     this.spawnStartUnits();
   }
 
@@ -127,6 +170,14 @@ export class World {
   /** Enheter som sitter i skyddet. */
   garrisoned(shelterId: number): Unit[] {
     return this.units.filter((u) => u.garrisonedIn === shelterId);
+  }
+
+  /** Fyndighet som finns kvar på rutan. */
+  nodeAt(tx: number, tz: number): ResourceNode | undefined {
+    if (tx < 0 || tz < 0 || tx >= this.map.size || tz >= this.map.size) return undefined;
+    const id = this.nodeAtTile[tz * this.map.size + tx];
+    const n = id >= 0 ? this.nodes[id] : null;
+    return n && n.amount > 0 ? n : undefined;
   }
 
   buildingAtTile(tx: number, tz: number): Building | undefined {
@@ -181,6 +232,9 @@ export class World {
         break;
       case 'place': {
         if (!this.canPlace(cmd.kind, cmd.tx, cmd.tz)) return;
+        const cost = BUILDING_TYPES[cmd.kind].cost;
+        if (!canAfford(this.stock[0], cost)) return;
+        for (const k of RESOURCE_KINDS) this.stock[0][k] -= cost[k] ?? 0;
         const b: Building = {
           id: this.nextId++, kind: cmd.kind, owner: 0, tx: cmd.tx, tz: cmd.tz,
           size: BUILDING_TYPES[cmd.kind].size, progress: 0,
@@ -209,6 +263,17 @@ export class World {
       case 'ungarrison':
         this.ungarrison(cmd.shelterId);
         break;
+      case 'gather': {
+        const n = this.nodes[cmd.nodeId];
+        if (!n || n.amount <= 0) return;
+        for (const u of units) {
+          if (u.kind !== 'villager') continue;
+          // Går fyndigheten inte att nå (t.ex. ett träd mitt i skogen) tas närmaste nåbara av samma sort.
+          const target = this.hasFreeSide(n.tx, n.tz) ? n : this.nearestNode(n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS);
+          if (target) this.setOrder(u, { type: 'gather', nodeId: target.id, phase: 'go' }, false);
+        }
+        break;
+      }
     }
   }
 
@@ -283,6 +348,7 @@ export class World {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
       hp: UNIT_TYPES[kind].hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
       cooldown: 0, resume: null, lastAttackAt: -99, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
+      carryKind: null, carry: 0, lastWorkAt: -99,
     };
     this.units.push(u);
     return u;
@@ -293,6 +359,9 @@ export class World {
     const b = this.buildingById(id);
     if (!b || b.progress >= 1) return;
     this.buildings = this.buildings.filter((o) => o !== b);
+    // Full återbetalning.
+    const cost = BUILDING_TYPES[b.kind].cost;
+    for (const k of RESOURCE_KINDS) this.stock[b.owner][k] += cost[k] ?? 0;
     // Rutorna blir som på kartan igen.
     for (let z = b.tz; z < b.tz + b.size; z++) {
       for (let x = b.tx; x < b.tx + b.size; x++) {
@@ -421,6 +490,8 @@ export class World {
       case 'build': {
         const b = this.buildingById(o.buildingId);
         if (!b || b.progress >= 1) {
+          // Byggde villagern en avlämning och har inget mer i kön börjar den samla i närheten (som i AoE2).
+          if (b && u.queue.length === 0 && this.autoGatherNear(u, b)) break;
           this.nextOrder(u);
           break;
         }
@@ -438,6 +509,9 @@ export class World {
         }
         break;
       }
+      case 'gather':
+        this.updateGather(u, o, dt);
+        break;
       case 'shelter': {
         let sh = this.shelterById(o.shelterId);
         if (sh && this.garrisoned(sh.id).length >= sh.capacity) {
@@ -469,6 +543,174 @@ export class World {
         break;
       }
     }
+  }
+
+  // ---------- Insamling ----------
+
+  private updateGather(u: Unit, o: Extract<Order, { type: 'gather' }>, dt: number): void {
+    const def = UNIT_TYPES[u.kind];
+    const reach = def.radius + BUILD_REACH;
+
+    if (o.phase === 'return') {
+      const drop = u.carryKind ? this.nearestDropoff(u, u.carryKind) : undefined;
+      if (!drop || !u.carryKind) {
+        this.nextOrder(u);
+        return;
+      }
+      if (distToRect(u, drop) <= reach) {
+        const amount = u.carry;
+        this.stock[u.owner][u.carryKind] += amount;
+        this.events.push({ type: 'dropoff', owner: u.owner, kind: u.carryKind, amount, x: u.x, z: u.z });
+        u.carry = 0;
+        u.path = [];
+        // Tillbaka till samma fyndighet, eller en likadan i närheten om den tagit slut.
+        const n = this.nodes[o.nodeId];
+        const next = n && n.amount > 0 ? n : n ? this.nearestNode(n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS) : undefined;
+        if (next) {
+          o.nodeId = next.id;
+          o.phase = 'go';
+        } else {
+          this.nextOrder(u);
+        }
+        return;
+      }
+      this.followPath(u, dt);
+      if (u.path.length === 0) {
+        u.path = this.pathToBuilding(u, drop);
+        if (u.path.length === 0) this.nextOrder(u); // går inte att nå
+      }
+      return;
+    }
+
+    let n = this.nodes[o.nodeId];
+    if (!n || n.amount <= 0) {
+      // Slut: ta en likadan i närheten, annars gå och lämna det som bärs.
+      const next = n ? this.nearestNode(n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS) : undefined;
+      if (next) {
+        o.nodeId = next.id;
+        o.phase = 'go';
+        u.path = [];
+      } else if (u.carry > 0) {
+        o.phase = 'return';
+        u.path = [];
+      } else {
+        this.nextOrder(u);
+      }
+      return;
+    }
+
+    const rect = { tx: n.tx, tz: n.tz, size: 1 };
+    if (distToRect(u, rect) > reach) {
+      o.phase = 'go';
+      this.followPath(u, dt);
+      if (u.path.length === 0) {
+        u.path = this.pathToBuilding(u, rect);
+        if (u.path.length === 0) {
+          // Inringad (t.ex. mitt i skogen): ta en nåbar likadan i närheten.
+          const next = this.nearestNode(n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id);
+          if (next) o.nodeId = next.id;
+          else this.nextOrder(u);
+        }
+      }
+      return;
+    }
+
+    // Framme: samla.
+    o.phase = 'work';
+    u.path = [];
+    u.facing = Math.atan2(n.tx + 0.5 - u.x, n.tz + 0.5 - u.z);
+    if (u.carryKind !== n.resource) {
+      // Byter sort: det villagern bar släpps (som i AoE2).
+      u.carryKind = n.resource;
+      u.carry = 0;
+    }
+    if (this.time - u.lastWorkAt >= WORK_SWING_SECONDS) u.lastWorkAt = this.time;
+    const take = Math.min(GATHER_RATE[n.resource] * dt, CARRY_CAPACITY - u.carry, n.amount);
+    u.carry += take;
+    n.amount -= take;
+    this.nodeAmount[n.id] = n.amount;
+    if (n.amount <= 1e-6) this.deplete(n);
+    if (u.carry >= CARRY_CAPACITY - 1e-6) {
+      u.carry = CARRY_CAPACITY;
+      o.phase = 'return';
+    }
+  }
+
+  /** En fyndighet är slut: den försvinner och rutan blir fri. */
+  private deplete(n: ResourceNode): void {
+    n.amount = 0;
+    this.nodeAmount[n.id] = 0;
+    const i = n.tz * this.grid.size + n.tx;
+    if (!this.buildingAtTile(n.tx, n.tz)) this.grid.blocked[i] = 0;
+    this.events.push({ type: 'depleted', nodeId: n.id });
+  }
+
+  /** Närmaste fyndighet av en sort, inom en radie, som har en fri ruta bredvid sig. */
+  private nearestNode(kind: NodeKind, x: number, z: number, radius: number, exclude = -1): ResourceNode | undefined {
+    let best: ResourceNode | undefined;
+    let bd = radius * radius;
+    const r = Math.ceil(radius);
+    const cx = Math.floor(x);
+    const cz = Math.floor(z);
+    for (let tz = cz - r; tz <= cz + r; tz++) {
+      for (let tx = cx - r; tx <= cx + r; tx++) {
+        const n = this.nodeAt(tx, tz);
+        if (!n || n.kind !== kind || n.id === exclude) continue;
+        const d = (tx + 0.5 - x) ** 2 + (tz + 0.5 - z) ** 2;
+        if (d < bd && this.hasFreeSide(tx, tz)) {
+          bd = d;
+          best = n;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Har rutan minst en fri granne rakt intill (så att en villager kan stå där)? */
+  private hasFreeSide(tx: number, tz: number): boolean {
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => !isBlocked(this.grid, tx + dx, tz + dz));
+  }
+
+  /** Närmaste egna avlämning för en resurs: stadshuset tar allt, annars färdiga byggnader som tar emot sorten. */
+  private nearestDropoff(u: Unit, kind: ResourceKind): FootprintRect | undefined {
+    let best: FootprintRect | undefined;
+    let bd = Infinity;
+    const consider = (r: FootprintRect) => {
+      const d = distToRect(u, r);
+      if (d < bd) {
+        bd = d;
+        best = r;
+      }
+    };
+    for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === u.owner) consider(o);
+    for (const b of this.buildings) {
+      if (b.owner === u.owner && b.progress >= 1 && BUILDING_TYPES[b.kind].dropoff?.includes(kind)) consider(b);
+    }
+    return best;
+  }
+
+  /** Efter att ha byggt en avlämning: börja samla närmaste passande fyndighet. */
+  private autoGatherNear(u: Unit, b: Building): boolean {
+    const kinds = BUILDING_TYPES[b.kind].dropoff;
+    if (!kinds) return false;
+    const cx = b.tx + b.size / 2;
+    const cz = b.tz + b.size / 2;
+    let best: ResourceNode | undefined;
+    let bd = Infinity;
+    for (const nk of Object.keys(NODE_TYPES) as NodeKind[]) {
+      if (!kinds.includes(NODE_TYPES[nk].resource)) continue;
+      const n = this.nearestNode(nk, cx, cz, 8);
+      if (n) {
+        const d = (n.tx + 0.5 - cx) ** 2 + (n.tz + 0.5 - cz) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = n;
+        }
+      }
+    }
+    if (!best) return false;
+    this.startOrder(u, { type: 'gather', nodeId: best.id, phase: 'go' });
+    return true;
   }
 
   /** Närmaste egna skydd som har plats, räknat med dem som redan är på väg dit. */

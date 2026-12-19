@@ -16,7 +16,8 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Två fingrar** drar kartan, förstärkt så att kameran rör sig längre än fingrarna Efter en tydlig snärt glider den vidare, ett tryck bromsar. Lugna justeringar stannar där du släpper. Skönast: låt ena tummen vila som ankare och styr med den andra – lyft och sätt ner styrtummen igen för att fortsätta.
 - **Ett finger** som drar ritar en box. En tom box ändrar inte markeringen – avmarkera med ⊘.
 - **Tryck** på en egen enhet = markera, **dubbeltryck** = alla av den typen i bild.
-- **✕ ovanför ett bygge** = avbryt bygget.
+- **Tryck på ett träd, en buske, guld eller sten** med villagers markerade = samla. De lämnar vid stadshuset eller närmaste kvarn/sågverk/gruvläger. Resurserna syns överst.
+- **✕ ovanför ett bygge** = avbryt bygget (resurserna kommer tillbaka).
 - **Håll ett finger vid skärmens kant** = kameran åker åt det hållet (kantscroll, som i AoE2). Dra spökbyggnaden mot kanten för att placera utanför bild.
 - **Tryck** på marken = gå dit (enheterna lämnar en strid och ignorerar fiender på vägen). Tryck på en fiende = anfall. **Håll** på marken tills ringen är full = anfall-gå. Anfall-gå finns också som knapp i åtgärdsfältet (nere till vänster): tryck på knappen, sedan på kartan.
 - **🛖 Skydd** (villagers): de springer in i stadshuset eller ett torn. Tryck på "🛖 n ⬆" ovanför byggnaden för att släppa ut dem.

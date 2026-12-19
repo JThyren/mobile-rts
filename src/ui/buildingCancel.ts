@@ -6,6 +6,7 @@ import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import type { World } from '../sim/world';
 import { heightAt } from '../sim/testMap';
+import { buildBarScale, buildBarY } from '../render/unitsView';
 
 const PLAYER = 0;
 /** Hur länge knappen står kvar i "tryck igen"-läget (ms). */
@@ -38,10 +39,11 @@ export class BuildingCancel {
           btn = this.create(b.id);
           this.buttons.set(b.id, btn);
         }
-        // Ovanför byggets förloppsmätare.
+        // Till höger om byggets förloppsmätare (kameran tittar längs -z, så höger = +x).
         const cx = b.tx + b.size / 2;
         const cz = b.tz + b.size / 2;
-        const p = this.rig.worldToScreen(cx, heightAt(w.map, cx, cz) + 2.1 + b.size * 0.5, cz);
+        const right = 0.3 * buildBarScale(b.kind) + 0.32;
+        const p = this.rig.worldToScreen(cx + right, heightAt(w.map, cx, cz) + buildBarY(b.kind), cz);
         const onScreen = p.x > -20 && p.y > -20 && p.x < window.innerWidth + 20 && p.y < window.innerHeight + 20;
         btn.el.style.display = onScreen ? 'flex' : 'none';
         btn.el.style.left = `${p.x}px`;

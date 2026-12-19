@@ -42,24 +42,83 @@ export interface BuildingDef {
   icon: string;
   /** Hur många enheter som kan söka skydd i byggnaden (0/saknas = inga). */
   garrison?: number;
+  /** Kostnad att placera (betalas direkt, återbetalas helt om bygget avbryts). */
+  cost: Cost;
+  /** Resurser som villagers kan lämna här (stadshuset tar emot allt). */
+  dropoff?: ResourceKind[];
 }
 
 /** Stadshusets (TC) skyddsplatser. */
 export const TOWN_CENTER_GARRISON = 15;
 
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
-  house: { name: 'Hus', category: 'eco', size: 2, buildTime: 8, icon: '🏠' },
-  mill: { name: 'Kvarn', category: 'eco', size: 2, buildTime: 12, icon: '🌾' },
-  lumber: { name: 'Sågverk', category: 'eco', size: 2, buildTime: 12, icon: '🪵' },
-  mine: { name: 'Gruvläger', category: 'eco', size: 2, buildTime: 12, icon: '⛏️' },
-  market: { name: 'Marknad', category: 'eco', size: 3, buildTime: 20, icon: '⚖️' },
-  barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: '⚔️' },
-  archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹' },
-  stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎' },
-  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5 },
+  house: { name: 'Hus', category: 'eco', size: 2, buildTime: 8, icon: '🏠', cost: { wood: 30 } },
+  mill: { name: 'Kvarn', category: 'eco', size: 2, buildTime: 12, icon: '🌾', cost: { wood: 80 }, dropoff: ['food'] },
+  lumber: { name: 'Sågverk', category: 'eco', size: 2, buildTime: 12, icon: '🪵', cost: { wood: 80 }, dropoff: ['wood'] },
+  mine: { name: 'Gruvläger', category: 'eco', size: 2, buildTime: 12, icon: '⛏️', cost: { wood: 80 }, dropoff: ['gold', 'stone'] },
+  market: { name: 'Marknad', category: 'eco', size: 3, buildTime: 20, icon: '⚖️', cost: { wood: 150 } },
+  barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: '⚔️', cost: { wood: 140 } },
+  archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 140 } },
+  stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 140 } },
+  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 40, stone: 120 } },
 };
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
   eco: ['house', 'mill', 'lumber', 'mine', 'market'],
   mil: ['barracks', 'archery', 'stable', 'tower'],
 };
+
+// ---------- Resurser ----------
+
+export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
+export const RESOURCE_KINDS: ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
+export type Cost = Partial<Record<ResourceKind, number>>;
+export type Stock = Record<ResourceKind, number>;
+
+export interface ResourceDef {
+  name: string;
+  icon: string;
+  /** Färgkodningen från designen: mat pastellröd, trä grön, guld gul, sten grå. */
+  color: number;
+}
+
+export const RESOURCES: Record<ResourceKind, ResourceDef> = {
+  food: { name: 'Mat', icon: '🍖', color: 0xe08a86 },
+  wood: { name: 'Trä', icon: '🪵', color: 0x6fae5a },
+  gold: { name: 'Guld', icon: '🪙', color: 0xe3b53e },
+  stone: { name: 'Sten', icon: '🪨', color: 0xa9a59c },
+};
+
+export const START_STOCK: Stock = { food: 200, wood: 200, gold: 100, stone: 150 };
+
+/** Hur mycket en villager bär innan den går och lämnar. */
+export const CARRY_CAPACITY = 10;
+
+/** Insamlingsfart i enheter per sekund när villagern står vid fyndigheten. */
+export const GATHER_RATE: Record<ResourceKind, number> = { food: 0.75, wood: 0.85, gold: 0.75, stone: 0.7 };
+
+/** Fyndigheter på kartan och vad de innehåller. */
+export type NodeKind = 'tree' | 'berries' | 'gold' | 'stone';
+export const NODE_TYPES: Record<NodeKind, { resource: ResourceKind; amount: number; name: string }> = {
+  tree: { resource: 'wood', amount: 80, name: 'Träd' },
+  berries: { resource: 'food', amount: 100, name: 'Bärbuske' },
+  gold: { resource: 'gold', amount: 450, name: 'Guldgruva' },
+  stone: { resource: 'stone', amount: 350, name: 'Stenbrott' },
+};
+
+/** Tar en fyndighet slut letar villagern efter en likadan inom så här många rutor. */
+export const RETASK_RADIUS = 7;
+
+export function canAfford(stock: Stock, cost: Cost): boolean {
+  return RESOURCE_KINDS.every((k) => stock[k] >= (cost[k] ?? 0));
+}
+
+/** Vad som fattas, t.ex. { wood: 12 }. Tomt objekt = har råd. */
+export function missing(stock: Stock, cost: Cost): Cost {
+  const out: Cost = {};
+  for (const k of RESOURCE_KINDS) {
+    const need = (cost[k] ?? 0) - stock[k];
+    if (need > 0) out[k] = Math.ceil(need);
+  }
+  return out;
+}

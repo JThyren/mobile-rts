@@ -2,7 +2,10 @@
 // men platserna är alltid desamma. Ekonomi/Militär öppnar byggmenyn (solfjäder eller rad).
 
 import { settings } from '../settings';
-import { BUILDINGS_BY_CATEGORY, BUILDING_TYPES, type BuildingCategory, type BuildingKind } from '../sim/defs';
+import {
+  BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, canAfford, missing,
+  type BuildingCategory, type BuildingKind, type Cost,
+} from '../sim/defs';
 import type { ActionMode, Controller } from '../game/controller';
 import { padRect } from '../input/zones';
 
@@ -16,7 +19,7 @@ interface Slot {
 
 const FAN_SPREAD = (124 * Math.PI) / 180;
 /** Avstånd mellan byggnaderna i raden ovanför fältet. */
-const ROW_SPACING = 72;
+const ROW_SPACING = 78;
 const FAN_MIN_RADIUS = 118;
 const FAN_ITEM_SPACING = 70;
 const PICK_RADIUS = 44;
@@ -62,9 +65,14 @@ export class ActionBar {
     }
     const s = this.ctrl.selectionSummary();
     const direct = settings.controlScheme === 'direct';
+    // Byggmenyn: gråa byggnader som inte går att betala just nu.
+    const stock = this.ctrl.stock();
+    for (const it of this.items) it.el.classList.toggle('poor', !canAfford(stock, BUILDING_TYPES[it.kind].cost));
     if (this.ctrl.ghost) {
-      const name = BUILDING_TYPES[this.ctrl.ghost.kind].name;
-      this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
+      const g = this.ctrl.ghost;
+      const name = BUILDING_TYPES[g.kind].name;
+      if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
+      else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
     } else if (this.ctrl.armed) {
       const what = this.ctrl.armed === 'retreat' ? 'Reträtt' : 'Anfall-gå';
       this.summary.textContent = direct ? `${what}: tryck på kartan` : `${what}: sikta och tryck`;
@@ -179,7 +187,7 @@ export class ActionBar {
       const def = BUILDING_TYPES[kind];
       const el = document.createElement('button');
       el.className = 'build-item';
-      el.innerHTML = `<span class="icon">${def.icon}</span><span class="label">${def.name}</span>`;
+      el.innerHTML = `<span class="icon">${def.icon}</span><span class="label">${def.name}</span><span class="cost">${costText(def.cost)}</span>`;
       let x: number;
       let y: number;
       if (fan) {
@@ -192,7 +200,7 @@ export class ActionBar {
         y = Math.min(window.innerHeight - 36, Math.max(36, oy + Math.sin(a) * radius));
       } else if (bottom) {
         x = barRect.left + 31 + i * ROW_SPACING;
-        y = barRect.top - 44;
+        y = barRect.top - 48;
       } else {
         x = 40 + i * 72;
         y = r.top - 48;
@@ -221,4 +229,11 @@ export class ActionBar {
     this.bar.querySelectorAll('.open').forEach((el) => el.classList.remove('open'));
     this.bar.classList.remove('menu-open');
   }
+}
+
+/** "40🪵 120🪨" – kompakt så att det får plats i byggmenyns knappar. */
+function costText(cost: Cost): string {
+  return RESOURCE_KINDS.filter((k) => cost[k])
+    .map((k) => `${cost[k]}${RESOURCES[k].icon}`)
+    .join(' ');
 }

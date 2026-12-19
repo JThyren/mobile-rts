@@ -6,12 +6,26 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GameMap, MapObject } from '../sim/testMap';
 import { heightAt } from '../sim/testMap';
 import { hash2 } from '../sim/rng';
+import { NODE_TYPES, type NodeKind } from '../sim/defs';
 import { PALETTE, TEAM_COLORS } from './palette';
 
 export interface WorldView {
   root: THREE.Group;
   grid: THREE.LineSegments;
+  /** Uppdaterar fyndigheterna (krymper, försvinner, stubbar) efter hur mycket som finns kvar. */
+  updateNodes(amounts: Float32Array): void;
   dispose(): void;
+}
+
+/** En del av en fyndighets modell, ritad som en instans i en InstancedMesh. */
+interface NodePart {
+  mesh: THREE.InstancedMesh;
+  index: number;
+  pos: THREE.Vector3;
+  quat: THREE.Quaternion;
+  scale: number;
+  /** body = krymper med mängden, detail = försvinner först (bär, guldklimpar), stump = syns när slut. */
+  role: 'body' | 'detail' | 'stump';
 }
 
 const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -41,19 +55,33 @@ export function buildWorld(map: GameMap): WorldView {
     byKind.set(o.kind, list);
   }
 
-  const addInstanced = (geo: THREE.BufferGeometry, mat: THREE.Material, list: MapObject[], yOffset = 0, jitter = 0.18) => {
+  // Objektets index i map.objects (= fyndighetens id i simuleringen) och dess delar.
+  const indexOf = new Map<MapObject, number>();
+  map.objects.forEach((o, i) => indexOf.set(o, i));
+  const parts = new Map<number, NodePart[]>();
+  const m = new THREE.Matrix4();
+  const tmpScale = new THREE.Vector3();
+
+  const addInstanced = (
+    geo: THREE.BufferGeometry, mat: THREE.Material, list: MapObject[], yOffset = 0, jitter = 0.18,
+    role: NodePart['role'] = 'body',
+  ) => {
     const mesh = new THREE.InstancedMesh(track(geo), track(mat), list.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     list.forEach((o, i) => {
       const jx = (hash2(o.tx, o.tz, 11) - 0.5) * jitter * 2;
       const jz = (hash2(o.tx, o.tz, 23) - 0.5) * jitter * 2;
       const x = o.tx + 0.5 + jx;
       const z = o.tz + 0.5 + jz;
-      q.setFromAxisAngle(up, o.rot);
-      m.compose(new THREE.Vector3(x, heightAt(map, x, z) + yOffset * o.scale, z), q, new THREE.Vector3(o.scale, o.scale, o.scale));
+      const q = new THREE.Quaternion().setFromAxisAngle(up, o.rot);
+      const pos = new THREE.Vector3(x, heightAt(map, x, z) + yOffset * o.scale, z);
+      const sc = role === 'stump' ? 0 : o.scale;
+      m.compose(pos, q, tmpScale.setScalar(sc));
       mesh.setMatrixAt(i, m);
+      const id = indexOf.get(o)!;
+      const list2 = parts.get(id) ?? [];
+      list2.push({ mesh, index: i, pos, quat: q, scale: o.scale, role });
+      parts.set(id, list2);
     });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -72,12 +100,14 @@ export function buildWorld(map: GameMap): WorldView {
     if (light.length) addInstanced(canopy.clone(), lambert(PALETTE.treeLeaf), light);
     if (dark.length) addInstanced(canopy, lambert(PALETTE.treeLeafDark), dark);
     addInstanced(new THREE.CylinderGeometry(0.1, 0.14, 0.45, 5).translate(0, 0.22, 0), lambert(PALETTE.treeTrunk), trees);
+    // Stubbe som syns när trädet är nerhugget.
+    addInstanced(new THREE.CylinderGeometry(0.12, 0.15, 0.14, 6).translate(0, 0.07, 0), lambert(PALETTE.treeTrunk), trees, 0, 0.18, 'stump');
   }
 
   const gold = byKind.get('gold') ?? [];
   if (gold.length) {
     addInstanced(new THREE.DodecahedronGeometry(0.42, 0).scale(1, 0.7, 1).translate(0, 0.2, 0), lambert(PALETTE.rock), gold, 0, 0.1);
-    addInstanced(new THREE.OctahedronGeometry(0.22, 0).translate(0.1, 0.45, 0.05), lambert(PALETTE.gold), gold, 0, 0.1);
+    addInstanced(new THREE.OctahedronGeometry(0.22, 0).translate(0.1, 0.45, 0.05), lambert(PALETTE.gold), gold, 0, 0.1, 'detail');
   }
 
   const stone = byKind.get('stone') ?? [];
@@ -93,7 +123,7 @@ export function buildWorld(map: GameMap): WorldView {
       new THREE.IcosahedronGeometry(0.1, 0).translate(-0.18, 0.45, 0.2),
       new THREE.IcosahedronGeometry(0.1, 0).translate(0.02, 0.62, -0.18),
     ]);
-    addInstanced(dots, lambert(PALETTE.berry), berries, 0, 0.1);
+    addInstanced(dots, lambert(PALETTE.berry), berries, 0, 0.1, 'detail');
   }
 
   for (const tc of byKind.get('townCenter') ?? []) {
@@ -105,9 +135,37 @@ export function buildWorld(map: GameMap): WorldView {
     root.add(g);
   }
 
+  // --- Fyndigheter som minskar ---
+  const kindOf = map.objects.map((o) => o.kind);
+  const last = new Float32Array(map.objects.length).fill(-1);
+  const updateNodes = (amounts: Float32Array) => {
+    const dirty = new Set<THREE.InstancedMesh>();
+    for (const [id, ps] of parts) {
+      const a = amounts[id];
+      if (a === last[id]) continue;
+      last[id] = a;
+      const full = NODE_TYPES[kindOf[id] as NodeKind].amount;
+      const frac = Math.max(0, Math.min(1, a / full));
+      const gone = a <= 0;
+      for (const p of ps) {
+        let k: number;
+        if (p.role === 'stump') k = gone ? 1 : 0;
+        else if (gone) k = 0;
+        // Träd står kvar i full storlek tills de fällts; berg och buskar krymper.
+        else if (p.role === 'detail') k = 0.35 + 0.65 * frac;
+        else k = kindOf[id] === 'tree' ? 1 : 0.6 + 0.4 * frac;
+        m.compose(p.pos, p.quat, tmpScale.setScalar(p.scale * k));
+        p.mesh.setMatrixAt(p.index, m);
+        dirty.add(p.mesh);
+      }
+    }
+    for (const mesh of dirty) mesh.instanceMatrix.needsUpdate = true;
+  };
+
   return {
     root,
     grid,
+    updateNodes,
     dispose() {
       for (const d of disposables) d.dispose();
     },

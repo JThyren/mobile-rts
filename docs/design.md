@@ -1,7 +1,7 @@
 # Designdokument – Mobile RTS
 
 Levande dokument. Här samlas alla beslut så att inget försvinner mellan arbetspassen.
-Status: **förproduktion / prototyp (M1b: direkt styrning + första versionen av byggande)**. Senast uppdaterad: 2026-12-19.
+Status: **förproduktion / prototyp (M2a: resursinhämtning)**. Senast uppdaterad: 2026-12-19.
 
 ---
 
@@ -106,16 +106,56 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 
 ## 5. Ekonomi och makro
 
-- **Auto-produktion av villagers** per TC (av/på).
-- **TC-kort på skärmkanten.** Enkeltryck: öppnar TC-panel *utan* att röra enhetsmarkeringen. Dubbeltryck: kameran cyklar mellan TC:n. (Första trycket verkar direkt, andra lägger till kamerahopp – ingen fördröjning.)
-- **Smart auto-rally per TC:** vald resurs, nya villagers går till närmaste fyndighet inom säker radie. Manuell waypoint skriver över.
-- **Färgkodning** (rally-linje + segmenterad ram på TC-kortet):
-  - Trä = grön · Sten = grå/silver · Guld = gul · Mat = pastellröd · Manuell waypoint = vit/isblå
-  - Allt dämpas när auto-produktionen är av.
-  - **Krav:** ett andra kännetecken utöver färg (mönster/segmentform) – röd/grön är det vanligaste färgblindhetsparet.
+### Grundloop (M2a – byggd)
+1. Markera villagers, **tryck på en fyndighet** (träd, bärbuske, guld, sten). Kontextordern i korshårsläget visar 🪓/🫐/⛏️.
+2. Villagern samlar tills händerna är fulla (**10**), går till **närmaste avlämning** som tar emot sorten, lämnar och går tillbaka. Lasten syns på ryggen i resursens färg, och "+10 🪵" stiger vid avlämningen.
+3. **Avlämning:** stadshuset tar allt · Kvarn = mat · Sågverk = trä · Gruvläger = guld och sten.
+4. **Fyndighet slut:** villagern tar närmaste likadana inom 7 rutor; finns ingen lämnar den det den bär och blir ledig. Fällda träd blir stubbar och rutan blir fri. Berg och buskar krymper medan de töms.
+5. **Inringat träd** (mitt i skogen): villagern tar närmaste nåbara träd i stället.
+6. **Bygger villagern en avlämning** och har inget mer i kön börjar den samla närmaste passande fyndighet (som i AoE2).
+7. Byter villagern resurssort släpps det den bar.
+8. **Byggkostnader** betalas vid placering. Avbrutet bygge = **full återbetalning**. Byggmenyn visar kostnaden och gråar det man inte har råd med; spökbyggnaden blir röd med "saknar 10 🪵".
+9. Markeringsraden visar vad villagers gör: "5 villagers – 🪵 3 · 🍖 2".
+
+### Siffror (egna, första gissning – justeras efter test)
+| | Värde |
+|---|---|
+| Startresurser | 200 mat · 200 trä · 100 guld · 150 sten |
+| Bärkapacitet | 10 |
+| Insamlingsfart vid fyndigheten (per s) | trä 0,85 · mat 0,75 · guld 0,75 · sten 0,7 |
+| Fyndigheter | träd 80 · bärbuske 100 · guld 450 · sten 350 |
+| Hus | 30 trä |
+| Kvarn / Sågverk / Gruvläger | 80 trä |
+| Marknad | 150 trä |
+| Kasern / Skyttebana / Stall | 140 trä |
+| Torn | 40 trä + 120 sten |
+
+Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 0,5 trä/s (gångtiden inräknad), alltså ungefär 1,5× AoE2. Ett sågverk vid skogen höjer det. Målet "2–3× AoE2" nås troligen med kortare avstånd och snabbare villager-produktion – testas när produktionen finns.
+
+### Nästa steg
+- **M2b – produktion:** villagers tränas i stadshuset (förslag 50 mat, 12 s). **Befolkning:** stadshuset +15, hus +5, tak 100 – då får husen sin funktion.
+  - **Auto-produktion** per stadshus (av/på).
+  - **Smart auto-rally:** vald resurs, och nya villagers går till närmaste fyndighet inom säker radie. En manuell waypoint skriver över.
+  - **TC-kort på skärmkanten:** enkeltryck öppnar TC-panelen *utan* att röra enhetsmarkeringen, dubbeltryck låter kameran cykla mellan stadshusen.
+  - **Färgkodning** (rally-linje plus segmenterad ram på TC-kortet): trä grön · sten grå · guld gul · mat pastellröd · manuell waypoint vit/isblå. Allt dämpas när auto-produktionen är av. Färgen är aldrig enda kännetecknet; ikon eller mönster finns alltid med.
+- **M2c – mat och överblick:**
+  - åkrar med automatisk omsådd (rader av åkrar på pekskärm),
+  - jakt och får,
+  - indikator för lediga villagers (tryck = hoppa dit),
+  - marknad (handel),
+  - skydd som skjuter pilar.
 - **Lagfärger** får inte krocka med resursfärgerna. Prototypen använder blå och lila.
-- Öppet: vad händer när en fyndighet tar slut, avlämningsplatser, hur mat fungerar (bär/får/åkrar med automatisk omsådd).
 - Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
+
+### Modeller för ekonomibyggnaderna
+Procedurella low-poly-modeller i Becastled-anda, alla med tak eller detaljer i lagfärg:
+- **Hus:** korsvirkesstuga med skorsten, dörr, tänt fönster och tunna.
+- **Kvarn:** åttkantigt trätorn, konformat tak, fyra vingar som snurrar när den är klar, mjölsäckar.
+- **Sågverk:** öppet skjul med skärmtak, stockar inne och en stockhög framför, huggkubbe med yxa.
+- **Gruvläger:** stenbod, gruvvagn med guld, guld- och stenhögar, hacka.
+- **Marknad:** handelshus och tre stånd med randiga markiser i lagfärg.
+
+Under bygge visas byggnadsställning i väggarnas ställe, och tak och detaljer kommer mot slutet.
 
 ## 6. Kartgenerering (AoE2-principen, egen implementation)
 
@@ -164,7 +204,9 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M0** | Testkarta i Becastled-stil, korshår, joystickkamera (konstant/proportionell), kontrollpanel, automatisk publicering | ✅ Byggd |
 | **M1** | Enheter (soldater, villagers), box-select vid korshåret med varianter, kontextknapp + cirkelmeny, snabbt tryck på joystickytan, direkta tryck, träningsdockor, höjdbonus | ✅ Byggd |
 | **M1b** | Direkt styrsystem: två-fingers-panorering med glidning, box med ett finger, dubbeltryck = alla av typen i bild, väpnade ordrar | ✅ Byggd – testas |
-| **M2** | Insamling och avlämning, auto-produktion, auto-rally med färgade linjer, TC-kort | |
+| **M2a** | Insamling och avlämning, resursrad, byggkostnader och återbetalning, fyndigheter som tar slut, modeller för ekonomibyggnaderna | ✅ Byggd – testas |
+| **M2b** | Villager-produktion, befolkning (hus), auto-produktion, auto-rally med färgade linjer, TC-kort | |
+| **M2c** | Åkrar, jakt/får, lediga villagers, marknad | |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | |
 

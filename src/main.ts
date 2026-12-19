@@ -17,6 +17,8 @@ import { createControlPanel } from './ui/controlPanel';
 import { ActionBar } from './ui/actionBar';
 import { BuildingCancel } from './ui/buildingCancel';
 import { ShelterButtons } from './ui/shelterButtons';
+import { ResourceBar } from './ui/resourceBar';
+import { FloatingText } from './ui/floatingText';
 import { ContextButton } from './ui/contextButton';
 import { Hud } from './ui/hud';
 
@@ -64,6 +66,7 @@ function rebuildWorld(): void {
   ctrl.setWorld(world);
   rig.setMap(world.map);
   rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
+  floating.clear();
 }
 
 // Markerar rutan under korshåret.
@@ -93,6 +96,8 @@ cancelLayer.className = 'cancel-layer';
 touchLayer.after(cancelLayer);
 const buildingCancel = new BuildingCancel(cancelLayer, ctrl, rig, () => world);
 const shelterButtons = new ShelterButtons(cancelLayer, ctrl, rig, () => world);
+const floating = new FloatingText(cancelLayer, rig);
+const resourceBar = new ResourceBar(overlay);
 const actionBar = new ActionBar(overlay, ctrl);
 const contextButton = new ContextButton(overlay, ctrl);
 const panel = createControlPanel(overlay, {
@@ -252,6 +257,10 @@ function frame(): void {
   ctrl.setHover(directMode ? direct.draw() : box.draw());
   actionBar.update();
   buildingCancel.update(now);
+  floating.consume(world, now);
+  floating.update(now);
+  resourceBar.update(world.stock[0]);
+  worldView.updateNodes(world.nodeAmount);
   shelterButtons.update();
   contextButton.update();
 

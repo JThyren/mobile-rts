@@ -2,7 +2,7 @@
 // Läser simuleringens tillstånd varje bildruta och interpolerar mellan tickar.
 
 import * as THREE from 'three';
-import { UNIT_TYPES, BUILDING_TYPES, type BuildingKind, type UnitKind } from '../sim/defs';
+import { UNIT_TYPES, BUILDING_TYPES, RESOURCES, CARRY_CAPACITY, type BuildingKind, type UnitKind, type ResourceKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
 import type { Building, World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
@@ -30,6 +30,8 @@ const GEO = {
   ring: new THREE.RingGeometry(0.34, 0.44, 24).rotateX(-Math.PI / 2),
   ping: new THREE.RingGeometry(0.3, 0.42, 28).rotateX(-Math.PI / 2),
   bar: new THREE.PlaneGeometry(0.6, 0.07),
+  /** Last på ryggen: knyte/stockar/klumpar i resursens färg. */
+  carry: new THREE.DodecahedronGeometry(0.11, 0).scale(1.1, 0.9, 0.8).translate(0, 0.36, -0.17),
 };
 
 const MAT = {
@@ -49,6 +51,12 @@ const MAT = {
   ghostOk: new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.45, depthWrite: false }),
   ghostBad: new THREE.MeshBasicMaterial({ color: 0xff6a5a, transparent: true, opacity: 0.45, depthWrite: false }),
   scaffold: lambert(0xe3c99a),
+  carry: {
+    food: lambert(RESOURCES.food.color),
+    wood: lambert(PALETTE.treeTrunk),
+    gold: lambert(RESOURCES.gold.color),
+    stone: lambert(RESOURCES.stone.color),
+  } as Record<ResourceKind, THREE.Material>,
 };
 
 interface UnitObj {
@@ -56,12 +64,15 @@ interface UnitObj {
   body: THREE.Group;
   ring: THREE.Mesh;
   bar: HealthBar;
+  carry?: THREE.Mesh;
 }
 
 interface BuildingObj {
   root: THREE.Group;
   body: THREE.Group;
   roofs: THREE.Object3D[];
+  /** Delar som snurrar när byggnaden är klar (kvarnens vingar). */
+  spinners: THREE.Object3D[];
   bar: HealthBar;
 }
 
@@ -127,12 +138,21 @@ export class UnitsView {
       o.body.rotation.y = u.facing;
 
       // Små animationer: utfall vid slag, studs vid träff, gung vid bygge.
-      const sinceAttack = time - u.lastAttackAt;
+      // Hugg vid insamling animeras som ett utfall.
+      const sinceAttack = Math.min(time - u.lastAttackAt, time - u.lastWorkAt);
       const lunge = sinceAttack < 0.25 ? Math.sin((sinceAttack / 0.25) * Math.PI) * 0.12 : 0;
       o.body.position.set(Math.sin(u.facing) * lunge, u.isBuilding ? Math.abs(Math.sin(time * 9)) * 0.05 : 0, Math.cos(u.facing) * lunge);
       const sinceHit = time - u.lastHitAt;
       const squash = sinceHit < 0.15 ? 1 - Math.sin((sinceHit / 0.15) * Math.PI) * 0.15 : 1;
       o.body.scale.set(1, squash, 1);
+
+      if (o.carry) {
+        o.carry.visible = u.carry > 0.5 && u.carryKind !== null;
+        if (o.carry.visible) {
+          o.carry.material = MAT.carry[u.carryKind!];
+          o.carry.scale.setScalar(0.55 + 0.45 * (u.carry / CARRY_CAPACITY));
+        }
+      }
 
       const selected = selection.has(u.id);
       o.ring.visible = selected || hover.has(u.id);
@@ -168,6 +188,7 @@ export class UnitsView {
       // Under bygge: väggarna växer, taket kommer först mot slutet.
       o.body.scale.y = 0.15 + 0.85 * easeOut(Math.min(1, p / 0.75));
       for (const r of o.roofs) r.visible = p >= 0.75;
+      if (p >= 1) for (const sp of o.spinners) sp.rotation.z = time * 0.9;
       o.body.traverse((c) => {
         const m = c as THREE.Mesh;
         if (m.isMesh && m.userData.wall) m.material = p < 1 ? MAT.scaffold : (m.userData.finalMat as THREE.Material);
@@ -261,6 +282,13 @@ function createUnit(kind: UnitKind, owner: number): UnitObj {
     add(GEO.dArm, MAT.post);
     add(GEO.dBand, team);
   }
+  let carry: THREE.Mesh | undefined;
+  if (kind === 'villager') {
+    carry = new THREE.Mesh(GEO.carry, MAT.carry.wood);
+    carry.castShadow = true;
+    carry.visible = false;
+    body.add(carry);
+  }
   root.add(body);
   const ring = new THREE.Mesh(GEO.ring, MAT.ring);
   ring.position.y = 0.03;
@@ -269,7 +297,7 @@ function createUnit(kind: UnitKind, owner: number): UnitObj {
   const bar = new HealthBar();
   bar.group.position.y = kind === 'dummy' ? 1.05 : kind === 'soldier' ? 1.15 : 0.9;
   root.add(bar.group);
-  return { root, body, ring, bar };
+  return { root, body, ring, bar, carry };
 }
 
 function createBuildingObj(b: Building): BuildingObj {
@@ -277,16 +305,265 @@ function createBuildingObj(b: Building): BuildingObj {
   const body = buildBuildingModel(b.kind, b.owner);
   root.add(body);
   const bar = new HealthBar();
-  bar.group.scale.setScalar(Math.max(1.4, b.size * 0.9));
-  bar.group.position.y = 1.2 + b.size * 0.5;
+  bar.group.scale.setScalar(buildBarScale(b.kind));
+  bar.group.position.y = buildBarY(b.kind);
   root.add(bar.group);
   const roofs: THREE.Object3D[] = [];
+  const spinners: THREE.Object3D[] = [];
   body.traverse((c) => {
     if (c.userData.roof) roofs.push(c);
+    if (c.userData.spin) spinners.push(c);
   });
-  return { root, body, roofs, bar };
+  return { root, body, roofs, spinners, bar };
 }
 
+// ---------- Byggnadsmodeller ----------
+// Procedurella low-poly-modeller i Becastled-anda: stenfot, varmt trä, tak i lagfärg.
+// Taggar som styr byggförloppet: wall = byggnadsställning tills klar, roof = syns först mot slutet
+// (tak och rekvisita), spin = snurrar när byggnaden är klar. Framsidan vetter mot kameran (+z).
+
+const matCache = new Map<number, THREE.Material>();
+const mat = (color: number) => {
+  let m = matCache.get(color);
+  if (!m) matCache.set(color, (m = lambert(color)));
+  return m;
+};
+
+const C = {
+  wood: PALETTE.wood,
+  woodDark: PALETTE.woodDark,
+  stone: PALETTE.stoneLight,
+  rock: PALETTE.stone,
+  trunk: PALETTE.treeTrunk,
+  plaster: 0xf0e4c8,
+  window: 0xf6dc8c,
+  door: 0x6e4a2c,
+  sail: 0xf3ead8,
+  sack: 0xe6d3a3,
+  metal: 0x9da3a8,
+  gold: PALETTE.gold,
+  cloth: 0xf3ead8,
+};
+
+type Tag = 'wall' | 'roof' | undefined;
+
+/** Liten byggsats: lägger till lådor, cylindrar m.m. i en grupp. y = underkant om inget annat sägs. */
+class Kit {
+  readonly g = new THREE.Group();
+  constructor(parent?: THREE.Object3D) {
+    parent?.add(this.g);
+  }
+  mesh(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, tag?: Tag): THREE.Mesh {
+    const m = new THREE.Mesh(geo, mat(color));
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    if (tag === 'wall') {
+      m.userData.wall = true;
+      m.userData.finalMat = m.material;
+    }
+    if (tag === 'roof') m.userData.roof = true;
+    this.g.add(m);
+    return m;
+  }
+  box(w: number, h: number, d: number, color: number, x: number, y: number, z: number, tag?: Tag): THREE.Mesh {
+    return this.mesh(new THREE.BoxGeometry(w, h, d), color, x, y + h / 2, z, tag);
+  }
+  cyl(rt: number, rb: number, h: number, seg: number, color: number, x: number, y: number, z: number, tag?: Tag): THREE.Mesh {
+    return this.mesh(new THREE.CylinderGeometry(rt, rb, h, seg), color, x, y + h / 2, z, tag);
+  }
+  cone(r: number, h: number, seg: number, color: number, x: number, y: number, z: number, tag?: Tag): THREE.Mesh {
+    return this.mesh(new THREE.ConeGeometry(r, h, seg), color, x, y + h / 2, z, tag);
+  }
+  /** Sadeltak: nocken längs z, gavlar åt ±x. */
+  gable(w: number, d: number, h: number, color: number, x: number, y: number, z: number, tag: Tag = 'roof'): THREE.Mesh {
+    const shape = new THREE.Shape();
+    shape.moveTo(-w / 2, 0);
+    shape.lineTo(w / 2, 0);
+    shape.lineTo(0, h);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
+    return this.mesh(geo, color, x, y, z, tag);
+  }
+  /** Liggande stock längs x. */
+  log(len: number, r: number, color: number, x: number, y: number, z: number, tag?: Tag): THREE.Mesh {
+    const m = this.mesh(new THREE.CylinderGeometry(r, r, len, 6), color, x, y + r, z, tag);
+    m.rotation.z = Math.PI / 2;
+    return m;
+  }
+  /** Lutande skärmtak (ett plan) som sluttar mot framsidan. */
+  leanTo(w: number, d: number, color: number, x: number, yBack: number, yFront: number, z: number, tag: Tag = 'roof'): THREE.Mesh {
+    const slope = Math.atan2(yBack - yFront, d);
+    const len = Math.hypot(d, yBack - yFront);
+    const m = this.mesh(new THREE.BoxGeometry(w, 0.07, len), color, x, (yBack + yFront) / 2, z, tag);
+    m.rotation.x = slope;
+    return m;
+  }
+}
+
+/** Stenfoten går en bit ner i marken så att byggnaden inte svävar i sluttningar. Överkant y = 0.18. */
+const FOOT = 0.18;
+function foundation(k: Kit, s: number): void {
+  k.box(s - 0.25, 1.2, s - 0.25, C.stone, 0, FOOT - 1.2, 0);
+}
+
+/** Ekonomibyggnaderna modelleras i "1 ruta ≈ 1" och skalas upp så att de fyller sin tomt. */
+const MODEL_SCALE: Partial<Record<BuildingKind, number>> = { house: 1.3, mill: 1.3, lumber: 1.3, mine: 1.3, market: 1.25 };
+
+/** Höjd över marken för byggets förloppsmätare (och avbryt-knappen bredvid). */
+export function buildBarY(kind: BuildingKind): number {
+  return kind === 'tower' ? 2.7 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
+}
+
+/** Förloppsmätarens skala (bredd = 0.6 × skala). */
+export function buildBarScale(kind: BuildingKind): number {
+  return Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
+}
+
+function buildBuildingModel(kind: BuildingKind, owner: number): THREE.Group {
+  const team = TEAM_COLORS[owner] ?? TEAM_COLORS[0];
+  const s = BUILDING_TYPES[kind].size;
+  const base = new Kit();
+  foundation(base, s);
+  const k = new Kit(base.g);
+  const sc = MODEL_SCALE[kind] ?? 1;
+  k.g.scale.setScalar(sc);
+  k.g.position.y = FOOT - FOOT * sc; // skalan ska inte lyfta byggnaden från foten
+  switch (kind) {
+    case 'house':
+      buildHouse(k, team);
+      break;
+    case 'mill':
+      buildMill(k, team);
+      break;
+    case 'lumber':
+      buildLumberCamp(k, team);
+      break;
+    case 'mine':
+      buildMiningCamp(k, team);
+      break;
+    case 'market':
+      buildMarket(k, team);
+      break;
+    default:
+      buildGeneric(k, kind, team);
+  }
+  return base.g;
+}
+
+/** Hus: korsvirkesstuga med skorsten, dörr och tänt fönster. */
+function buildHouse(k: Kit, team: number): void {
+  const y = FOOT;
+  k.box(1.25, 0.62, 1.0, C.plaster, 0, y, 0, 'wall');
+  // Korsvirke: hörnstolpar och en tvärslå.
+  for (const [x, z] of [[-0.6, -0.47], [0.6, -0.47], [-0.6, 0.47], [0.6, 0.47]]) k.box(0.09, 0.62, 0.09, C.woodDark, x, y, z, 'wall');
+  k.box(1.29, 0.07, 1.04, C.woodDark, 0, y + 0.3, 0, 'wall');
+  k.box(0.24, 0.36, 0.04, C.door, -0.2, y, 0.51, 'wall');
+  k.box(0.2, 0.16, 0.04, C.window, 0.3, y + 0.35, 0.51, 'wall');
+  k.gable(1.5, 1.22, 0.58, team, 0, y + 0.62, 0);
+  k.box(0.17, 0.5, 0.17, C.stone, 0.34, y + 0.8, -0.22, 'roof'); // skorsten
+  k.cyl(0.11, 0.1, 0.24, 7, C.woodDark, 0.72, y, 0.62, 'roof'); // tunna
+}
+
+/** Kvarn: åttkantigt torn med konformat tak och fyra vingar som snurrar. Säckar vid foten. */
+function buildMill(k: Kit, team: number): void {
+  const y = FOOT;
+  k.cyl(0.52, 0.66, 0.95, 8, C.wood, 0, y, 0, 'wall');
+  k.cyl(0.5, 0.53, 0.12, 8, C.woodDark, 0, y + 0.95, 0, 'wall');
+  k.box(0.26, 0.4, 0.05, C.door, 0, y, 0.62, 'wall');
+  k.cone(0.68, 0.72, 8, team, 0, y + 1.07, 0, 'roof');
+  // Vingar på en nav framtill.
+  const sails = new THREE.Group();
+  sails.position.set(0, y + 1.05, 0.62);
+  sails.userData.roof = true;
+  sails.userData.spin = true;
+  const sk = new Kit(sails);
+  sk.mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8).rotateX(Math.PI / 2), C.woodDark, 0, 0, 0.02);
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.z = (i * Math.PI) / 2 + Math.PI / 4;
+    const ak = new Kit(arm);
+    ak.mesh(new THREE.BoxGeometry(0.05, 0.95, 0.04), C.woodDark, 0, 0.5, 0.05);
+    ak.mesh(new THREE.BoxGeometry(0.2, 0.62, 0.02), C.sail, 0.11, 0.6, 0.07);
+    sails.add(arm);
+  }
+  k.g.add(sails);
+  // Mjölsäckar.
+  for (const [x, z, r] of [[0.72, 0.45, 0.14], [0.6, 0.66, 0.12], [-0.72, 0.5, 0.13]]) {
+    k.mesh(new THREE.DodecahedronGeometry(r, 0).scale(1, 1.15, 1), C.sack, x, y + r, z, 'roof');
+  }
+}
+
+/** Sågverk: öppet skjul med skärmtak, stockhög, huggkubbe med yxa. */
+function buildLumberCamp(k: Kit, team: number): void {
+  const y = FOOT;
+  // Bakvägg av plank och fyra stolpar.
+  k.box(1.3, 0.62, 0.1, C.woodDark, -0.1, y, -0.5, 'wall');
+  for (const [x, z] of [[-0.72, -0.5], [0.52, -0.5], [-0.72, -0.08], [0.52, -0.08]]) k.box(0.09, z < -0.3 ? 0.86 : 0.6, 0.09, C.woodDark, x, y, z, 'wall');
+  k.leanTo(1.42, 0.6, team, -0.1, y + 0.9, y + 0.58, -0.3);
+  // Stockar i skjulet och en hög framför.
+  for (const [lx, ly, lz] of [[-0.1, 0, -0.32], [-0.1, 0, -0.13], [-0.1, 0.17, -0.23]]) k.log(1.0, 0.085, C.trunk, lx, y + ly, lz, 'roof');
+  for (const [lx, ly, lz] of [[0.15, 0, 0.3], [0.15, 0, 0.48], [0.15, 0, 0.66], [0.15, 0.16, 0.39], [0.15, 0.16, 0.57], [0.15, 0.31, 0.48]]) {
+    k.log(0.75, 0.08, C.trunk, lx, y + ly, lz, 'roof');
+  }
+  // Huggkubbe med yxa.
+  k.cyl(0.13, 0.14, 0.2, 7, C.trunk, -0.58, y, 0.5, 'roof');
+  k.box(0.04, 0.32, 0.04, C.woodDark, -0.58, y + 0.2, 0.5, 'roof').rotation.z = 0.35;
+  k.box(0.14, 0.08, 0.03, C.metal, -0.52, y + 0.46, 0.5, 'roof');
+}
+
+/** Gruvläger: stenbod med skärmtak, gruvvagn, högar av guld och sten, en hacka. */
+function buildMiningCamp(k: Kit, team: number): void {
+  const y = FOOT;
+  k.box(1.3, 0.6, 0.5, C.rock, -0.05, y, -0.4, 'wall');
+  k.box(0.24, 0.34, 0.04, C.door, -0.35, y, -0.14, 'wall');
+  k.leanTo(1.42, 0.5, team, -0.05, y + 0.92, y + 0.62, -0.42);
+  // Gruvvagn med hjul.
+  k.box(0.46, 0.2, 0.3, C.woodDark, 0.35, y + 0.08, 0.38, 'roof');
+  for (const [x, z] of [[0.2, 0.22], [0.5, 0.22], [0.2, 0.54], [0.5, 0.54]]) {
+    k.mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 8).rotateX(Math.PI / 2), 0x4a3b2c, x, y + 0.07, z, 'roof');
+  }
+  for (const [x, z] of [[0.3, 0.36], [0.42, 0.42]]) k.mesh(new THREE.OctahedronGeometry(0.08, 0), C.gold, x, y + 0.32, z, 'roof');
+  // Guldhög och stenhög.
+  for (const [x, z, r] of [[-0.45, 0.45, 0.12], [-0.6, 0.6, 0.1], [-0.32, 0.62, 0.09]]) k.mesh(new THREE.OctahedronGeometry(r, 0), C.gold, x, y + r * 0.7, z, 'roof');
+  for (const [x, z, r] of [[0.7, -0.2, 0.13], [0.72, 0.05, 0.1]]) k.mesh(new THREE.DodecahedronGeometry(r, 0), C.rock, x, y + r * 0.8, z, 'roof');
+  // Hacka lutad mot boden.
+  k.box(0.04, 0.42, 0.04, C.woodDark, 0.32, y, -0.02, 'roof').rotation.x = -0.3;
+  k.box(0.26, 0.05, 0.04, C.metal, 0.32, y + 0.4, -0.1, 'roof');
+}
+
+/** Marknad: litet handelshus i mitten och tre stånd med randiga markiser, lådor och tunnor. */
+function buildMarket(k: Kit, team: number): void {
+  const y = FOOT;
+  k.box(0.95, 0.72, 0.95, C.plaster, 0, y, -0.55, 'wall');
+  k.box(0.26, 0.38, 0.04, C.door, 0, y, -0.06, 'wall');
+  const roof = k.cone(0.88, 0.6, 4, team, 0, y + 0.72, -0.55, 'roof');
+  roof.rotation.y = Math.PI / 4;
+  const stall = (x: number, z: number, rot: number) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = rot;
+    k.g.add(g);
+    const sk = new Kit(g);
+    for (const [px, pz] of [[-0.32, -0.2], [0.32, -0.2], [-0.32, 0.2], [0.32, 0.2]]) sk.box(0.05, 0.55, 0.05, C.woodDark, px, y, pz, 'wall');
+    sk.box(0.66, 0.26, 0.3, C.wood, 0, y, 0, 'wall');
+    // Randig markis: tre band i lagfärg och ljus duk.
+    for (let i = 0; i < 4; i++) {
+      const band = sk.box(0.18, 0.05, 0.56, i % 2 === 0 ? team : C.cloth, -0.27 + i * 0.18, y + 0.55, 0, 'roof');
+      band.rotation.x = -0.25;
+    }
+    sk.mesh(new THREE.DodecahedronGeometry(0.06, 0), PALETTE.berry, -0.12, y + 0.3, 0.02, 'roof');
+    sk.mesh(new THREE.OctahedronGeometry(0.06, 0), C.gold, 0.12, y + 0.3, 0.02, 'roof');
+  };
+  stall(-0.85, 0.55, 0.3);
+  stall(0.85, 0.55, -0.3);
+  stall(0.95, -0.55, -Math.PI / 2);
+  k.box(0.2, 0.2, 0.2, C.wood, -0.95, y, -0.95, 'roof');
+  k.box(0.16, 0.16, 0.16, C.woodDark, -0.75, y, -1.1, 'roof');
+  k.cyl(0.1, 0.09, 0.22, 7, C.woodDark, 0.1, y, 0.95, 'roof');
+}
+
+// Militära byggnader: enkel stil tills vidare (väggar + tak i lagfärg).
 interface Style {
   wallH: number;
   roof: 'pyramid' | 'gable';
@@ -294,74 +571,30 @@ interface Style {
   roofH: number;
 }
 
-const STYLES: Record<BuildingKind, Style> = {
-  house: { wallH: 0.6, roof: 'gable', wall: PALETTE.wood, roofH: 0.55 },
-  mill: { wallH: 0.9, roof: 'pyramid', wall: PALETTE.wood, roofH: 0.7 },
-  lumber: { wallH: 0.55, roof: 'gable', wall: PALETTE.woodDark, roofH: 0.5 },
-  mine: { wallH: 0.55, roof: 'gable', wall: PALETTE.stone, roofH: 0.5 },
-  market: { wallH: 0.7, roof: 'gable', wall: PALETTE.wood, roofH: 0.7 },
+const STYLES: Partial<Record<BuildingKind, Style>> = {
   barracks: { wallH: 0.95, roof: 'gable', wall: PALETTE.stoneLight, roofH: 0.8 },
   archery: { wallH: 0.8, roof: 'gable', wall: PALETTE.wood, roofH: 0.75 },
   stable: { wallH: 0.7, roof: 'gable', wall: PALETTE.woodDark, roofH: 0.7 },
   tower: { wallH: 2.1, roof: 'pyramid', wall: PALETTE.stoneLight, roofH: 0.7 },
 };
 
-/** Enkel procedurell byggnad: stenfot, väggar, tak i lagfärg (+ lite detaljer per sort). */
-function buildBuildingModel(kind: BuildingKind, owner: number): THREE.Group {
-  const g = new THREE.Group();
+function buildGeneric(k: Kit, kind: BuildingKind, team: number): void {
   const s = BUILDING_TYPES[kind].size;
-  const st = STYLES[kind];
-  const team = TEAM_COLORS[owner] ?? TEAM_COLORS[0];
-  const add = (geo: THREE.BufferGeometry, color: number, y: number) => {
-    const m = new THREE.Mesh(geo, lambert(color));
-    m.position.y = y;
-    m.castShadow = true;
-    m.receiveShadow = true;
-    g.add(m);
-    return m;
-  };
+  const st = STYLES[kind] ?? { wallH: 0.7, roof: 'gable', wall: PALETTE.wood, roofH: 0.6 };
   const inset = s === 1 ? 0.2 : 0.35;
   const w = s - inset * 2;
-  // Stenfoten går en bit ner i marken så att byggnaden inte svävar i sluttningar.
-  add(new THREE.BoxGeometry(s - 0.1, 1.2, s - 0.1), PALETTE.stoneLight, 0.18 - 0.6);
-  const walls = add(new THREE.BoxGeometry(w, st.wallH, w), st.wall, 0.18 + st.wallH / 2);
-  walls.userData.wall = true;
-  walls.userData.finalMat = walls.material;
-  const roofY = 0.18 + st.wallH;
+  k.box(w, st.wallH, w, st.wall, 0, FOOT, 0, 'wall');
+  const roofY = FOOT + st.wallH;
   if (st.roof === 'pyramid') {
-    const r = ((w + 0.25) / Math.SQRT2);
-    const roof = add(new THREE.ConeGeometry(r, st.roofH, 4), team, roofY + st.roofH / 2);
+    const roof = k.cone((w + 0.25) / Math.SQRT2, st.roofH, 4, team, 0, roofY, 0, 'roof');
     roof.rotation.y = Math.PI / 4;
-    roof.userData.roof = true;
   } else {
-    const shape = new THREE.Shape();
-    const half = (w + 0.25) / 2;
-    shape.moveTo(-half, 0);
-    shape.lineTo(half, 0);
-    shape.lineTo(0, st.roofH);
-    shape.closePath();
-    const depth = w + 0.2;
-    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
-    add(geo, team, roofY).userData.roof = true;
-  }
-  if (kind === 'mill') {
-    const sails = new THREE.Group();
-    for (let i = 0; i < 2; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 0.03), lambert(0xf3ead8));
-      blade.rotation.z = Math.PI / 4 + (i * Math.PI) / 2;
-      sails.add(blade);
-    }
-    sails.position.set(0, roofY + 0.1, w / 2 + 0.08);
-    sails.userData.roof = true;
-    g.add(sails);
+    k.gable(w + 0.25, w + 0.2, st.roofH, team, 0, roofY, 0);
   }
   if (kind === 'barracks' || kind === 'tower') {
-    add(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 4), PALETTE.woodDark, roofY + st.roofH + 0.2).userData.roof = true;
-    const flag = add(new THREE.BoxGeometry(0.4, 0.25, 0.03), team, roofY + st.roofH + 0.45);
-    flag.position.x = 0.2;
-    flag.userData.roof = true;
+    k.box(0.06, 0.8, 0.06, PALETTE.woodDark, 0, roofY + st.roofH - 0.2, 0, 'roof');
+    k.box(0.4, 0.25, 0.03, team, 0.2, roofY + st.roofH + 0.3, 0, 'roof');
   }
-  return g;
 }
 
 function footprintHeight(world: World, tx: number, tz: number, s: number): number {

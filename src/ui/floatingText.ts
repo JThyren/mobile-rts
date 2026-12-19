@@ -1,0 +1,56 @@
+// Små etiketter som stiger och tonar bort över kartan, t.ex. "+10 🪵" när en villager lämnar resurser.
+
+import type { CameraRig } from '../render/cameraRig';
+import type { World } from '../sim/world';
+import { RESOURCES } from '../sim/defs';
+import { heightAt } from '../sim/testMap';
+
+const LIFE_MS = 1100;
+const PLAYER = 0;
+
+interface Floater {
+  el: HTMLDivElement;
+  x: number;
+  y: number;
+  z: number;
+  born: number;
+}
+
+export class FloatingText {
+  private items: Floater[] = [];
+
+  constructor(private readonly host: HTMLElement, private readonly rig: CameraRig) {}
+
+  /** Läser simuleringens händelser och tömmer listan. */
+  consume(world: World, now: number): void {
+    for (const e of world.events) {
+      if (e.type !== 'dropoff' || e.owner !== PLAYER) continue;
+      const el = document.createElement('div');
+      el.className = 'floater';
+      el.textContent = `+${Math.round(e.amount)} ${RESOURCES[e.kind].icon}`;
+      this.host.appendChild(el);
+      this.items.push({ el, x: e.x, y: heightAt(world.map, e.x, e.z) + 0.9, z: e.z, born: now });
+    }
+    world.events.length = 0;
+  }
+
+  update(now: number): void {
+    this.items = this.items.filter((f) => {
+      const t = (now - f.born) / LIFE_MS;
+      if (t >= 1) {
+        f.el.remove();
+        return false;
+      }
+      const p = this.rig.worldToScreen(f.x, f.y, f.z);
+      f.el.style.left = `${p.x}px`;
+      f.el.style.top = `${p.y - t * 28}px`;
+      f.el.style.opacity = String(t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3);
+      return true;
+    });
+  }
+
+  clear(): void {
+    for (const f of this.items) f.el.remove();
+    this.items = [];
+  }
+}
