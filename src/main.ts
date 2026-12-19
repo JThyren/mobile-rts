@@ -16,6 +16,7 @@ import { Controller } from './game/controller';
 import { createControlPanel } from './ui/controlPanel';
 import { ActionBar } from './ui/actionBar';
 import { BuildingCancel } from './ui/buildingCancel';
+import { ShelterButtons } from './ui/shelterButtons';
 import { ContextButton } from './ui/contextButton';
 import { Hud } from './ui/hud';
 
@@ -86,11 +87,12 @@ const joystick = new Joystick(touchLayer, () => ctrl.executeContext());
 const box = new BoxSelect(touchLayer, rig);
 const direct = new DirectTouch(touchLayer, rig, ctrl);
 const isDirect = () => settings.controlScheme === 'direct';
-// Avbryt-knapparna: eget lager ovanför touch-lagret men under åtgärdsfältet och menyerna.
+// Flytande knappar över byggnader (avbryt bygge, släpp ut ur skydd): eget lager ovanför touch-lagret men under åtgärdsfältet och menyerna.
 const cancelLayer = document.createElement('div');
 cancelLayer.className = 'cancel-layer';
 touchLayer.after(cancelLayer);
 const buildingCancel = new BuildingCancel(cancelLayer, ctrl, rig, () => world);
+const shelterButtons = new ShelterButtons(cancelLayer, ctrl, rig, () => world);
 const actionBar = new ActionBar(overlay, ctrl);
 const contextButton = new ContextButton(overlay, ctrl);
 const panel = createControlPanel(overlay, {
@@ -250,6 +252,7 @@ function frame(): void {
   ctrl.setHover(directMode ? direct.draw() : box.draw());
   actionBar.update();
   buildingCancel.update(now);
+  shelterButtons.update();
   contextButton.update();
 
   // Solen och skuggkameran följer det man tittar på.

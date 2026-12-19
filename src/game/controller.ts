@@ -77,7 +77,7 @@ export class Controller {
     const out: Unit[] = [];
     for (const id of this.selection) {
       const u = this.world.unitById(id);
-      if (u) out.push(u);
+      if (u && u.garrisonedIn === null) out.push(u);
     }
     return out;
   }
@@ -85,7 +85,7 @@ export class Controller {
   /** Egna enheter vars skärmposition ligger i rektangeln (med soldatprioritet). */
   unitsInRect(r: Rect): Unit[] {
     const inside = this.world.units.filter((u) => {
-      if (u.owner !== PLAYER) return false;
+      if (u.owner !== PLAYER || u.garrisonedIn !== null) return false;
       const s = this.screenPos(u);
       return inRect(r, s.x, s.y);
     });
@@ -109,7 +109,7 @@ export class Controller {
   /** Alla egna enheter av en sort som syns på skärmen. */
   selectAllVisible(kind: UnitKind): void {
     const units = this.world.units.filter((u) => {
-      if (u.owner !== PLAYER || u.kind !== kind) return false;
+      if (u.owner !== PLAYER || u.kind !== kind || u.garrisonedIn !== null) return false;
       const s = this.screenPos(u);
       return s.x >= 0 && s.y >= 0 && s.x <= window.innerWidth && s.y <= window.innerHeight;
     });
@@ -274,6 +274,19 @@ export class Controller {
     return true;
   }
 
+  // ---------- Skydd ----------
+
+  /** Markerade villagers springer till närmaste skydd (stadshus, torn) och går in. */
+  seekShelter(): void {
+    const ids = this.selectedUnits().filter((u) => u.kind === 'villager').map((u) => u.id);
+    if (ids.length) this.issue({ type: 'seekShelter', unitIds: ids });
+  }
+
+  /** Släpper ut alla ur ett skydd. */
+  ungarrison(shelterId: number): void {
+    this.issue({ type: 'ungarrison', unitIds: [], shelterId });
+  }
+
   // ---------- Byggande ----------
 
   /** Avbryter en egen byggnad som inte är färdig. */
@@ -376,7 +389,8 @@ export class Controller {
 
   /** Rensar bort döda enheter ur markeringen. Anropas varje bildruta. */
   update(): void {
-    for (const id of this.selection) if (!this.world.unitById(id)) this.selection.delete(id);
+    // Döda enheter och enheter som gått in i ett skydd tas bort ur markeringen.
+    for (const id of this.selection) if (!(this.world.unitById(id)?.garrisonedIn === null)) this.selection.delete(id);
     this.updateGhost();
     const now = performance.now();
     this.pings = this.pings.filter((p) => now - p.at < 700);
@@ -391,7 +405,7 @@ export class Controller {
     let best: Unit | undefined;
     let bd = radius;
     for (const u of this.world.units) {
-      if (!filter(u)) continue;
+      if (u.garrisonedIn !== null || !filter(u)) continue;
       const s = this.screenPos(u);
       const d = Math.hypot(s.x - sx, s.y - sy);
       if (d < bd) {

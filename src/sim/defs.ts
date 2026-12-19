@@ -40,7 +40,12 @@ export interface BuildingDef {
   /** Byggtid i sekunder för en villager. */
   buildTime: number;
   icon: string;
+  /** Hur många enheter som kan söka skydd i byggnaden (0/saknas = inga). */
+  garrison?: number;
 }
+
+/** Stadshusets (TC) skyddsplatser. */
+export const TOWN_CENTER_GARRISON = 15;
 
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   house: { name: 'Hus', category: 'eco', size: 2, buildTime: 8, icon: '🏠' },
@@ -51,7 +56,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: '⚔️' },
   archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹' },
   stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎' },
-  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼' },
+  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5 },
 };
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {

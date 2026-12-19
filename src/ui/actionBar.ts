@@ -80,12 +80,12 @@ export class ActionBar {
         return [
           { icon: '🏠', label: 'Ekonomi', category: 'eco' },
           { icon: '🛡️', label: 'Militär', category: 'mil' },
+          { icon: '🛖', label: 'Skydd', action: () => this.ctrl.seekShelter() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
         ];
       case 'soldier':
         return [
-          { id: 'retreat', icon: '🏃', label: 'Reträtt', action: () => this.ctrl.arm('retreat') },
           { id: 'attackMove', icon: '🗡️', label: 'Anfall-gå', action: () => this.ctrl.arm('attackMove') },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },

@@ -4,7 +4,7 @@
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './pathfinding';
 import {
-  UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF,
+  UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
   type UnitKind, type BuildingKind,
 } from './defs';
 
@@ -14,7 +14,8 @@ export type Order =
   | { type: 'idle' }
   | { type: 'move'; x: number; z: number; attackMove: boolean }
   | { type: 'attack'; targetId: number; auto: boolean }
-  | { type: 'build'; buildingId: number };
+  | { type: 'build'; buildingId: number }
+  | { type: 'shelter'; shelterId: number };
 
 export interface Unit {
   id: number;
@@ -37,6 +38,18 @@ export interface Unit {
   lastAttackAt: number;
   lastHitAt: number;
   isBuilding: boolean;
+  /** Skyddet (Shelter.id) enheten sitter i, annars null. Då syns den inte och kan inte skadas. */
+  garrisonedIn: number | null;
+}
+
+/** En byggnad man kan söka skydd i: stadshuset (negativt id) eller ett färdigt torn (byggnadens id). */
+export interface Shelter {
+  id: number;
+  owner: number;
+  tx: number;
+  tz: number;
+  size: number;
+  capacity: number;
 }
 
 export interface Building {
@@ -56,12 +69,16 @@ export type Command =
   | { type: 'stop'; unitIds: number[] }
   | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean }
   | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean }
-  | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number };
+  | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
+  | { type: 'seekShelter'; unitIds: number[] }
+  | { type: 'ungarrison'; unitIds: number[]; shelterId: number };
 
 const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
 /** Hur nära (utöver enhetens radie) en villager måste stå för att bygga. */
 const BUILD_REACH = 0.55;
+/** Hur nära en mellanpunkt på vägen en enhet måste komma för att gå vidare mot nästa. */
+const WAYPOINT_REACH = 0.4;
 
 export class World {
   readonly map: GameMap;
@@ -88,6 +105,30 @@ export class World {
     return this.buildings.find((b) => b.id === id);
   }
 
+  /** Alla skydd: stadshusen och färdiga byggnader med skyddsplatser. */
+  shelters(): Shelter[] {
+    const out: Shelter[] = [];
+    this.map.objects.forEach((o, i) => {
+      if (o.kind === 'townCenter') {
+        out.push({ id: -(i + 1), owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, capacity: TOWN_CENTER_GARRISON });
+      }
+    });
+    for (const b of this.buildings) {
+      const cap = BUILDING_TYPES[b.kind].garrison ?? 0;
+      if (cap > 0 && b.progress >= 1) out.push({ id: b.id, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, capacity: cap });
+    }
+    return out;
+  }
+
+  shelterById(id: number): Shelter | undefined {
+    return this.shelters().find((s) => s.id === id);
+  }
+
+  /** Enheter som sitter i skyddet. */
+  garrisoned(shelterId: number): Unit[] {
+    return this.units.filter((u) => u.garrisonedIn === shelterId);
+  }
+
   buildingAtTile(tx: number, tz: number): Building | undefined {
     return this.buildings.find((b) => tx >= b.tx && tx < b.tx + b.size && tz >= b.tz && tz < b.tz + b.size);
   }
@@ -101,8 +142,10 @@ export class World {
   // ---------- Kommandon ----------
 
   issue(cmd: Command): void {
-    const units = cmd.unitIds.map((id) => this.unitById(id)).filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0);
-    if (units.length === 0 && cmd.type !== 'place' && cmd.type !== 'cancelBuilding') return;
+    const units = cmd.unitIds
+      .map((id) => this.unitById(id))
+      .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null);
+    if (units.length === 0 && cmd.type !== 'place' && cmd.type !== 'cancelBuilding' && cmd.type !== 'ungarrison') return;
 
     switch (cmd.type) {
       case 'move': {
@@ -157,6 +200,15 @@ export class World {
       case 'cancelBuilding':
         this.cancelBuilding(cmd.buildingId);
         break;
+      case 'seekShelter':
+        for (const u of units) {
+          const sh = this.nearestShelterWithRoom(u);
+          if (sh) this.setOrder(u, { type: 'shelter', shelterId: sh.id }, false);
+        }
+        break;
+      case 'ungarrison':
+        this.ungarrison(cmd.shelterId);
+        break;
     }
   }
 
@@ -170,7 +222,7 @@ export class World {
       u.cooldown = Math.max(0, u.cooldown - dt);
       u.isBuilding = false;
     }
-    for (const u of this.units) this.updateUnit(u, dt);
+    for (const u of this.units) if (u.garrisonedIn === null) this.updateUnit(u, dt);
     this.separate();
 
     const dead = this.units.filter((u) => u.hp <= 0);
@@ -230,7 +282,7 @@ export class World {
     const u: Unit = {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
       hp: UNIT_TYPES[kind].hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
-      cooldown: 0, resume: null, lastAttackAt: -99, lastHitAt: -99, isBuilding: false,
+      cooldown: 0, resume: null, lastAttackAt: -99, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
     };
     this.units.push(u);
     return u;
@@ -331,7 +383,7 @@ export class World {
       }
       case 'attack': {
         const t = this.unitById(o.targetId);
-        const giveUp = !t || t.hp <= 0 || (o.auto && dist(u, t) > def.aggro * 1.8);
+        const giveUp = !t || t.hp <= 0 || t.garrisonedIn !== null || (o.auto && dist(u, t) > def.aggro * 1.8);
         if (giveUp) {
           const r = u.resume;
           if (r && r.type !== 'idle') {
@@ -386,7 +438,74 @@ export class World {
         }
         break;
       }
+      case 'shelter': {
+        let sh = this.shelterById(o.shelterId);
+        if (sh && this.garrisoned(sh.id).length >= sh.capacity) {
+          // Fullt: sök nästa skydd med plats.
+          const other = this.nearestShelterWithRoom(u);
+          if (other && other.id !== sh.id) {
+            this.startOrder(u, { type: 'shelter', shelterId: other.id });
+            break;
+          }
+          sh = undefined;
+        }
+        if (!sh) {
+          this.nextOrder(u);
+          break;
+        }
+        if (distToRect(u, sh) <= def.radius + BUILD_REACH) {
+          u.garrisonedIn = sh.id;
+          u.order = { type: 'idle' };
+          u.queue = [];
+          u.resume = null;
+          u.path = [];
+        } else {
+          this.followPath(u, dt);
+          if (u.path.length === 0) {
+            u.path = this.pathToBuilding(u, sh);
+            if (u.path.length === 0) this.nextOrder(u);
+          }
+        }
+        break;
+      }
     }
+  }
+
+  /** Närmaste egna skydd som har plats, räknat med dem som redan är på väg dit. */
+  private nearestShelterWithRoom(u: Unit): Shelter | undefined {
+    let best: Shelter | undefined;
+    let bd = Infinity;
+    for (const sh of this.shelters()) {
+      if (sh.owner !== u.owner) continue;
+      const taken = this.units.filter(
+        (o) => o !== u && (o.garrisonedIn === sh.id || (o.order.type === 'shelter' && o.order.shelterId === sh.id)),
+      ).length;
+      if (taken >= sh.capacity) continue;
+      const d = distToRect(u, sh);
+      if (d < bd) {
+        bd = d;
+        best = sh;
+      }
+    }
+    return best;
+  }
+
+  /** Släpper ut alla ur ett skydd, på fria rutor runt det. */
+  private ungarrison(shelterId: number): void {
+    const sh = this.shelterById(shelterId);
+    const inside = this.garrisoned(shelterId);
+    inside.forEach((u, i) => {
+      u.garrisonedIn = null;
+      u.order = { type: 'idle' };
+      u.path = [];
+      if (!sh) return;
+      const t = nearestFreeTile(this.grid, Math.floor(sh.tx + sh.size / 2), Math.floor(sh.tz + sh.size / 2));
+      if (!t) return;
+      // Lite spridning så att de inte står i varandra (knuffningen sköter resten).
+      const a = i * 2.39996;
+      u.x = u.px = t.x + 0.5 + Math.cos(a) * 0.25;
+      u.z = u.pz = t.z + 0.5 + Math.sin(a) * 0.25;
+    });
   }
 
   private engage(u: Unit, enemy: Unit, resume: Order): void {
@@ -400,7 +519,7 @@ export class World {
     let best: Unit | undefined;
     let bd = range;
     for (const e of this.units) {
-      if (e.owner === u.owner || e.hp <= 0) continue;
+      if (e.owner === u.owner || e.hp <= 0 || e.garrisonedIn !== null) continue;
       const d = dist(u, e);
       if (d < bd) {
         bd = d;
@@ -417,6 +536,12 @@ export class World {
       const dx = p.x - u.x;
       const dz = p.z - u.z;
       const d = Math.hypot(dx, dz);
+      // Mellanpunkter räknas som avklarade på nära håll. Annars kan två enheter med samma
+      // mellanpunkt knuffa varandra runt den i all evighet utan att någon når fram.
+      if (u.path.length > 1 && d < WAYPOINT_REACH) {
+        u.path.shift();
+        continue;
+      }
       if (d > 1e-4) u.facing = Math.atan2(dx, dz);
       if (d <= step) {
         u.x = p.x;
@@ -431,7 +556,7 @@ export class World {
     }
   }
 
-  private pathToBuilding(u: Unit, b: Building): Point[] {
+  private pathToBuilding(u: Unit, b: FootprintRect): Point[] {
     // Närmaste fria ruta runt byggnaden.
     let best: Point | null = null;
     let bd = Infinity;
@@ -454,7 +579,7 @@ export class World {
 
   /** Enkel knuffning så att enheter inte står i varandra. */
   private separate(): void {
-    const us = this.units;
+    const us = this.units.filter((u) => u.garrisonedIn === null);
     for (let i = 0; i < us.length; i++) {
       const a = us[i];
       const ra = UNIT_TYPES[a.kind].radius;
@@ -495,7 +620,14 @@ function dist(a: { x: number; z: number }, b: { x: number; z: number }): number 
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
-function distToRect(u: { x: number; z: number }, b: Building): number {
+/** Rutor en byggnad (eller ett skydd) täcker. */
+interface FootprintRect {
+  tx: number;
+  tz: number;
+  size: number;
+}
+
+function distToRect(u: { x: number; z: number }, b: FootprintRect): number {
   const dx = Math.max(b.tx - u.x, 0, u.x - (b.tx + b.size));
   const dz = Math.max(b.tz - u.z, 0, u.z - (b.tz + b.size));
   return Math.hypot(dx, dz);

@@ -117,6 +117,9 @@ export class UnitsView {
         this.units.set(u.id, o);
         this.root.add(o.root);
       }
+      // I ett skydd: syns inte.
+      o.root.visible = u.garrisonedIn === null;
+      if (!o.root.visible) continue;
       const x = u.px + (u.x - u.px) * alpha;
       const z = u.pz + (u.z - u.pz) * alpha;
       const y = heightAt(map, x, z);
