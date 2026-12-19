@@ -18,7 +18,8 @@ Status: **förproduktion / prototyp (M1b: direkt styrning + första versionen av
 Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard sedan första testet på telefon (korshåret kändes inte bra).
 
 ### Direkt (standard)
-- **Två fingrar** som drar åt samma håll panorerar: kartan följer fingrarna. Nyp ignoreras (ingen zoom). Glidning efteråt, ett tryck medan kartan glider bromsar bara.
+- **Två fingrar** som drar åt samma håll panorerar. Nyp ignoreras (ingen zoom). Glidning efteråt, ett tryck medan kartan glider bromsar bara.
+- **Förstärkt panorering** (1:1 var för segt): kameran rör sig längre än fingrarna. Lägen att testa: ingen (1:1), enkel (fast faktor, standard 2,5×) och med acceleration (snabba rörelser förstärks mer, som en muspekare, högst 5× grundförstärkningen).
 - **Ett finger som drar** ritar en box direkt på skärmen. En box som inte träffar några enheter ändrar inte markeringen; avmarkera med ⊘ i åtgärdsfältet. Ett andra finger avbryter boxen och blir panorering.
 - **Tryck** på egen enhet = markera. **Dubbeltryck** = alla egna enheter av samma typ som syns på skärmen.
 - **Tryck** på mark/fiende/egen byggnad under bygge = order (gå / anfall-gå, anfall, bygg).

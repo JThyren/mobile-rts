@@ -13,7 +13,7 @@ Prototyp av ett RTS för mobil i liggande läge. Styrs med två tummar och ett f
 Två styrsystem, väljs under ⚙ → Styrsystem.
 
 **Direkt (standard)**
-- **Två fingrar** drar kartan. Den glider vidare, ett tryck bromsar.
+- **Två fingrar** drar kartan, förstärkt så att kameran rör sig längre än fingrarna (enkel eller med acceleration). Den glider vidare, ett tryck bromsar.
 - **Ett finger** som drar ritar en box. En tom box ändrar inte markeringen – avmarkera med ⊘.
 - **Tryck** på en egen enhet = markera, **dubbeltryck** = alla av den typen i bild.
 - **Tryck** på mark eller fiende = order. Reträtt/Anfall-gå: tryck på knappen i åtgärdsfältet, sedan på kartan.

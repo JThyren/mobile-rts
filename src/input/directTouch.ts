@@ -22,12 +22,20 @@ interface Finger {
 
 /** Glidhastighet över denna gräns räknas som "kartan rör sig" – trycket bromsar då bara. */
 const BRAKE_SPEED = 1.5;
+/** Acceleration: under denna fingerhastighet (px/s) gäller bara grundförstärkningen. */
+const ACCEL_START_PX_S = 150;
+/** Acceleration: förstärkningen blir högst så här många gånger grundförstärkningen. */
+const ACCEL_MAX_FACTOR = 5;
 
 export class DirectTouch {
   private fingers = new Map<number, Finger>();
   private mode: Mode = 'idle';
   private wasGliding = false;
-  private anchor: THREE.Vector3 | null = null;
+  /** Fingrarnas mittpunkt vid förra rörelsen (skärmpixlar). */
+  private prevCentroid: { x: number; y: number; t: number } | null = null;
+  /** Utjämnad fingerhastighet i px/s (för acceleration). */
+  private fingerSpeed = 0;
+  private readonly tmp2 = new THREE.Vector3();
   private samples: { t: number; dx: number; dz: number }[] = [];
   private readonly el: HTMLDivElement;
   private readonly tmp = new THREE.Vector3();
@@ -41,7 +49,7 @@ export class DirectTouch {
   reset(): void {
     this.fingers.clear();
     this.mode = 'idle';
-    this.anchor = null;
+    this.prevCentroid = null;
     this.el.style.display = 'none';
   }
 
@@ -55,7 +63,8 @@ export class DirectTouch {
       // Andra fingret tar över: det som första fingret höll på med avbryts.
       this.mode = 'pan';
       this.samples = [];
-      this.anchor = this.groundUnderCentroid(new THREE.Vector3());
+      this.fingerSpeed = 0;
+      this.prevCentroid = { ...this.centroid(), t: e.timeStamp };
     }
   }
 
@@ -76,11 +85,20 @@ export class DirectTouch {
         this.ctrl.moveGhostToScreen(f.x, f.y - settings.ghostOffset);
         break;
       case 'pan': {
-        if (!this.anchor) break;
-        const g = this.groundUnderCentroid(this.tmp);
-        if (!g) break;
-        const dx = this.anchor.x - g.x;
-        const dz = this.anchor.z - g.z;
+        const prev = this.prevCentroid;
+        if (!prev) break;
+        const c = this.centroid();
+        const dt = Math.max(1, e.timeStamp - prev.t) / 1000;
+        const px = Math.hypot(c.x - prev.x, c.y - prev.y);
+        // Markpunkterna under förra och nuvarande mittpunkt (samma kamera) = rörelsen 1:1.
+        const a = this.rig.screenToGround(prev.x, prev.y, this.tmp);
+        const b = this.rig.screenToGround(c.x, c.y, this.tmp2);
+        this.prevCentroid = { x: c.x, y: c.y, t: e.timeStamp };
+        if (!a || !b || px === 0) break;
+        this.fingerSpeed += (px / dt - this.fingerSpeed) * Math.min(1, dt / 0.05);
+        const gain = this.panGain();
+        const dx = (a.x - b.x) * gain;
+        const dz = (a.z - b.z) * gain;
         this.rig.panBy(dx, dz);
         this.samples.push({ t: e.timeStamp, dx, dz });
         if (this.samples.length > 12) this.samples.shift();
@@ -113,7 +131,7 @@ export class DirectTouch {
       case 'pan':
         // Panoreringen slutar när första fingret lyfts (två tummar släpper aldrig exakt samtidigt).
         if (!cancelled) this.startGlide(e.timeStamp);
-        this.anchor = null;
+        this.prevCentroid = null;
         // Finger som är kvar ignoreras tills det också lyfts.
         this.mode = this.fingers.size === 0 ? 'idle' : 'consumed';
         break;
@@ -150,15 +168,34 @@ export class DirectTouch {
     return r;
   }
 
-  private groundUnderCentroid(out: THREE.Vector3): THREE.Vector3 | null {
+  private centroid(): { x: number; y: number } {
     let x = 0;
     let y = 0;
     for (const f of this.fingers.values()) {
       x += f.x;
       y += f.y;
     }
-    const n = this.fingers.size;
-    return this.rig.screenToGround(x / n, y / n, out);
+    const n = Math.max(1, this.fingers.size);
+    return { x: x / n, y: y / n };
+  }
+
+  /**
+   * Hur mycket längre kameran rör sig än fingrarna.
+   * - none: 1:1, kartan följer fingrarna exakt
+   * - linear: fast förstärkning
+   * - accel: förstärkningen växer med fingrarnas hastighet (som en muspekare)
+   */
+  private panGain(): number {
+    switch (settings.panGainMode) {
+      case 'none':
+        return 1;
+      case 'linear':
+        return settings.panGain;
+      default: {
+        const extra = Math.max(0, this.fingerSpeed - ACCEL_START_PX_S) / 1000;
+        return settings.panGain * Math.min(ACCEL_MAX_FACTOR, 1 + settings.panAccel * extra);
+      }
+    }
   }
 
   private startGlide(now: number): void {
