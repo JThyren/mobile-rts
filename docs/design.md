@@ -151,6 +151,22 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - **Lagfärger** får inte krocka med resursfärgerna. Prototypen använder blå och lila.
 - Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
 
+### Tempo (inställningar under ⚙ Tempo)
+Ägaren tyckte att allt gick för fort: insamling, gång, död och bygge. Alla fem är nu egna multiplikatorer på värdena i defs (simuleringen läser dem från `world.tuning`; samma värden ger samma förlopp):
+
+| Inställning | Standard | Effekt (uppmätt) |
+|---|---|---|
+| Gånghastighet | 0,6× | svärdsman 2,4 → 1,44 rutor/s |
+| Insamlingstakt | 0,55× | trä per villager 0,52 → 0,28/s (gången inräknad) |
+| Skada i strid | 0,5× | svärdsman mot spjutbärare 9,7 → 19 s, spjutbärare mot spejare 3,4 → 8 s; kontringarna oförändrade |
+| Byggtakt | 0,4× | hus 8 → 20 s |
+| Tränings- och forskningstakt | 0,75× | villager 12 → 16 s |
+
+Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
+
+### Knappstorlek
+Ägaren tyckte att soldaternas knappar (hållning, följ …) täckte för mycket av skärmen. **Små knappar** (standard, ⚙ Visning): ikonen liten (12 px) bredvid namnet i ett smalt "piller" (30 px högt), raderna ovanför (hållning, samlingsplats) likadant och tätt packade. Kön och TC-kortet är också mindre. I korshårsläget sitter fältet högt, så raderna och kön öppnas *under* fältet i stället för över (de krockade med TC-kortet och resursraden). Nästa steg om det fortfarande är för mycket: dölj ikonerna helt eller flytta fältet.
+
 ### Stadshuset: auto-produktion, smart samlingsplats och TC-kort (byggt – M2b del 2)
 Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är upptagna med armén.
 - **🔁 Auto-produktion** per stadshus (av/på i stadshusets fält, grön när den är på). Stadshuset köar en villager i taget när kön är tom, det finns plats i befolkningen och maten räcker – bara en åt gången så att resurser aldrig låses i kön. Manuellt köade saker går först. Inställning *Auto-produktion från start* (standard på).

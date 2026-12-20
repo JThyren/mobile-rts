@@ -23,6 +23,11 @@ interface Slot {
 const FAN_SPREAD = (124 * Math.PI) / 180;
 /** Avstånd mellan byggnaderna i raden ovanför fältet. */
 const ROW_SPACING = 78;
+
+/** Mått för raderna ovanför fältet (kompakta knappar är mindre). */
+function rowMetrics(): { spacing: number; half: number; up: number; queueUp: number } {
+  return settings.compactButtons ? { spacing: 0, half: 0, up: 22, queueUp: 34 } : { spacing: ROW_SPACING, half: 31, up: 48, queueUp: 50 };
+}
 const FAN_MIN_RADIUS = 118;
 const FAN_ITEM_SPACING = 70;
 const PICK_RADIUS = 44;
@@ -271,7 +276,8 @@ export class ActionBar {
     if (queue.length && st) {
       const r = this.bar.getBoundingClientRect();
       this.queueRow.style.left = `${r.left}px`;
-      this.queueRow.style.top = `${r.top - 50}px`;
+      // Fältet längst ner (direkt-läget): kön ovanför. Korshårsläget: fältet sitter högt, kön under.
+      this.queueRow.style.top = directScheme() ? `${r.top - rowMetrics().queueUp}px` : `${r.bottom + 8}px`;
       const first = queue[0];
       const time = first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time;
       const bar = this.queueRow.querySelector<HTMLElement>('.qbar');
@@ -300,14 +306,15 @@ export class ActionBar {
     this.closeMenu();
     this.stanceOpen = true;
     const barRect = this.bar.getBoundingClientRect();
+    const m = rowMetrics();
     STANCE_LIST.forEach((st: Stance, i) => {
       const def = STANCES[st];
       const el = document.createElement('button');
       el.className = 'build-item stance-item';
       el.dataset.stance = st;
       el.innerHTML = `<span class="icon">${def.icon}</span><span class="label">${def.name}</span>`;
-      el.style.left = `${barRect.left + 31 + i * ROW_SPACING}px`;
-      el.style.top = `${barRect.top - 48}px`;
+      el.style.left = `${barRect.left + m.half + i * m.spacing}px`;
+      el.style.top = `${directScheme() ? barRect.top - m.up : barRect.bottom + m.up}px`;
       el.addEventListener('click', () => {
         this.ctrl.setStance(st);
         this.closeMenu();
@@ -315,6 +322,17 @@ export class ActionBar {
       this.menu.appendChild(el);
     });
     this.menu.style.display = 'block';
+    this.packRow(barRect.left);
+  }
+
+  /** Små knappar: raden ovanför/under fältet har olika breda knappar – lägg dem tätt efter varandra. */
+  private packRow(left: number): void {
+    if (!settings.compactButtons) return;
+    let x = left;
+    for (const el of this.menu.querySelectorAll<HTMLElement>('.stance-item')) {
+      el.style.left = `${x}px`;
+      x += el.offsetWidth + 5;
+    }
   }
 
   // --- Stadshusets samlingsplats: en rad med resurserna (smart auto-samlingsplats) ---
@@ -328,7 +346,9 @@ export class ActionBar {
     this.rallyOpen = true;
     const barRect = this.bar.getBoundingClientRect();
     // Över kön om den syns.
-    const top = barRect.top - 48 - (this.queueRow.style.display === 'flex' ? 52 : 0);
+    const m = rowMetrics();
+    const queued = this.queueRow.style.display === 'flex' ? m.queueUp : 0;
+    const top = directScheme() ? barRect.top - m.up - queued : barRect.bottom + m.up + queued;
     const choices: { res: ResourceKind | null; icon: string; label: string }[] = [
       ...(['food', 'wood', 'gold', 'stone'] as ResourceKind[]).map((r) => ({ res: r, icon: RESOURCES[r].icon, label: RESOURCES[r].name })),
       { res: null, icon: '✕', label: 'Ingen' },
@@ -339,7 +359,7 @@ export class ActionBar {
       el.dataset.res = c.res ?? 'none';
       if (c.res) el.style.setProperty('--res', `#${RESOURCES[c.res].color.toString(16).padStart(6, '0')}`);
       el.innerHTML = `<span class="icon">${c.icon}</span><span class="label">${c.label}</span>`;
-      el.style.left = `${barRect.left + 31 + i * ROW_SPACING}px`;
+      el.style.left = `${barRect.left + m.half + i * m.spacing}px`;
       el.style.top = `${top}px`;
       el.addEventListener('click', () => {
         this.ctrl.setAutoRally(c.res);
@@ -348,6 +368,7 @@ export class ActionBar {
       this.menu.appendChild(el);
     });
     this.menu.style.display = 'block';
+    this.packRow(barRect.left);
   }
 
   // --- Byggmeny: tryck för att öppna, eller håll och dra till en byggnad och släpp ---
@@ -423,8 +444,10 @@ export class ActionBar {
         x = ox + Math.cos(a) * radius;
         y = Math.min(window.innerHeight - 36, Math.max(36, oy + Math.sin(a) * radius));
       } else if (bottom) {
-        x = barRect.left + 31 + i * ROW_SPACING;
-        y = barRect.top - 48;
+        // Byggnaderna är runda knappar (52 px när knapparna är små).
+        const c = settings.compactButtons;
+        x = barRect.left + (c ? 26 : 31) + i * (c ? 58 : ROW_SPACING);
+        y = barRect.top - (c ? 34 : 48);
       } else {
         x = 40 + i * 72;
         y = r.top - 48;

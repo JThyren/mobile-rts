@@ -170,6 +170,25 @@ export type Command =
   | { type: 'setAuto'; unitIds: number[]; owner: number; producerId: number; on: boolean }
   | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null };
 
+/**
+ * Tempo: multiplikatorer på spelets hastigheter (1 = värdena i defs). Sätts från inställningarna
+ * innan varje tick; samma värden ger samma förlopp, så simuleringen är fortfarande deterministisk.
+ */
+export interface Tuning {
+  /** Gånghastighet för alla enheter. */
+  move: number;
+  /** Insamlingstakt. */
+  gather: number;
+  /** All skada (lägre = striderna tar längre tid). */
+  damage: number;
+  /** Byggtakt för byggnader. */
+  build: number;
+  /** Tränings- och forskningstakt. */
+  train: number;
+}
+
+export const DEFAULT_TUNING: Tuning = { move: 1, gather: 1, damage: 1, build: 1, train: 1 };
+
 const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
 /** Hur nära (utöver enhetens radie) en villager måste stå för att bygga. */
@@ -201,6 +220,8 @@ export class World {
   /** Köer och samlingsplatser, per producent-id. */
   readonly production = new Map<number, ProducerState>();
   projectiles: Projectile[] = [];
+  /** Tempo (se Tuning). */
+  tuning: Tuning = { ...DEFAULT_TUNING };
   private nextId = 1;
   private respawns: { at: number; x: number; z: number; owner: number }[] = [];
 
@@ -728,7 +749,7 @@ export class World {
           // Vägen tog slut strax utom räckhåll (målet står vid ett hinder): sista biten rakt fram.
           if (u.path.length === 0 && edge < range + 1) {
             const d = dist(u, t) || 1;
-            const step = Math.min(def.speed * dt, edge - range);
+            const step = Math.min(def.speed * this.tuning.move * dt, edge - range);
             u.x += ((t.x - u.x) / d) * step;
             u.z += ((t.z - u.z) / d) * step;
           }
@@ -747,7 +768,7 @@ export class World {
           u.path = [];
           u.isBuilding = true;
           u.facing = Math.atan2(b.tx + b.size / 2 - u.x, b.tz + b.size / 2 - u.z);
-          b.progress = Math.min(1, b.progress + dt / BUILDING_TYPES[b.kind].buildTime);
+          b.progress = Math.min(1, b.progress + (dt * this.tuning.build) / BUILDING_TYPES[b.kind].buildTime);
         } else {
           this.followPath(u, dt);
           if (u.path.length === 0) {
@@ -873,7 +894,7 @@ export class World {
       u.carry = 0;
     }
     if (this.time - u.lastWorkAt >= WORK_SWING_SECONDS) u.lastWorkAt = this.time;
-    const take = Math.min(GATHER_RATE[n.resource] * dt, CARRY_CAPACITY - u.carry, n.amount);
+    const take = Math.min(GATHER_RATE[n.resource] * this.tuning.gather * dt, CARRY_CAPACITY - u.carry, n.amount);
     u.carry += take;
     n.amount -= take;
     this.nodeAmount[n.id] = n.amount;
@@ -1063,7 +1084,7 @@ export class World {
       if (!item) continue;
       // Fullt i befolkningen: enheten väntar (forskning går ändå).
       if (item.unit && this.popUsed(p.owner) >= this.popCap(p.owner)) continue;
-      st.progress += dt;
+      st.progress += dt * this.tuning.train;
       const time = item.unit ? UNIT_TYPES[item.unit].trainTime : TECHS[item.tech!].time;
       if (st.progress < time) continue;
       st.queue.shift();
@@ -1171,7 +1192,7 @@ export class World {
     const hu = heightAt(this.map, a.x, a.z);
     const ht = heightAt(this.map, t.x, t.z);
     const height = hu - ht >= HEIGHT_BONUS_MIN_DIFF ? HEIGHT_BONUS_FACTOR : 1;
-    return (Math.max(1, as.damage - armor) + bonus) * height;
+    return (Math.max(1, as.damage - armor) + bonus) * height * this.tuning.damage;
   }
 
   private hit(t: Unit, damage: number): void {
@@ -1294,7 +1315,7 @@ export class World {
   }
 
   private followPath(u: Unit, dt: number): void {
-    let step = UNIT_TYPES[u.kind].speed * dt;
+    let step = UNIT_TYPES[u.kind].speed * this.tuning.move * dt;
     while (step > 0 && u.path.length > 0) {
       const p = u.path[0];
       const dx = p.x - u.x;

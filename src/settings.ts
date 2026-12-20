@@ -142,6 +142,13 @@ export const SETTINGS = [
   { key: 'deleteConfirm', section: 'Byggande', label: 'Riv kräver två tryck', type: 'toggle', default: true, help: 'Markera en egen byggnad och tryck 🗑️ Riv. Första trycket gör knappen röd, andra (inom 2 s) river.' },
   { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
 
+  // --- Tempo ---
+  { key: 'tempoMove', section: 'Tempo', label: 'Gånghastighet', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.6, unit: '×', help: 'Alla enheters fart. 1 = de ursprungliga värdena (snabbare än AoE2).' },
+  { key: 'tempoGather', section: 'Tempo', label: 'Insamlingstakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.55, unit: '×' },
+  { key: 'tempoDamage', section: 'Tempo', label: 'Skada i strid', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.5, unit: '×', help: 'Lägre = enheter tål mer och striderna tar längre tid. Kontringarna är desamma.' },
+  { key: 'tempoBuild', section: 'Tempo', label: 'Byggtakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.4, unit: '×', help: '0,4 = ett hus tar 20 s för en villager (i stället för 8 s).' },
+  { key: 'tempoTrain', section: 'Tempo', label: 'Tränings- och forskningstakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.75, unit: '×', help: '0,75 = en villager tar 16 s.' },
+
   // --- Stadshus ---
   { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
   { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck öppnar stadshusets panel utan att släppa markerade enheter, dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
@@ -158,6 +165,7 @@ export const SETTINGS = [
   { key: 'rallyDim', section: 'Stadshus', label: 'Rally-linje när auto är av', type: 'range', min: 0.1, max: 1, step: 0.05, default: 0.35, unit: '×', help: 'Linjen och kortets ram dämpas så här mycket när auto-produktionen är av.' },
 
   // --- Visning ---
+  { key: 'compactButtons', section: 'Visning', label: 'Små knappar', type: 'toggle', default: true, help: 'Mindre knappar och ikoner i åtgärdsfältet, köraden och TC-kortet så att de täcker mindre av kartan. Av = de gamla stora knapparna.' },
   { key: 'showFps', section: 'Visning', label: 'Visa FPS', type: 'toggle', default: true },
   { key: 'showZones', section: 'Visning', label: 'Visa tumzoner', type: 'toggle', default: false },
   { key: 'touchDebug', section: 'Visning', label: 'Visa tryckdiagnos', type: 'toggle', default: false, help: 'Visar i infofältet uppe till vänster vad senaste beröringen tolkades som (tryck, box, håll, kant …) och vad trycket gjorde. Bra för att hitta fel.' },

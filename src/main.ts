@@ -241,6 +241,13 @@ function frame(): void {
   lastFrame = now;
 
   simAcc += dt;
+  // Tempo från inställningarna (multiplikatorer på fart, insamling, skada, bygge och träning).
+  const tu = world.tuning;
+  tu.move = settings.tempoMove;
+  tu.gather = settings.tempoGather;
+  tu.damage = settings.tempoDamage;
+  tu.build = settings.tempoBuild;
+  tu.train = settings.tempoTrain;
   while (simAcc >= TICK_SECONDS) {
     world.tick(TICK_SECONDS);
     simAcc -= TICK_SECONDS;
@@ -249,6 +256,7 @@ function frame(): void {
 
   const directMode = isDirect();
   overlay.classList.toggle('scheme-direct', directMode);
+  overlay.classList.toggle('ui-compact', settings.compactButtons);
   const kb = readKeyboard();
   if (kb.magnitude > 0) ctrl.stopFollow();
   if (directMode) {
