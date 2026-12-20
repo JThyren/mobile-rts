@@ -1,6 +1,6 @@
 // Enhets- och byggnadsdata. Egna namn och siffror – bara platshållare för prototypen.
 
-export type UnitKind = 'villager' | 'swordsman' | 'spearman' | 'archer' | 'scout' | 'dummy';
+export type UnitKind = 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'dummy';
 
 /** Klass styr bonusskada och vilka uppgraderingar som gäller. */
 export type UnitClass = 'villager' | 'infantry' | 'archer' | 'cavalry' | 'dummy';
@@ -66,6 +66,13 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 4, attackType: 'pierce', range: 4, cooldown: 2, armor: { melee: 0, pierce: 0 },
     projectileSpeed: 9, aggro: 6, sight: 7, cost: { wood: 25, gold: 45 }, trainTime: 15, age: 'feudal',
   },
+  // Kastarlinjen: billig mot-skytt utan guld. Tål pilar och gör bonus mot skyttar, klen mot allt annat.
+  // Räknas som skytt (får skyttarnas uppgraderingar).
+  skirmisher: {
+    name: 'Kastare', plural: 'kastare', icon: '🎯', class: 'archer', hp: 30, speed: 2.4, radius: 0.27,
+    damage: 2, attackType: 'pierce', range: 4, cooldown: 2.4, armor: { melee: 0, pierce: 3 },
+    bonus: { archer: 3 }, projectileSpeed: 8, aggro: 6, sight: 7, cost: { food: 25, wood: 35 }, trainTime: 14, age: 'feudal',
+  },
   // Lätta ryttarlinjen: snabb, ser långt, tål pilar. Uppgraderas automatiskt i feodaltiden (när epoker finns).
   scout: {
     name: 'Spejare', plural: 'spejare', icon: '🐎', class: 'cavalry', hp: 45, speed: 3.8, radius: 0.36,
@@ -73,7 +80,7 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     aggro: 6, sight: 8, cost: { food: 80 }, trainTime: 15, age: 'dark',
   },
   dummy: {
-    name: 'Träningsdocka', plural: 'träningsdockor', icon: '🎯', class: 'dummy', hp: 120, speed: 0, radius: 0.32,
+    name: 'Träningsdocka', plural: 'träningsdockor', icon: '🪆', class: 'dummy', hp: 120, speed: 0, radius: 0.32,
     damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
     aggro: 0, sight: 2, cost: {}, trainTime: 1, age: 'dark',
   },
@@ -91,7 +98,7 @@ export type ProducerKind = BuildingKind | 'townCenter';
 export const TRAINS: Partial<Record<ProducerKind, UnitKind[]>> = {
   townCenter: ['villager'],
   barracks: ['swordsman', 'spearman'],
-  archery: ['archer'],
+  archery: ['archer', 'skirmisher'],
   stable: ['scout'],
 };
 

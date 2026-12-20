@@ -158,7 +158,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - **Producera:** tryck på en egen byggnad eller på **stadshuset** → åtgärdsfältet visar vad den tränar/forskar med kostnad under namnet (gråat om det inte går att betala, siffra i hörnet = antal i kö). Betalas när det läggs i kön, som i AoE2. **Kön** syns som en rad ovanför fältet med en förloppsstapel; tryck på en sak i kön = ta bort den (pengarna tillbaka). Högst 10 i kö. Rivs byggnaden betalas kön tillbaka.
 - **Samlingsplats:** med byggnaden markerad, tryck på marken = samlingsplats (vit flagga). Tryck på en fyndighet = nya villagers börjar samla där (bästa fyndigheten nära, se insamlingen). Utan samlingsplats kommer enheten ut på framsidan.
 - **Befolkning:** 👥 använd/tak i resursraden (rött när fullt). Stadshuset +15, hus +5, tak 100. Vid fullt väntar enheten i kön (texten säger "bygg hus"); forskning fortsätter.
-- **Vad som tränas var:** stadshuset villager · kasern svärdsman, spjutbärare · skyttebana bågskytt · stall spejare. Man startar med 5 villagers, 6 svärdsmän och 1 spejare.
+- **Vad som tränas var:** stadshuset villager · kasern svärdsman, spjutbärare · skyttebana bågskytt, kastare · stall spejare. Man startar med 5 villagers, 6 svärdsmän och 1 spejare.
 - **Strid:** skada = max(1, skada − rustning) + klassbonus, × höjdbonus. Närstrid räknas mot närstridsrustning, pilar mot pilrustning. Bågskyttar skjuter pilar som flyger i en båge och träffar när de når fram (missar inte än). Stå kvar/defensiv-skyttar skjuter på allt inom räckvidd.
 
 | Enhet (egna namn) | Klass | Liv | Skada | Räckvidd | Rustning (närstrid/pil) | Fart | Kostnad | Tid | Epok |
@@ -167,13 +167,16 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Svärdsman | fotfolk | 50 | 6 | närstrid | 0/1 | 2,4 | 60 mat · 20 guld | 14 s | mörk |
 | Spjutbärare | fotfolk | 45 | 3, **+14 mot ryttare** | 0,45 | 0/0 | 2,5 | 35 mat · 25 trä | 12 s | feodal |
 | Bågskytt | skytt | 30 | 4 (pil) | 4 | 0/0 | 2,3 | 25 trä · 45 guld | 15 s | feodal |
+| Kastare (mot-skytt) | skytt | 30 | 2 (spjut), **+3 mot skyttar** | 4 | 0/**3** | 2,4 | 25 mat · 35 trä (inget guld) | 14 s | feodal |
 | Spejare | ryttare | 45 | 3 | närstrid | 0/2 | 3,8 (ser 8) | 80 mat | 15 s | mörk |
 
-Uppmätt (1 mot 1): spjutbärare slår spejare på ca 3 s · spejare slår bågskytt · svärdsman slår spjutbärare · svärdsman som når fram slår bågskytt.
+Uppmätt (1 mot 1): spjutbärare slår spejare på ca 3 s · spejare slår bågskytt · svärdsman slår spjutbärare · svärdsman som når fram slår bågskytt. Kastare: 5 mot 5 bågskyttar vinner utan förluster (bågskyttens pil gör bara 1 i skada mot kastaren), men förlorar mot svärdsmän och spejare – billig mot-skytt utan guld, som i AoE2.
+- **Obalans att lösa:** bågskyttar förlorar mot svärdsmän även 5 mot 5, eftersom de inte backar undan ("kitar"). Förslag: skyttar backar automatiskt från närstridare inom ~1,5 rutor, eller bonus mot fotfolk.
 
 - **Linjer som kommer med epokerna** (egna namn, bara grundmodellerna är byggda; epokerna finns inte än, så allt går att träna direkt):
   - Ryttarlinjen: Spejare → (feodal: blir automatiskt en lite bättre spejare) → Lätt ryttare (borg) → Stormryttare (sista epoken).
   - Skyttelinjen: Bågskytt → Armborstskytt (borg) → Tung armborstskytt (sista epoken).
+  - Kastarlinjen (mot-skytt): Kastare (feodal) → Elitkastare (borg) → Tungkastare (sista epoken). Räknas som skytt och får skyttarnas uppgraderingar i smedjan.
   - Spjutlinjen: Spjutbärare → Pikenerare (borg) → Hellebardiär (sista epoken).
   - Svärdslinjen: Svärdsman (mörk och feodal) → Långsvärdsman (borg) → två steg i sista epoken: Tvåhandssvärdsman → Mästersvärdsman.
 - **Smedjan** (⚒️, 150 trä, militärmenyn), första nivån av uppgraderingarna. En uppgradering i taget per byggnad, aldrig två gånger. Klar = grön knapp med ✓.
@@ -187,7 +190,7 @@ Uppmätt (1 mot 1): spjutbärare slår spejare på ca 3 s · spejare slår bågs
 | 🧥 Vadderad jacka | +1/+1 rustning skyttar | 100 mat | 30 s |
 
 - **Marknaden** (som i AoE2): sälj eller köp mat/trä/sten i partier om 100 mot guld. Startpris 100 guld per parti, priserna gemensamma för alla spelare. Varje köp höjer priset med 6, varje försäljning sänker det med 6 (25–400). Säljer man får man 70 % av priset. Knapparna visar aktuell kurs, t.ex. "100→70🪙" och "100🪙→100".
-- Modeller: svärdsman med svärd och rund sköld; spjutbärare med långt spjut, spetsig hjälm och smal sköld; bågskytt med luva, båge och koger (rycker bakåt när den skjuter); spejare till häst med lätt lans (benen galopperar). Smedjan är en stenbyggnad med stor skorsten, glöd från ässjan, städ och vattenho.
+- Modeller: svärdsman med svärd och rund sköld; spjutbärare med långt spjut, spetsig hjälm och smal sköld; bågskytt med luva, båge och koger (rycker bakåt när den skjuter); kastare med läderhätta, kastspjut i handen och på ryggen och liten flätad sköld (kastspjuten syns i luften); spejare till häst med lätt lans (benen galopperar). Smedjan är en stenbyggnad med stor skorsten, glöd från ässjan, städ och vattenho.
 
 ### Modeller för ekonomibyggnaderna
 Procedurella low-poly-modeller i Becastled-anda, alla med tak eller detaljer i lagfärg:

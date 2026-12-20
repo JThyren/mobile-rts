@@ -128,6 +128,8 @@ export interface Projectile {
   targetId: number;
   damage: number;
   speed: number;
+  /** Vem som sköt (renderingen ritar pil eller kastspjut). */
+  shooter: UnitKind;
 }
 
 export interface Building {
@@ -663,7 +665,7 @@ export class World {
             if (def.projectileSpeed) {
               this.projectiles.push({
                 id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
-                targetId: t.id, damage: dmg, speed: def.projectileSpeed,
+                targetId: t.id, damage: dmg, speed: def.projectileSpeed, shooter: u.kind,
               });
             } else {
               this.hit(t, dmg);

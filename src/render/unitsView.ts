@@ -50,6 +50,13 @@ const GEO = {
   riderHelm: new THREE.SphereGeometry(0.112, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.97, -0.04),
   lance: new THREE.CylinderGeometry(0.016, 0.016, 1.0, 4).rotateX(1.2).translate(0.17, 0.85, 0.2),
   saddle: new THREE.BoxGeometry(0.3, 0.06, 0.26).translate(0, 0.6, -0.04),
+  // Kastare: läderhätta, kastspjut i handen och fler på ryggen, liten flätad sköld.
+  cap: new THREE.SphereGeometry(0.13, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.62, 0),
+  javelinHand: new THREE.CylinderGeometry(0.014, 0.014, 0.62, 4).rotateX(-0.5).translate(0.2, 0.55, 0.1),
+  javelinBack: new THREE.CylinderGeometry(0.012, 0.012, 0.55, 4).rotateZ(0.3).translate(0.05, 0.5, -0.17),
+  buckler: new THREE.CylinderGeometry(0.13, 0.13, 0.035, 8).rotateZ(Math.PI / 2).translate(-0.2, 0.32, 0.06),
+  /** Kastspjut i luften. */
+  javelin: new THREE.CylinderGeometry(0.018, 0.018, 0.6, 4).rotateX(Math.PI / 2),
   /** Pil i luften. */
   arrow: new THREE.BoxGeometry(0.025, 0.025, 0.42),
   flagPole: new THREE.CylinderGeometry(0.025, 0.025, 0.9, 4).translate(0, 0.45, 0),
@@ -287,6 +294,7 @@ export class UnitsView {
       const p = projs[i];
       m.visible = !!p;
       if (!p) return;
+      m.geometry = p.shooter === 'skirmisher' ? GEO.javelin : GEO.arrow;
       const x = p.px + (p.x - p.px) * alpha;
       const z = p.pz + (p.z - p.pz) * alpha;
       const t = this.world.unitById(p.targetId);
@@ -358,7 +366,7 @@ export class UnitsView {
 }
 
 /** Hälsostapelns höjd per enhetstyp. */
-const BAR_Y: Record<UnitKind, number> = { villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, scout: 1.3, dummy: 1.05 };
+const BAR_Y: Record<UnitKind, number> = { villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, dummy: 1.05 };
 
 function createUnit(kind: UnitKind, owner: number): UnitObj {
   const root = new THREE.Group();
@@ -397,6 +405,14 @@ function createUnit(kind: UnitKind, owner: number): UnitObj {
     add(GEO.bowString, MAT.straw);
     add(GEO.quiver, MAT.leather);
     add(GEO.quiverArrows, MAT.straw);
+  } else if (kind === 'skirmisher') {
+    add(GEO.aBody, team);
+    add(GEO.sHead, MAT.skin);
+    add(GEO.cap, MAT.leather);
+    add(GEO.javelinHand, MAT.tool);
+    add(GEO.javelinBack, MAT.tool);
+    add(GEO.javelinBack.clone().translate(0.07, 0, 0), MAT.tool);
+    add(GEO.buckler, MAT.straw);
   } else if (kind === 'scout') {
     add(GEO.horseBody, MAT.horse);
     add(GEO.horseNeck, MAT.horse);
