@@ -297,6 +297,11 @@ export class World {
   popTuning = { townCenter: POP_TOWN_CENTER, house: POP_HOUSE };
   /** Omsådd av åkrar per spelare (som i AoE2 DE): när en åker tar slut sås den om om träet räcker. */
   autoReseed: boolean[] = [true, true];
+  /**
+   * Åkrar i rad med flera villagers (inställning): alla bygger åkern tillsammans, en stannar och odlar,
+   * resten går vidare till nästa åker i kön. Blir det villagers över står de lediga.
+   */
+  farmSpread: boolean[] = [true, true];
   /** Djurens inställningar (se AnimalTuning). */
   animalTuning: AnimalTuning = { deerScare: DEER_SCARE_RADIUS, carcassDecay: CARCASS_DECAY };
   /** Avslöja karta per spelare (sätts från inställningarna). */
@@ -1141,9 +1146,18 @@ export class World {
         const b = this.buildingById(o.buildingId);
         if (!b || b.progress >= 1) {
           // Byggde villagern en åker börjar den odla den (om ingen annan redan gör det), som i AoE2.
-          if (b && b.kind === 'farm' && u.queue.length === 0 && !this.farmerOf(b, u)) {
-            this.startOrder(u, { type: 'farm', buildingId: b.id, phase: 'go' });
-            break;
+          // Byggde flera villagers åkern tillsammans stannar en (den första) och resten går vidare
+          // till nästa bygge i kön, så att varje åker i raden får en bonde.
+          if (b && b.kind === 'farm' && !this.farmerOf(b, u)) {
+            const crew =
+              this.farmSpread[u.owner] &&
+              this.units.some((o) => o !== u && o.owner === u.owner && o.hp > 0 && o.order.type === 'build' && o.order.buildingId === b.id);
+            if (u.queue.length === 0 || crew) {
+              u.queue = [];
+              u.resume = null;
+              this.startOrder(u, { type: 'farm', buildingId: b.id, phase: 'go' });
+              break;
+            }
           }
           // Byggde villagern en avlämning och har inget mer i kön börjar den samla i närheten (som i AoE2).
           if (b && u.queue.length === 0 && this.autoGatherNear(u, b)) break;

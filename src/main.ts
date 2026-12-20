@@ -334,6 +334,7 @@ function frame(): void {
   tu.build = settings.tempoBuild;
   tu.train = settings.tempoTrain;
   world.autoReseed[0] = settings.farmAutoReseed;
+  world.farmSpread[0] = settings.farmSpread;
   world.reveal[0] = settings.revealMap as RevealMode;
   world.animalTuning.carcassDecay = settings.carcassDecay;
   world.animalTuning.deerScare = settings.deerScareRadius;

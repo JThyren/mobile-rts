@@ -155,6 +155,7 @@ export const SETTINGS = [
   { key: 'deleteConfirm', section: 'Byggande', label: 'Riv kräver två tryck', type: 'toggle', default: true, help: 'Markera en egen byggnad och tryck 🗑️ Riv. Första trycket gör knappen röd, andra (inom 2 s) river.' },
   { key: 'ghostSnap', section: 'Byggande', label: 'Snäpp till närmaste lediga plats', type: 'toggle', default: true, help: 'Hamnar spökbyggnaden där den inte får stå (i skogen, på en annan byggnad) flyttas den till närmaste plats där den får stå. Avlämningsbyggnader (sågverk, gruvläger, kvarn) dras helst mot sin resurs.' },
   { key: 'ghostSnapRadius', section: 'Byggande', label: 'Snäpp: sök inom', type: 'range', min: 1, max: 8, step: 1, default: 4, unit: 'rutor' },
+  { key: 'farmSpread', section: 'Byggande', label: 'Åkrar i rad: en villager stannar per åker', type: 'toggle', default: true, help: 'Placerar du flera åkrar med flera villagers markerade bygger alla den första tillsammans. En stannar och odlar den, resten går vidare till nästa åker. Blir det villagers över står de lediga när alla åkrar är byggda.' },
   { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
 
   // --- Tempo ---
