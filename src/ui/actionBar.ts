@@ -370,7 +370,8 @@ export class ActionBar {
         }
         if (p?.kind === 'townCenter') {
           out.push({ id: 'auto', icon: '🔁', label: 'Auto', action: () => this.ctrl.toggleAuto() });
-          out.push({ id: 'rally', icon: '📍', label: 'Samling', action: () => (gridLayout() ? this.setPage('rally') : this.toggleRallyMenu()) });
+          // Samlingsplatsen sätts som en Gå-order (tryck på kartan / joysticken med stadshuset markerat).
+          // Den smarta auto-samlingsplatsen (📍 välj resurs) är borttagen.
         }
         if (p && p.kind !== 'townCenter') out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
         // Öppnad från TC-kortet med enheter markerade: ⊘ stänger bara panelen.
@@ -540,40 +541,6 @@ export class ActionBar {
   }
 
   // --- Stadshusets samlingsplats: en rad med resurserna (smart auto-samlingsplats) ---
-
-  private toggleRallyMenu(): void {
-    if (this.rallyOpen) {
-      this.closeMenu();
-      return;
-    }
-    this.closeMenu();
-    this.rallyOpen = true;
-    const barRect = this.bar.getBoundingClientRect();
-    // Över kön om den syns.
-    const m = rowMetrics();
-    const queued = this.queueRow.style.display === 'flex' ? m.queueUp : 0;
-    const top = directScheme() ? barRect.top - m.up - queued : barRect.bottom + m.up + queued;
-    const choices: { res: ResourceKind | null; icon: string; label: string }[] = [
-      ...(['food', 'wood', 'gold', 'stone'] as ResourceKind[]).map((r) => ({ res: r, icon: RESOURCES[r].icon, label: RESOURCES[r].name })),
-      { res: null, icon: '✕', label: 'Ingen' },
-    ];
-    choices.forEach((c, i) => {
-      const el = document.createElement('button');
-      el.className = 'build-item stance-item rally-item';
-      el.dataset.res = c.res ?? 'none';
-      if (c.res) el.style.setProperty('--res', `#${RESOURCES[c.res].color.toString(16).padStart(6, '0')}`);
-      el.innerHTML = `<span class="icon">${c.icon}</span><span class="label">${c.label}</span>`;
-      el.style.left = `${barRect.left + m.half + i * m.spacing}px`;
-      el.style.top = `${top}px`;
-      el.addEventListener('click', () => {
-        this.ctrl.setAutoRally(c.res);
-        this.closeMenu();
-      });
-      this.menu.appendChild(el);
-    });
-    this.menu.style.display = 'block';
-    this.packRow(barRect.left);
-  }
 
   // --- Byggmeny: tryck för att öppna, eller håll och dra till en byggnad och släpp ---
 

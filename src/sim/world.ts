@@ -119,6 +119,10 @@ export interface Rally {
   x: number;
   z: number;
   nodeId: number | null;
+  /** Djur eller kadaver: nya villagers jagar/slaktar det (eller nästa i närheten när det är slut). */
+  huntId?: number | null;
+  /** Åker: nya villagers odlar där om den är ledig. */
+  farmId?: number | null;
 }
 
 /** Produktionen i en byggnad eller ett stadshus (id som för skydd: stadshus negativt). */
@@ -197,7 +201,7 @@ export type Command =
   | { type: 'train'; unitIds: number[]; owner: number; producerId: number; unit: UnitKind }
   | { type: 'research'; unitIds: number[]; owner: number; producerId: number; tech: TechId }
   | { type: 'cancelQueue'; unitIds: number[]; owner: number; producerId: number; index: number }
-  | { type: 'setRally'; unitIds: number[]; owner: number; producerId: number; x: number; z: number; nodeId: number | null }
+  | { type: 'setRally'; unitIds: number[]; owner: number; producerId: number; x: number; z: number; nodeId: number | null; huntId?: number | null; farmId?: number | null }
   | { type: 'trade'; unitIds: number[]; owner: number; resource: Tradeable; action: 'buy' | 'sell' }
   | { type: 'setAuto'; unitIds: number[]; owner: number; producerId: number; on: boolean }
   | { type: 'farm'; unitIds: number[]; buildingId: number; queue?: boolean }
@@ -776,7 +780,7 @@ export class World {
         const p = this.producerById(cmd.producerId);
         if (!p || p.owner !== cmd.owner) return;
         const st = this.stateOf(p.id);
-        st.rally = { x: cmd.x, z: cmd.z, nodeId: cmd.nodeId };
+        st.rally = { x: cmd.x, z: cmd.z, nodeId: cmd.nodeId, huntId: cmd.huntId ?? null, farmId: cmd.farmId ?? null };
         st.autoRally = null;
         break;
       }
@@ -1869,6 +1873,22 @@ export class World {
       return;
     }
     if (!r) return;
+    if (kind === 'villager' && r.huntId != null) {
+      // Samlingsplats på ett djur: slakta/jaga det, eller nästa får/kadaver i närheten när det är slut.
+      const a = this.unitById(r.huntId);
+      const target = a && this.huntable(a) && (a.carcass || a.kind !== 'boar') ? a : this.nextHuntTarget(p.owner, r.x, r.z, HUNT_RALLY_RADIUS, a?.kind);
+      if (target) {
+        this.startOrder(u, { type: 'hunt', targetId: target.id, phase: 'go' });
+        return;
+      }
+    }
+    if (kind === 'villager' && r.farmId != null) {
+      const f = this.buildings.find((b) => b.id === r.farmId && b.kind === 'farm' && b.owner === p.owner);
+      if (f && !this.units.some((v) => v.order.type === 'farm' && v.order.buildingId === f.id)) {
+        this.startOrder(u, { type: 'farm', buildingId: f.id, phase: 'go' });
+        return;
+      }
+    }
     const n = r.nodeId !== null ? this.nodes[r.nodeId] : null;
     if (kind === 'villager' && n) {
       const target = n.amount > 0 && this.hasFreeSide(n.tx, n.tz) ? n : this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS);

@@ -162,7 +162,6 @@ export const SETTINGS = [
 
   // --- Stadshus ---
   { key: 'farmAutoReseed', section: 'Stadshus', label: 'Så om åkrar automatiskt', type: 'toggle', default: true, help: 'När en åker är slut sås den om för 60 trä och bonden bygger upp den igen (som i AoE2 DE). Räcker inte träet, eller är detta av, försvinner åkern.' },
-  { key: 'tcStartFood', section: 'Stadshus', label: 'Nya villagers till fåren från start', type: 'toggle', default: true, help: 'Matchen: stadshusets smarta samlingsplats står på 🍖 från start, så nya villagers slaktar fåren vid stadshuset (som i AoE2:s öppning) och sedan tar bär eller åkrar. Gäller nästa nya spel.' },
   { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
   { key: 'tcCardSize', section: 'Stadshus', label: 'TC-kortets storlek', type: 'range', min: 44, max: 90, step: 2, default: 62, unit: 'px', help: 'Gäller också knappen för lediga villagers bredvid.' },
   { key: 'idleButton', section: 'Stadshus', label: 'Knapp för lediga villagers', type: 'toggle', default: true, help: 'Bredvid TC-kortet. Tryck = nästa lediga villager och kameran dit, håll inne = alla lediga. Siffran visar hur många som står still.' },

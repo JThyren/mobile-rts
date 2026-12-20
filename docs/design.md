@@ -118,7 +118,7 @@ Ersätter Ctrl+1–4 i AoE2. Ägaren ville kunna hoppa till spejaren och tillbak
 |---|---|---|
 | Villager | Ekonomi · Militär · Skydd · Stopp · Avmarkera | Samla / bygg / reparera / gå |
 | Soldater | Hållning · 🎥 Följ · Stopp · Avmarkera (senare: Formation) | Anfall / anfall-gå |
-| Byggnad | Producera · Forska · 🗑️ Riv · Avmarkera. Stadshus: Villager · 🔁 Auto · 📍 Samling (resurs) · Avmarkera/↩️ Stäng | Sätt rallypunkt |
+| Byggnad | Producera · Forska · 🗑️ Riv · Avmarkera. Stadshus: Villager · 🔁 Auto · Avmarkera/↩️ Stäng | Sätt rallypunkt (som en Gå-order) |
 | Blandat | Soldaterna prioriteras | Som soldater |
 
 ## 4. Byggande
@@ -173,7 +173,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 ### Matchen och epokerna (byggt – som i AoE2)
 ⚙ Match → *Spelläge*: **Match** (standard) eller **Sandlåda** (den gamla starten med armé och träningsdockor, i borgtiden så att allt går att prova, på den gamla testkartan utan dimma och djur). Byter man läge eller trycker 🏁 Ny match börjar en ny match. Med ⚙ Karta → *Ny karta varje match* (standard) får varje match en ny slumpad karta och startplats (se avsnitt 6). Ingen motståndar-AI än: fiendens bas finns med stadshus, 3 villagers och spejare, men de står still (defensiva).
-- **Start som i AoE2:** stadshus, 3 villagers, 1 spejare, 4 egna får bredvid stadshuset, 200 mat · 200 trä · 100 guld · 200 sten, mörka tiden. Kameran börjar över stadshuset. Allt utom det stadshuset och enheterna ser är svart. **Befolkning:** stadshuset +5, hus +5, tak 200 (sandlådan: stadshuset +15). Ägaren bad om 5 per hus som standard – båda är nu inställningar (⚙ Match → *Befolkning per hus / stadshus*), och placeringen av ett hus visar "Hus (+5 👥)". Djur räknas inte. Stadshusets smarta samlingsplats står på 🍖 från start (⚙ Stadshus, går att slå av), så nya villagers slaktar fåren vid stadshuset.
+- **Start som i AoE2:** stadshus, 3 villagers, 1 spejare, 4 egna får bredvid stadshuset, 200 mat · 200 trä · 100 guld · 200 sten, mörka tiden. Kameran börjar över stadshuset. Allt utom det stadshuset och enheterna ser är svart. **Befolkning:** stadshuset +5, hus +5, tak 200 (sandlådan: stadshuset +15). Ägaren bad om 5 per hus som standard – båda är nu inställningar (⚙ Match → *Befolkning per hus / stadshus*), och placeringen av ett hus visar "Hus (+5 👥)". Djur räknas inte. Stadshuset har ingen samlingsplats från start – rallya till fåren själv (markera stadshuset, tryck på ett får).
 - **Epokerna** forskas i stadshuset som en sak i kön (stoppar villager-produktionen så länge, som i AoE2). Stadshuset visar bara nästa epok. Kostnader som AoE2, tider ungefär halva AoE2:s (som enheterna) × tränings-tempot:
 
 | Epok | Kostnad | Tid (före tempot) | Krav (två valfria färdiga byggnader, samma sort räknas) |
@@ -250,7 +250,7 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 - **Rutnät** (5 kolumner × 56 px, inställningar *Rutnät: kolumner / rutstorlek*), nedersta raden fylls först så att det håller sig lågt; fler knappar staplas uppåt.
 - **Fasta platser längst ner till höger:** Avmarkera / ↩️ Stäng / ↩️ Tillbaka, och på byggsidorna växlingsknappen.
 - **Ekonomi / Militär** byter rutnätets innehåll till byggnaderna (kostnad under namnet, grå om det inte går). Knappen **🛡️ Militär ⇄ 🏠 Ekonomi** växlar mellan sidorna, ↩️ Tillbaka går till villagerns knappar. Val av byggnad → placering (✕ Avbryt), sedan tillbaka till grundknapparna.
-- **Hållning** och stadshusets **📍 Samling** fungerar likadant: en sida med valen + Tillbaka.
+- **Hållning** fungerar likadant: en sida med valen + Tillbaka.
 - **Placering: nere till vänster i alla styrsystem** (ändrat: ägaren ville ha bygg- och produktionsvalen vid nedre vänstra kanten i stället för i mitten – all produktion på ett ställe, oavsett om det är en villager, stadshuset eller en annan byggnad som är markerad). I korshårsläget ligger knapparna ovanpå box-ytans nedre del; boxen dras och tryck görs ovanför dem. Den gamla platsen i mitten mellan box-ytan och joysticken finns kvar som val (⚙ Visning → *Åtgärdsfältets plats*).
 - Stora ⊘ Avmarkera placeras mellan TC-korten och fältet. Får den inte plats (högt fält) göms den – rutnätet har en egen Avmarkera.
 - Kön ligger ovanför rutnätet. Den gamla raden med menyer ovanför finns kvar som val (*Åtgärdsfält*).
@@ -261,7 +261,8 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 ### Stadshuset: auto-produktion, smart samlingsplats och TC-kort (byggt – M2b del 2)
 Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är upptagna med armén.
 - **🔁 Auto-produktion** per stadshus (av/på i stadshusets fält, grön när den är på). Stadshuset köar en villager i taget när kön är tom, det finns plats i befolkningen och maten räcker – bara en åt gången så att resurser aldrig låses i kön. Manuellt köade saker går först. Inställning *Auto-produktion från start* (standard på).
-- **📍 Smart samlingsplats:** knappen öppnar en rad: 🍖 Mat · 🪵 Trä · 🪙 Guld · 🪨 Sten · ✕ Ingen. Nya villagers går till den bästa fyndigheten av sorten (samma poäng som insamlingen: nära avlämning, kort väg, ingen trängsel) inom **14 rutor** från stadshuset, och hoppar över fyndigheter med en **synlig fiendesoldat inom 6 rutor** ("säker radie"). Hittas inget står villagern kvar vid stadshuset och texten "Inget säkert 🪵 nära" stiger upp. Knappen visar valet (ikon + namn).
+- **Samlingsplats som en Gå-order (ändrat, ägarens önskan):** med en produktionsbyggnad eller stadshuset markerat sätts samlingsplatsen precis som man ger en Gå-order – tryck på kartan (direkt-läget), eller tryck på joystickytan / box-ytan / kontextknappen (🚩 Samling) i korshårsläget. På en fyndighet börjar nya villagers samla, på ett **får/djur/kadaver** slaktar eller jagar de det (som att rallya till fåren i AoE2; är det slut tar de nästa i närheten), på en ledig **åker** odlar de. Egna enheter och byggnader under korshåret markeras fortfarande.
+- ~~📍 Smart samlingsplats~~ – **borttagen ur spelet** (ägaren ville sätta samlingsplatsen själv). Stadshuset börjar utan samlingsplats, så nya villagers står vid stadshuset tills man rallyar dem (som i AoE2). Beskrivningen nedan gäller den gamla funktionen, som finns kvar i simuleringen men inte går att välja: knappen öppnar en rad: 🍖 Mat · 🪵 Trä · 🪙 Guld · 🪨 Sten · ✕ Ingen. Nya villagers går till den bästa fyndigheten av sorten (samma poäng som insamlingen: nära avlämning, kort väg, ingen trängsel) inom **14 rutor** från stadshuset, och hoppar över fyndigheter med en **synlig fiendesoldat inom 6 rutor** ("säker radie"). Hittas inget står villagern kvar vid stadshuset och texten "Inget säkert 🪵 nära" stiger upp. Knappen visar valet (ikon + namn).
 - **Manuell samlingsplats skriver över:** stadshuset markerat + tryck på marken/en fyndighet = manuell punkt (🚩). Väljer man en resurs i raden försvinner den manuella punkten; ✕ Ingen tar bort båda.
 - **TC-kort** vid vänsterkanten, ett per stadshus: 🏛️ med 🔁 i hörnet när auto är på, resursikonen (eller 🚩) nere till höger, siffra = antal i kö när det är fler än en. **Enkeltryck** öppnar stadshusets fält *utan att släppa markerade enheter* (⊘ blir ↩️ Stäng; ett tryck på kartan stänger panelen och går till enheterna som vanligt). Utan markering blir det en vanlig markering. **Dubbeltryck** flyttar kameran till stadshuset och cyklar mellan dem om det finns flera. Blinkande 👥 = auto står still för att befolkningen är full, 🍖 = maten räcker inte.
 - **Större TC-kort** (ägaren: för litet att träffa): 62 px som standard även med små knappar (⚙ Stadshus → *TC-kortets storlek*, 44–90). Kortet reagerar när tummen landar i stället för när den lyfts, så att tryck inte tappas när tummen glider.
@@ -341,7 +342,7 @@ Pipeline:
 
 **Byggt nu – "Slätten" (`src/sim/mapGen.ts`), används i matchen:**
 - **120×120 rutor** (⚙ Karta → *Kartstorlek*, 80–160, ny karta när den ändras). **Slumpad startplats:** en slumpad vinkel runt mitten, 31–35 % av kartans storlek från mitten. Spelare 2 är spelare 1 speglad genom mitten (rättvist). Nytt frö varje match (⚙ Karta → *Ny karta varje match*, fröet visas och kan skrivas in för att spela samma karta igen). Fröet slumpas utanför simuleringen; simuleringen själv är deterministisk.
-- Låga kullar från brus, platt kring baserna. Skog: dungar från brus (speglade), tät skog längs kanten, öppet kring baserna (10 rutor) och i mitten, en garanterad skogskant 10–18 rutor från varje bas, några strögträd nära stadshuset.
+- Låga kullar från brus, platt kring baserna. Skog som på Arabia: utspridda dungar med öppen mark emellan (ändrat – ägaren ville inte ha skog runt hela kartkanten). Brus ger en mask med en fast andel skog (20 % av den fria marken), masken jämnas ut så att det blir samlade dungar i stället för tunna slingor, och plättar under 10 rutor tas bort. Ingen extra skog längs kanten; öppet kring baserna (10 rutor) och i mitten, en garanterad skogskant 10–18 rutor från varje bas, några strögträd nära stadshuset.
 - **Startpaket per spelare (samma avstånd från stadshuset för båda):**
 
 | Vad | Antal | Avstånd (rutor) |

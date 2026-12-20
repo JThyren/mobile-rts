@@ -17,7 +17,7 @@ import { notify } from './notices';
 
 export const PLAYER = 0;
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally';
 
 /** Ikon och verb för att samla från en fyndighet. */
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
@@ -109,10 +109,6 @@ export class Controller {
   private startWorld(): void {
     for (const tc of this.world.townCenters(PLAYER)) {
       if (settings.tcAutoStart) this.issue({ type: 'setAuto', unitIds: [], owner: PLAYER, producerId: tc.id, on: true });
-      // Matchen: nya villagers går till fåren vid stadshuset (som AoE2-öppningen), sedan bär/åkrar.
-      if (settings.tcStartFood && this.world.mode === 'match') {
-        this.world.issue({ type: 'setAutoRally', unitIds: [], owner: PLAYER, producerId: tc.id, resource: 'food' });
-      }
     }
   }
 
@@ -580,7 +576,10 @@ export class Controller {
     }
     if (!this.crosshairMode) return null; // direkt-läget: order ges genom att trycka på kartan
     const units = this.selectedUnits();
-    if (units.length === 0) return null;
+    if (units.length === 0) {
+      // Markerad produktionsbyggnad: samlingsplatsen sätts precis som en Gå-order.
+      return this.rallyProducer() ? { kind: 'rally', icon: '🚩', label: 'Samling' } : null;
+    }
     if (this.armed === 'retreat') return { kind: 'move', icon: '🏃', label: 'Reträtt' };
     if (this.armed === 'attackMove') return { kind: 'attackMove', icon: '🗡️', label: 'Anfall-gå' };
     const cx = window.innerWidth / 2;
@@ -643,6 +642,18 @@ export class Controller {
    * en egen enhet under korshåret markerar fortfarande alla av sorten.
    */
   padTapSmart(now = performance.now()): void {
+    if (!this.ghost && this.rallyProducer()) {
+      // Markerad produktionsbyggnad: egen enhet/byggnad under korshåret markeras, annars samlingsplats dit.
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      const own = this.unitNearScreen(cx, cy, Math.max(30, settings.aimAssist), (x) => x.owner === PLAYER && !x.carcass && !isAnimal(x.kind));
+      this.rig.crosshairGroundPoint(this.hit);
+      const b = this.world.buildingAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z)) ?? this.world.townCenterAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z));
+      // Åkrar räknas inte: samlingsplats på en åker = nya villagers odlar där.
+      if (own || (b && b.owner === PLAYER && b.kind !== 'farm')) this.selectAtCrosshair(now);
+      else this.executeContext();
+      return;
+    }
     if (this.ghost || this.selection.size === 0) {
       if (this.ghost) this.executeContext();
       else this.selectAtCrosshair(now);
@@ -755,6 +766,15 @@ export class Controller {
         return;
       }
     }
+    // Markerat stadshus: tryck på ett djur (även egna får) = samlingsplats där, inte markera djuret.
+    const rp = this.rallyProducer();
+    if (rp && rp.kind === 'townCenter' && ground) {
+      const animal = this.unitNearScreen(sx, sy, 30, (u) => isAnimal(u.kind) && (u.carcass ? u.food > 0 : u.hp > 0));
+      if (animal) {
+        this.setRallyAt(rp, ground.x, ground.z, sx, sy);
+        return;
+      }
+    }
     const own = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER && !u.carcass);
     if (own) {
       const last = this.lastUnitTap;
@@ -778,7 +798,8 @@ export class Controller {
     const units0 = this.selectedUnits();
     const tapped = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
     // Åkrar går att gå över: med enheter markerade gäller trycket enheterna (odla / gå dit), inte markering.
-    const farmForUnits = tapped?.kind === 'farm' && units0.length > 0;
+    // Åkrar går också att rallya till från en markerad byggnad.
+    const farmForUnits = tapped?.kind === 'farm' && (units0.length > 0 || this.rallyProducer() !== undefined);
     if (tapped && tapped.owner === PLAYER && !farmForUnits && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
       // Tryck på egen byggnad markerar den (utom när villagers ska bygga på den).
       this.selectBuilding(tapped.id);
@@ -793,14 +814,9 @@ export class Controller {
     }
     if (this.selection.size === 0) {
       // Markerad byggnad som tränar: tryck på marken = samlingsplats (på en fyndighet börjar villagers samla).
-      const p = this.structure();
-      if (p && p.done && TRAINS[p.kind]) {
-        const n = this.nodeNearScreen(sx, sy, 28);
-        const x = n ? n.tx + 0.5 : ground.x;
-        const z = n ? n.tz + 0.5 : ground.z;
-        this.issue({ type: 'setRally', unitIds: [], owner: PLAYER, producerId: p.id, x, z, nodeId: n ? n.id : null });
-        this.ping(x, z, n ? RESOURCES[n.resource].color : 0xffffff);
-        this.lastTap = 'samlingsplats';
+      const p = this.rallyProducer();
+      if (p) {
+        this.setRallyAt(p, ground.x, ground.z, sx, sy);
         return;
       }
       this.selectedBuilding = null;
@@ -1057,9 +1073,41 @@ export class Controller {
 
   // ---------- Hjälpare ----------
 
+  /** Markerad, färdig byggnad som tränar enheter (samlingsplats går att sätta). */
+  rallyProducer(): Producer | undefined {
+    if (this.selection.size > 0) return undefined;
+    const p = this.structure();
+    return p && p.done && TRAINS[p.kind] ? p : undefined;
+  }
+
+  /** Samlingsplats dit (på en fyndighet börjar nya villagers samla där). */
+  private setRallyAt(p: Producer, x: number, z: number, sx: number, sy: number): void {
+    const radius = Math.max(28, settings.aimAssist);
+    // Djur (får, vilt, kadaver): nya villagers slaktar/jagar det, som att rallya till fåren i AoE2.
+    const animal = p.kind === 'townCenter'
+      ? this.unitNearScreen(sx, sy, radius, (u) => isAnimal(u.kind) && (u.carcass ? u.food > 0 : u.hp > 0) && (u.owner === PLAYER || this.world.visibleTo(PLAYER, u.x, u.z)))
+      : undefined;
+    const n = animal ? undefined : this.nodeNearScreen(sx, sy, radius);
+    const b = animal || n ? undefined : this.world.buildingAtTile(Math.floor(x), Math.floor(z));
+    const farm = b && b.kind === 'farm' && b.owner === PLAYER ? b : undefined;
+    const rx = animal ? animal.x : n ? n.tx + 0.5 : x;
+    const rz = animal ? animal.z : n ? n.tz + 0.5 : z;
+    this.issue({
+      type: 'setRally', unitIds: [], owner: PLAYER, producerId: p.id, x: rx, z: rz,
+      nodeId: n ? n.id : null, huntId: animal ? animal.id : null, farmId: farm ? farm.id : null,
+    });
+    this.ping(rx, rz, animal || farm ? RESOURCES.food.color : n ? RESOURCES[n.resource].color : 0xffffff);
+    this.lastTap = animal ? `samlingsplats: ${UNIT_TYPES[animal.kind].name.toLowerCase()}` : 'samlingsplats';
+  }
+
   private executeAt(ctx: ContextInfo, x: number, z: number): void {
     const ids = this.selectedIds();
     switch (ctx.kind) {
+      case 'rally': {
+        const p = this.rallyProducer();
+        if (p) this.setRallyAt(p, x, z, window.innerWidth / 2, window.innerHeight / 2);
+        return;
+      }
       case 'place':
         this.placeGhost();
         return;

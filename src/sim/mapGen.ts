@@ -3,7 +3,7 @@
 //
 // 1. Spelarpositioner: slumpad vinkel runt mitten, spelare 2 är spelare 1 speglad genom mitten (rättvist).
 // 2. Höjd: mjuka, låga kullar, platt kring baserna.
-// 3. Skog: dungar från brus, tät skog längs kanten, en garanterad skogskant nära varje bas och strögträd.
+// 3. Skog: utspridda dungar från brus (som Arabia – ingen extra skog längs kartkanten), en garanterad skogskant nära varje bas och strögträd.
 // 4. Startpaket per spelare på fasta avstånd (som i AoE2): bär, guld, sten, får, hjortar, vildsvin.
 // 5. Neutrala resurser längre ut (guld i mitten, fler får).
 // 6. Vägkontroll: allt ska gå att nå från stadshuset, och spelarna ska nå varandra.
@@ -13,6 +13,8 @@ import { createRng, fbm, randInt, randRange, type Rng } from './rng';
 import { growClump, smooth01, MAX_HILL_HEIGHT, type GameMap, type MapAnimal, type MapObject, type ObjectKind } from './testMap';
 
 /** Standardstorlek (rutor per sida), som AoE2:s karta för två spelare. */
+/** Andel av den fria marken (utanför baserna och mitten) som blir skogsdungar, före utjämningen. Arabia-likt. */
+const FOREST_SHARE = 0.2;
 export const MATCH_MAP_SIZE = 120;
 /** Från den här storleken läggs fler resurser och djur ut längre från baserna. */
 const LARGE_MAP = 104;
@@ -88,21 +90,73 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
   };
 
   // --- 3. Skog ---
+  // Som Arabia: tydliga dungar med öppen mark emellan. Brus ger en mask, som jämnas ut (så att det blir
+  // samlade dungar i stället för tunna slingor) och små rester tas bort. Ingen extra skog vid kartkanten.
   const fs = (seed * 7 + 77) % 100000;
+  // Brusvärde per ruta (−1 = ska vara fritt), lite förhöjt nära baserna så att det finns skog inom räckhåll.
+  const fv = new Float32Array(size * size).fill(-1);
+  const vals: number[] = [];
   for (let tz = 0; tz < size; tz++) {
     for (let tx = 0; tx < size; tx++) {
       const mx = size - tx - 1;
       const mz = size - tz - 1;
-      if (tx * size + tz > mx * size + mz) continue; // varje par en gång
-      const f = Math.max(fbm(tx / 8, tz / 8, fs, 3), fbm(mx / 8, mz / 8, fs, 3));
-      const dBase = toBase(tx + 0.5, tz + 0.5);
+      const dBase = Math.min(toBase(tx + 0.5, tz + 0.5), toBase(mx + 0.5, mz + 0.5));
       if (dBase < 10) continue; // fritt runt baserna
-      let threshold = 0.69;
-      if (dBase < 17) threshold = 0.63; // skog närmare basen
-      const edge = Math.min(tx, tz, size - 1 - tx, size - 1 - tz);
-      if (edge < 4) threshold -= 0.17; // tät skog längs kartkanten
       if (Math.hypot(tx + 0.5 - c, tz + 0.5 - c) < 6) continue; // öppen mitt
-      if (f > threshold) placeMirrored(res('tree', tx, tz, 0.8, 1.25));
+      const f = Math.max(fbm(tx / 10, tz / 10, fs, 3), fbm(mx / 10, mz / 10, fs, 3)) + (dBase < 17 ? 0.04 : 0);
+      fv[tz * size + tx] = f;
+      vals.push(f);
+    }
+  }
+  // Tröskeln väljs så att en fast andel av marken blir skog (samma mängd skog på varje karta).
+  vals.sort((p, q) => p - q);
+  const threshold = vals[Math.floor(vals.length * (1 - FOREST_SHARE))] ?? 1;
+  let mask = new Uint8Array(size * size);
+  for (let i = 0; i < size * size; i++) if (fv[i] > threshold) mask[i] = 1;
+  // Utjämning: en ruta blir skog om de flesta grannarna är skog (två varv).
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Uint8Array(size * size);
+    for (let tz = 0; tz < size; tz++) {
+      for (let tx = 0; tx < size; tx++) {
+        let n = 0;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const x = tx + dx;
+          const z = tz + dz;
+          if (x >= 0 && z >= 0 && x < size && z < size) n += mask[z * size + x];
+        }
+        const i = tz * size + tx;
+        next[i] = mask[i] ? (n >= 4 ? 1 : 0) : n >= 6 ? 1 : 0;
+      }
+    }
+    mask = next;
+  }
+  // Ta bort småplättar (under 10 rutor) – strögträd läggs för sig.
+  const seen = new Uint8Array(size * size);
+  for (let i = 0; i < size * size; i++) {
+    if (!mask[i] || seen[i]) continue;
+    const comp: number[] = [i];
+    seen[i] = 1;
+    for (let k = 0; k < comp.length; k++) {
+      const j = comp[k];
+      const x = j % size;
+      const z = (j - x) / size;
+      for (const [nx, nz] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) {
+        if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+        const q = nz * size + nx;
+        if (mask[q] && !seen[q]) {
+          seen[q] = 1;
+          comp.push(q);
+        }
+      }
+    }
+    if (comp.length < 10) for (const j of comp) mask[j] = 0;
+  }
+  for (let tz = 0; tz < size; tz++) {
+    for (let tx = 0; tx < size; tx++) {
+      const mx = size - tx - 1;
+      const mz = size - tz - 1;
+      if (tx * size + tz > mx * size + mz) continue; // varje par en gång (masken är spegelsymmetrisk)
+      if (mask[tz * size + tx] && toBase(tx + 0.5, tz + 0.5) >= 10) placeMirrored(res('tree', tx, tz, 0.8, 1.25));
     }
   }
   const treesNear = (lo: number, hi: number) =>
