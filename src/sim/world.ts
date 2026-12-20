@@ -219,11 +219,14 @@ export interface Building {
   food?: number;
   /** Mat i åkern när den såddes (bogträ och tung plog ger mer). */
   foodMax?: number;
-  /** Port: längs vilken axel porten (och muren) går. Man går igenom den tvärs över. */
-  gateAxis?: 'x' | 'z';
+  /** Port: längs vilken axel porten (och muren) går (x, z, eller diagonalt d1/d2). Man går igenom den tvärs över. */
+  gateAxis?: GateAxis;
   /** Port: låst = ingen går igenom, inte ens de egna (som i AoE2). */
   locked?: boolean;
 }
+
+/** Riktningen för en port: längs x, längs z, längs (+x,+z) = d1 eller längs (+x,-z) = d2. */
+export type GateAxis = 'x' | 'z' | 'd1' | 'd2';
 
 export type Command =
   // queue = lägg ordern sist i enheternas kö (håll-knappen, som shift i AoE2).
@@ -729,16 +732,20 @@ export class World {
 
   /**
    * Åt vilket håll en port på rutan skulle gå: längs muren den sitter i (egna murar och portar
-   * på sidorna). Utan murar runt omkring: längs x.
+   * rakt intill, eller diagonalt om muren går diagonalt). Utan murar runt omkring: längs x.
    */
-  gateAxisAt(tx: number, tz: number, owner = 0): 'x' | 'z' {
+  gateAxisAt(tx: number, tz: number, owner = 0): GateAxis {
     const isWall = (x: number, z: number) => {
       const b = this.buildingAtTile(x, z);
       return !!b && b.owner === owner && !!(BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate);
     };
     const nx = +isWall(tx - 1, tz) + +isWall(tx + 1, tz);
     const nz = +isWall(tx, tz - 1) + +isWall(tx, tz + 1);
-    return nz > nx ? 'z' : 'x';
+    if (nx > 0 || nz > 0) return nz > nx ? 'z' : 'x';
+    const nd1 = +isWall(tx - 1, tz - 1) + +isWall(tx + 1, tz + 1);
+    const nd2 = +isWall(tx - 1, tz + 1) + +isWall(tx + 1, tz - 1);
+    if (nd1 > 0 || nd2 > 0) return nd2 > nd1 ? 'd2' : 'd1';
+    return 'x';
   }
 
   /** Rutnätet som ägarens enheter går efter: egna öppna portar går att passera. */
@@ -1357,12 +1364,12 @@ export class World {
             u.repathTimer = 0.5;
           }
           this.followPath(u, dt);
-          // Vägen tog slut strax utom räckhåll (målet står vid ett hinder): sista biten rakt fram.
+          // Vägen tog slut strax utom räckhåll (målet står vid ett hinder): sista biten rakt fram,
+          // men gå aldrig rakt igenom blockerade rutor eller diagonala murhörn.
           if (u.path.length === 0 && edge < range + 1) {
             const d = dist(u, t) || 1;
             const step = Math.min(this.stats(u.owner, u.kind).speed * this.tuning.move * dt, edge - range);
-            u.x += ((t.x - u.x) / d) * step;
-            u.z += ((t.z - u.z) / d) * step;
+            this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
           }
         }
         break;
@@ -1948,7 +1955,12 @@ export class World {
       const nx = a.x + vx * step;
       const nz = a.z + vz * step;
       if (nx < 0.5 || nz < 0.5 || nx > this.map.size - 0.5 || nz > this.map.size - 0.5) continue;
-      if (isBlocked(this.grid, Math.floor(nx), Math.floor(nz))) continue;
+      const tx = Math.floor(a.x);
+      const tz = Math.floor(a.z);
+      const ntx = Math.floor(nx);
+      const ntz = Math.floor(nz);
+      if (isBlocked(this.grid, ntx, ntz)) continue;
+      if (ntx !== tx && ntz !== tz && isBlocked(this.grid, ntx, tz) && isBlocked(this.grid, tx, ntz)) continue;
       a.x = nx;
       a.z = nz;
       a.facing = Math.atan2(vx, vz);

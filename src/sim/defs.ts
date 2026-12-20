@@ -530,28 +530,27 @@ export const RELIC_PICKUP_REACH = 0.6;
 export const WALL_MAX_TILES = 40;
 
 /**
- * Murens rutor från a till b: en trappa där varje ruta delar en sida med nästa (inga diagonala glipor
- * som enheter kan smita igenom). Rak linje när a och b ligger på samma rad eller kolumn.
+ * Murens rutor från a till b (Bresenham i 8 riktningar): rakt eller diagonalt utan sicksack.
+ * Varje ruta rör nästa (sida eller hörn), vilket blockerar enheter eftersom A* inte klipper hörn.
  */
 export function wallLine(ax: number, az: number, bx: number, bz: number): { tx: number; tz: number }[] {
   const out: { tx: number; tz: number }[] = [{ tx: ax, tz: az }];
-  const dx = bx - ax;
-  const dz = bz - az;
-  const n = Math.abs(dx) + Math.abs(dz);
+  const dx = Math.abs(bx - ax);
+  const dz = Math.abs(bz - az);
+  const sx = Math.sign(bx - ax);
+  const sz = Math.sign(bz - az);
   let x = ax;
   let z = az;
-  // Gå ett steg i taget, i den riktning som håller oss närmast den raka linjen.
-  for (let i = 0; i < n && out.length < WALL_MAX_TILES; i++) {
-    const sx = Math.sign(bx - x);
-    const sz = Math.sign(bz - z);
-    if (sx === 0) z += sz;
-    else if (sz === 0) x += sx;
-    else {
-      // Avstånd till linjen för de två möjliga stegen (kryssprodukt).
-      const ex = Math.abs((x + sx - ax) * dz - (z - az) * dx);
-      const ez = Math.abs((x - ax) * dz - (z + sz - az) * dx);
-      if (ex <= ez) x += sx;
-      else z += sz;
+  let err = dx - dz;
+  while ((x !== bx || z !== bz) && out.length < WALL_MAX_TILES) {
+    const e2 = 2 * err;
+    if (e2 > -dz) {
+      err -= dz;
+      x += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      z += sz;
     }
     out.push({ tx: x, tz: z });
   }

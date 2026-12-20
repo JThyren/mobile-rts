@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { UNIT_TYPES, BUILDING_TYPES, RESOURCES, CARRY_CAPACITY, FARM_FOOD, ageIndex, type Age, type BuildingKind, type UnitKind, type ResourceKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
-import type { Building, World } from '../sim/world';
+import type { Building, GateAxis, World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
 import { PALETTE, TEAM_COLORS } from './palette';
 import { buildTownCenter } from './world';
@@ -31,6 +31,21 @@ const GEO = {
   relicLid: new THREE.CylinderGeometry(0.115, 0.115, 0.32, 3).rotateZ(Math.PI / 2).rotateX(Math.PI / 6).translate(0, 0.23, 0),
   relicGem: new THREE.OctahedronGeometry(0.05, 0).translate(0, 0.33, 0),
   relicGlow: new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2).translate(0, 0.02, 0),
+  // Relik-indikator på klostrets klocktorn: gyllene vimpel, stång, klot och sken.
+  relicFlagPole: new THREE.CylinderGeometry(0.025, 0.03, 0.65, 5).translate(0, 0.325, 0),
+  relicFlagOrb: new THREE.OctahedronGeometry(0.075, 0).translate(0, 0.68, 0),
+  relicFlag: (() => {
+    const s = new THREE.Shape();
+    s.moveTo(0, -0.18);
+    s.lineTo(0.78, -0.13);
+    s.lineTo(0.58, 0);
+    s.lineTo(0.78, 0.13);
+    s.lineTo(0, 0.18);
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: false }).translate(0, 0, -0.0175);
+  })(),
+  relicFlagGem: new THREE.OctahedronGeometry(0.065, 0).scale(1, 1, 0.55),
+  relicBeaconGlow: new THREE.CircleGeometry(0.52, 16),
   vBody: new THREE.CylinderGeometry(0.13, 0.17, 0.4, 6).translate(0, 0.2, 0),
   vHead: new THREE.IcosahedronGeometry(0.11, 0).translate(0, 0.5, 0),
   vHat: new THREE.ConeGeometry(0.15, 0.14, 6).translate(0, 0.62, 0),
@@ -191,6 +206,8 @@ const MAT = {
   relicDark: lambert(0xb98a22),
   relicGem: new THREE.MeshLambertMaterial({ color: 0xc0392b, emissive: 0x6a1010 }),
   relicGlow: new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.35, depthWrite: false }),
+  relicFlag: new THREE.MeshLambertMaterial({ color: 0xf5cb4c, emissive: 0x7a5508, flatShading: true }),
+  relicBeaconGlow: new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.42, depthWrite: false }),
   skin: lambert(0xf0c9a0),
   tunic: lambert(0xc9a06a),
   tool: lambert(PALETTE.woodDark),
@@ -267,6 +284,8 @@ interface BuildingObj {
   /** Åker: grödan (växer när den är klar, krymper när den skördas) och jorden. */
   crops?: THREE.Object3D;
   soil?: THREE.Mesh;
+  /** Kloster: guldvimpel och sken på klocktornet (syns bara när minst en relik finns i klostret). */
+  relicIndicator?: THREE.Group;
 }
 
 class HealthBar {
@@ -401,6 +420,8 @@ export class UnitsView {
 
     // --- Byggnader ---
     const aliveB = new Set<number>();
+    const monasteriesWithRelic = new Set<number>();
+    for (const r of this.world.relics) if (r.monastery !== null) monasteriesWithRelic.add(r.monastery);
     // Murrutor per ägare, så att varje murbit kan kopplas ihop med sina grannar.
     const size = this.world.map.size;
     const wallAt = new Map<number, number>();
@@ -408,12 +429,21 @@ export class UnitsView {
     for (const b of this.world.buildings) if (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate) wallAt.set(b.tz * size + b.tx, b.owner);
     const wallMask = (b: Building): number => {
       const at = (x: number, z: number) => x >= 0 && z >= 0 && x < size && z < size && wallAt.get(z * size + x) === b.owner;
-      return (at(b.tx + 1, b.tz) ? 1 : 0) | (at(b.tx - 1, b.tz) ? 2 : 0) | (at(b.tx, b.tz + 1) ? 4 : 0) | (at(b.tx, b.tz - 1) ? 8 : 0);
+      const e = at(b.tx + 1, b.tz);
+      const w = at(b.tx - 1, b.tz);
+      const s = at(b.tx, b.tz + 1);
+      const n = at(b.tx, b.tz - 1);
+      // Diagonala kopplingar bara när de två angränsande sidorutorna är fria (annars bildas sneda strävor i 90°-hörn).
+      const se = !e && !s && at(b.tx + 1, b.tz + 1);
+      const sw = !w && !s && at(b.tx - 1, b.tz + 1);
+      const ne = !e && !n && at(b.tx + 1, b.tz - 1);
+      const nw = !w && !n && at(b.tx - 1, b.tz - 1);
+      return (e ? 1 : 0) | (w ? 2 : 0) | (s ? 4 : 0) | (n ? 8 : 0) | (se ? 16 : 0) | (sw ? 32 : 0) | (ne ? 64 : 0) | (nw ? 128 : 0);
     };
     for (const b of this.world.buildings) {
       aliveB.add(b.id);
       let o = this.buildings.get(b.id);
-      const mask = BUILDING_TYPES[b.kind].wall ? wallMask(b) : BUILDING_TYPES[b.kind].gate ? (b.gateAxis === 'z' ? 1 : 0) : 0;
+      const mask = BUILDING_TYPES[b.kind].wall ? wallMask(b) : BUILDING_TYPES[b.kind].gate ? gateAxisMask(b.gateAxis) : 0;
       if (o && (o.age !== this.world.age[b.owner] || o.mask !== mask)) {
         // Ägaren har avancerat (ny epoks stil) eller muren har fått nya grannar: bygg om modellen.
         this.root.remove(o.root);
@@ -438,6 +468,20 @@ export class UnitsView {
       for (const r of o.roofs) r.visible = p >= 0.75;
       if (o.doors) this.animateGate(b, o, p, time);
       if (p >= 1) for (const sp of o.spinners) sp.rotation.z = time * 0.9;
+      if (o.relicIndicator) {
+        // Visas bara när klostret är färdigt och har minst en relik.
+        const hasRelic = p >= 1 && monasteriesWithRelic.has(b.id);
+        o.relicIndicator.visible = hasRelic;
+        if (hasRelic) {
+          const flag = o.relicIndicator.getObjectByName('flag');
+          if (flag) flag.rotation.y = Math.sin(time * 3.0 + b.id) * 0.22;
+          const glow = o.relicIndicator.getObjectByName('glow');
+          if (glow) {
+            glow.quaternion.copy(camera.quaternion);
+            glow.scale.setScalar(0.88 + 0.16 * Math.sin(time * 2.6 + b.id));
+          }
+        }
+      }
       o.body.traverse((c) => {
         const m = c as THREE.Mesh;
         if (m.isMesh && m.userData.wall) m.material = p < 1 ? MAT.scaffold : (m.userData.finalMat as THREE.Material);
@@ -471,8 +515,13 @@ export class UnitsView {
     if (ghost && this.ghostObj) {
       const s = BUILDING_TYPES[ghost.kind].size;
       this.ghostObj.position.set(ghost.tx + s / 2, footprintHeight(this.world, ghost.tx, ghost.tz, s) + 0.02, ghost.tz + s / 2);
-      // Port: vrids längs muren den ställs i.
-      if (BUILDING_TYPES[ghost.kind].gate) this.ghostObj.rotation.y = this.world.gateAxisAt(ghost.tx, ghost.tz, PLAYER) === 'z' ? Math.PI / 2 : 0;
+      // Port: vrids längs muren den ställs i (även diagonalt), men rutplattan ligger kvar längs rutnätet.
+      if (BUILDING_TYPES[ghost.kind].gate) {
+        const rot = gateRotation(this.world.gateAxisAt(ghost.tx, ghost.tz, PLAYER));
+        this.ghostObj.rotation.y = rot;
+        const plate = this.ghostObj.getObjectByName('plate');
+        if (plate) plate.rotation.y = -rot;
+      }
       const mat = ghost.valid ? MAT.ghostOk : MAT.ghostBad;
       this.ghostObj.traverse((c) => {
         if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = mat;
@@ -628,6 +677,7 @@ export class UnitsView {
     const s = BUILDING_TYPES[kind].size;
     // Rutorna byggnaden täcker, som en platta.
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), MAT.ghostOk);
+    plate.name = 'plate';
     plate.position.y = 0.03;
     g.add(plate);
     this.ghostObj = g;
@@ -885,6 +935,43 @@ function createRelicModel(glow: boolean): THREE.Group {
   return g;
 }
 
+/**
+ * Synlig relik-indikator på klostrets klocktorn: gyllene vimpel med röd ädelsten och ett pulserande
+ * gyllene sken. Dold när klostret inte har någon relik.
+ */
+function createMonasteryRelicIndicator(age: Age): THREE.Group {
+  const sc = age === 'castle' || age === 'imperial' ? 1.1 : age === 'feudal' ? 1.05 : 1;
+  const g = new THREE.Group();
+  // Klocktornets spira i buildMonastery ligger vid (-0.78, FOOT + 2.65, 0.55) före epokskalan.
+  g.position.set(-0.78 * sc, FOOT + 2.65 * sc, 0.55 * sc);
+  g.visible = false;
+
+  const pole = new THREE.Mesh(GEO.relicFlagPole, MAT.relicFlag);
+  const orb = new THREE.Mesh(GEO.relicFlagOrb, MAT.relicFlag);
+  pole.castShadow = orb.castShadow = true;
+  g.add(pole, orb);
+
+  const flag = new THREE.Group();
+  flag.name = 'flag';
+  flag.position.set(0, 0.48, 0);
+  const cloth = new THREE.Mesh(GEO.relicFlag, MAT.relicFlag);
+  cloth.castShadow = true;
+  const gemFront = new THREE.Mesh(GEO.relicFlagGem, MAT.relicGem);
+  gemFront.position.set(0.28, 0, 0.02);
+  const gemBack = new THREE.Mesh(GEO.relicFlagGem, MAT.relicGem);
+  gemBack.position.set(0.28, 0, -0.02);
+  flag.add(cloth, gemFront, gemBack);
+  g.add(flag);
+
+  const glow = new THREE.Mesh(GEO.relicBeaconGlow, MAT.relicBeaconGlow);
+  glow.name = 'glow';
+  glow.position.set(0, 0.68, 0);
+  glow.renderOrder = 3;
+  g.add(glow);
+
+  return g;
+}
+
 function createBuildingObj(b: Building, age: Age, mask = 0): BuildingObj {
   const root = new THREE.Group();
   const body = buildBuildingModel(b.kind, b.owner, age, mask);
@@ -907,7 +994,12 @@ function createBuildingObj(b: Building, age: Age, mask = 0): BuildingObj {
   });
   const crops = body.getObjectByName('crops') ?? undefined;
   const soil = (body.getObjectByName('soil') as THREE.Mesh | undefined) ?? undefined;
-  return { root, body, roofs, spinners, bar, crops, soil, age, mask, ...(doors.length ? { doors, gateBar } : {}) };
+  let relicIndicator: THREE.Group | undefined;
+  if (b.kind === 'monastery') {
+    relicIndicator = createMonasteryRelicIndicator(age);
+    root.add(relicIndicator);
+  }
+  return { root, body, roofs, spinners, bar, crops, soil, relicIndicator, age, mask, ...(doors.length ? { doors, gateBar } : {}) };
 }
 
 const FARM_MAT = {
@@ -1123,11 +1215,14 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
 }
 
 // ---------- Murar ----------
-// En bit per ruta. Biten sträcker sig från rutans mitt mot varje granne som också är mur, så att
-// raden hänger ihop (trappor och hörn också). En ensam bit ligger längs x.
+// En bit per ruta. Biten sträcker sig från rutans mitt mot varje granne som också är mur (rakt eller
+// diagonalt), så att raden hänger ihop utan sicksack eller glipor. En ensam bit ligger längs x.
 // Geometrin slås ihop per färg (få ritanrop även för långa murar).
 
-const WALL_DIRS: [number, number, number][] = [[1, 1, 0], [2, -1, 0], [4, 0, 1], [8, 0, -1]];
+const WALL_DIRS: [number, number, number][] = [
+  [1, 1, 0], [2, -1, 0], [4, 0, 1], [8, 0, -1],
+  [16, 1, 1], [32, -1, 1], [64, 1, -1], [128, -1, -1],
+];
 
 function buildWallModel(kind: BuildingKind, team: number, mask: number): THREE.Group {
   const g = new THREE.Group();
@@ -1150,26 +1245,41 @@ function buildWallModel(kind: BuildingKind, team: number, mask: number): THREE.G
     };
     stake(0, 0, 0);
     dirs.forEach(([dx, dz], d) => {
-      for (let i = 1; i <= 2; i++) stake(dx * 0.2 * i, dz * 0.2 * i, i + d * 2 + 1);
-      const rail = new THREE.BoxGeometry(0.5, 0.07, 0.06);
-      add(C.woodDark, rail, dx * 0.25, 0.42, dz * 0.25, dz !== 0 ? Math.PI / 2 : 0);
+      const diag = dx !== 0 && dz !== 0;
+      const len = diag ? Math.SQRT2 * 0.5 : 0.5;
+      const ry = Math.atan2(-dz, dx);
+      // Diagonalt är avståndet till grannen √2 ≈ 1,414; 3 stockar på 1/7..3/7 ger samma täta delning (~0,20) som rakt.
+      const steps = diag ? 3 : 2;
+      const stepFrac = diag ? 1 / 7 : 0.2;
+      for (let i = 1; i <= steps; i++) stake(dx * stepFrac * i, dz * stepFrac * i, i + d * 3 + 1);
+      const rail = new THREE.BoxGeometry(len + 0.02, 0.07, 0.06);
+      add(C.woodDark, rail, dx * 0.25, 0.42, dz * 0.25, ry);
     });
   } else {
     // Stenmur: murbitar mot grannarna med tinnar, en pelare i ändar och hörn.
     const h = 1.0;
     dirs.forEach(([dx, dz]) => {
-      const ry = dz !== 0 ? Math.PI / 2 : 0;
-      add(AGE_STONE, new THREE.BoxGeometry(0.52, h, 0.44), dx * 0.25, h / 2 - 0.1, dz * 0.25, ry);
-      add(AGE_STONE_DARK, new THREE.BoxGeometry(0.52, 0.16, 0.5), dx * 0.25, -0.02, dz * 0.25, ry);
-      for (const t of [0.14, 0.38]) add(AGE_STONE, new THREE.BoxGeometry(0.12, 0.16, 0.44), dx * t, h - 0.1 + 0.08, dz * t, ry);
+      const diag = dx !== 0 && dz !== 0;
+      const len = diag ? Math.SQRT2 * 0.5 : 0.5;
+      const ry = Math.atan2(-dz, dx);
+      add(AGE_STONE, new THREE.BoxGeometry(len + 0.04, h, 0.44), dx * 0.25, h / 2 - 0.1, dz * 0.25, ry);
+      add(AGE_STONE_DARK, new THREE.BoxGeometry(len + 0.04, 0.16, 0.5), dx * 0.25, -0.02, dz * 0.25, ry);
+      const merlons = diag ? [1 / 12, 3 / 12, 5 / 12] : [0.14, 0.38];
+      for (const t of merlons) {
+        if (!straight && t < 0.15) continue;
+        add(AGE_STONE, new THREE.BoxGeometry(0.12, 0.16, 0.44), dx * t, h - 0.1 + 0.08, dz * t, ry);
+      }
     });
     if (straight) {
-      add(AGE_STONE, new THREE.BoxGeometry(0.44, h, 0.44), 0, h / 2 - 0.1, 0);
+      const ry = Math.atan2(-dirs[0][1], dirs[0][0]);
+      add(AGE_STONE, new THREE.BoxGeometry(0.44, h, 0.44), 0, h / 2 - 0.1, 0, ry);
     } else {
       const ph = h + 0.3;
-      add(AGE_STONE, new THREE.BoxGeometry(0.58, ph, 0.58), 0, ph / 2 - 0.1, 0);
-      add(AGE_STONE_DARK, new THREE.BoxGeometry(0.66, 0.1, 0.66), 0, ph - 0.1, 0);
-      add(team, new THREE.BoxGeometry(0.3, 0.12, 0.3), 0, ph + 0.05, 0);
+      const diagOnly = dirs.every(([dx, dz]) => dx !== 0 && dz !== 0);
+      const ry = diagOnly ? Math.PI / 4 : 0;
+      add(AGE_STONE, new THREE.BoxGeometry(0.58, ph, 0.58), 0, ph / 2 - 0.1, 0, ry);
+      add(AGE_STONE_DARK, new THREE.BoxGeometry(0.66, 0.1, 0.66), 0, ph - 0.1, 0, ry);
+      add(team, new THREE.BoxGeometry(0.3, 0.12, 0.3), 0, ph + 0.05, 0, ry);
     }
   }
   for (const [color, geos] of parts) {
@@ -1184,40 +1294,51 @@ function buildWallModel(kind: BuildingKind, team: number, mask: number): THREE.G
 }
 
 // ---------- Portar ----------
-// En ruta. Modellen går längs x (stolpar/torn i båda ändar, dörrar emellan) och vrids när muren går
-// längs z (mask 1). Dörrarna sitter på gångjärn och öppnas när egna enheter kommer nära; en låst port
-// får en järnbom tvärs över (som AoE2:s låsta portar).
+// En ruta. Modellen går längs x (stolpar/torn i båda ändar, dörrar emellan) och vrids längs muren:
+// 0 = x, 1 = z, 2 = diagonalt (+x,+z), 3 = diagonalt (+x,-z). Dörrarna sitter på gångjärn och öppnas
+// när egna enheter kommer nära; en låst port får en järnbom tvärs över (som AoE2:s låsta portar).
+
+function gateAxisMask(axis: GateAxis | undefined): number {
+  return axis === 'z' ? 1 : axis === 'd1' ? 2 : axis === 'd2' ? 3 : 0;
+}
+
+function gateRotation(axis: GateAxis | undefined): number {
+  return axis === 'z' ? Math.PI / 2 : axis === 'd1' ? -Math.PI / 4 : axis === 'd2' ? Math.PI / 4 : 0;
+}
 
 function buildGateModel(kind: BuildingKind, team: number, mask: number): THREE.Group {
   const g = new THREE.Group();
   const k = new Kit(g);
   const stone = BUILDING_TYPES[kind].gate === 'stoneWall';
+  const diag = mask >= 2;
   const doorColor = stone ? C.door : C.wood;
   if (stone) {
     // Två små torn med tinnar, ett valv över öppningen och fanor i lagfärg.
     // Tornen har spetsiga tak i lagfärg, så att porten syns från alla håll (även från sidan).
-    for (const x of [-0.4, 0.4]) {
+    const px = diag ? 0.56 : 0.4;
+    for (const x of [-px, px]) {
       k.box(0.32, 1.55, 0.54, AGE_STONE, x, -0.1, 0, 'wall');
       k.box(0.38, 0.1, 0.6, AGE_STONE_DARK, x, 1.45, 0, 'wall');
       k.cone(0.3, 0.45, 4, team, x, 1.55, 0, 'roof').rotation.y = Math.PI / 4;
     }
-    k.box(0.56, 0.3, 0.46, AGE_STONE, 0, 0.95, 0, 'wall');
+    k.box(diag ? 0.88 : 0.56, 0.3, 0.46, AGE_STONE, 0, 0.95, 0, 'wall');
     k.box(0.22, 0.16, 0.03, team, 0, 1.02, 0.245, 'roof');
 
   } else {
     // Två grova stolpar med spetsar och en tvärslå med en vimpel i lagfärg.
-    for (const x of [-0.42, 0.42]) {
+    const px = diag ? 0.6 : 0.42;
+    for (const x of [-px, px]) {
       k.cyl(0.11, 0.12, 1.3, 7, C.trunk, x, -0.1, 0, 'wall');
       k.cone(0.11, 0.2, 7, C.wood, x, 1.2, 0, 'roof');
     }
-    const beam = k.cyl(0.07, 0.07, 0.96, 6, C.woodDark, 0, 0.98, 0, 'wall');
+    const beam = k.cyl(0.07, 0.07, diag ? 1.32 : 0.96, 6, C.woodDark, 0, 0.98, 0, 'wall');
     beam.rotation.z = Math.PI / 2;
     beam.position.y = 1.02;
     k.box(0.04, 0.35, 0.04, C.woodDark, 0, 1.05, 0, 'roof');
     k.box(0.2, 0.13, 0.02, team, 0.11, 1.24, 0, 'roof');
   }
   // Dörrarna: var sin halva på ett gångjärn vid stolpen/tornet.
-  const inner = stone ? 0.25 : 0.31;
+  const inner = stone ? (diag ? 0.41 : 0.25) : (diag ? 0.49 : 0.31);
   const leafW = inner;
   const leafH = stone ? 0.95 : 0.9;
   for (const side of [-1, 1]) {
@@ -1240,7 +1361,7 @@ function buildGateModel(kind: BuildingKind, team: number, mask: number): THREE.G
   lock.position.set(0, 0.42, 0.11);
   bar.add(lock);
   lock.position.set(0, 0, 0.03);
-  if (mask & 1) g.rotation.y = Math.PI / 2;
+  g.rotation.y = mask === 1 ? Math.PI / 2 : mask === 2 ? -Math.PI / 4 : mask === 3 ? Math.PI / 4 : 0;
   return g;
 }
 
