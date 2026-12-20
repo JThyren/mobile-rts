@@ -662,6 +662,9 @@ export class Controller {
    */
   selectUnderThumb(sx: number, sy: number, now = performance.now()): boolean {
     if (this.ghost || !settings.thumbTapSelect) return false;
+    // Markerad produktionsbyggnad: tummens tryck sätter samlingsplatsen vid korshåret. Det som råkar
+    // ligga under tummen (stadshuset, ett får) ska inte stjäla trycket.
+    if (this.crosshairMode && this.rallyProducer()) return false;
     if (this.tapSelectUnit(sx, sy, this.unitTapRadius(sx, sy, 30), now, true, 'tumme: ')) return true;
     return this.tapSelectBuilding(sx, sy, 'tumme: ');
   }
