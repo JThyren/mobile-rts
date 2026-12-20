@@ -32,7 +32,9 @@ export class ThumbButtons {
     if (show) {
       // Mellan TC-korten ovanför och åtgärdsfältet nedanför. Får den inte plats göms den
       // (rutnätet har en egen Avmarkera).
-      const top = bottomOf('.tc-wrap') + 8;
+      // Genvägskorten sitter till höger om TC-kortet (inte ovanför knappen) och räknas inte, utom när
+      // TC-korten är av – då börjar raden vid vänsterkanten.
+      const top = (settings.tcCards ? Math.max(bottomOf('.tc-cards'), bottomOf('.tc-row')) : bottomOf('.tc-wrap')) + 8;
       const bottom = Math.min(topOf('.overlay .action-bar'), topOf('.queue-row')) - 8;
       center = Math.max(center, top + size / 2);
       if (center + size / 2 > bottom) center = bottom - size / 2;

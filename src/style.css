@@ -1049,3 +1049,25 @@ body {
   touch-action: none;
 }
 
+
+/* --- Genvägskort för produktionsbyggnader (under 💤/⚔️) --- */
+.tc-side,
+.tc-row,
+.prod-cards {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  pointer-events: none !important;
+}
+.tc-side { flex-direction: column; }
+.tc-row { gap: 10px; }
+.prod-card { border-radius: calc(var(--tc-size) * 0.22); }
+.prod-card.idle { background: rgba(255, 250, 240, 0.82); }
+.prod-card.idle .icon { opacity: 0.8; }
+.prod-card .tc-auto { font-size: calc(var(--tc-size) * 0.24); }
+.prod-card .prod-count {
+  font-size: calc(var(--tc-size) * 0.24);
+  font-weight: 700;
+  color: #3a3226;
+}
+.prod-card .tc-track { opacity: 0.25; }

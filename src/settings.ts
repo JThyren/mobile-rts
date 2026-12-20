@@ -177,6 +177,10 @@ export const SETTINGS = [
   { key: 'autoScoutStart', section: 'Stadshus', label: 'Autospana med första spejaren', type: 'toggle', default: false, help: 'Spejaren du börjar med går själv runt och utforskar kartan från start, närmast basen först. En egen order stänger av det. Knappen 🧭 Autospana på markerad spejare slår på det igen.' },
   { key: 'armyButton', section: 'Stadshus', label: 'Arméknapp', type: 'toggle', default: true, help: 'Bredvid knappen för lediga villagers. Tryck = markera alla soldater, dubbeltryck = markera och flytta kameran dit.' },
   { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck markerar stadshuset (markerade enheter avmarkeras), dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
+  { key: 'prodCards', section: 'Stadshus', label: 'Genvägskort för produktionsbyggnader', type: 'toggle', default: true, help: 'Raden under 💤/⚔️: ett kort per sorts byggnad du har. Militära (kasern, skyttebana, stall) först och störst. Tryck = markera byggnaden (tryck igen = nästa av samma sort), dubbeltryck = kameran dit. Ramen tänds medan något tillverkas, 💤 = står still.' },
+  { key: 'prodCardsEco', section: 'Stadshus', label: 'Genvägskort: även smedja, kvarn, sågverk, gruvläger', type: 'toggle', default: true, help: 'Mindre kort efter de militära.' },
+  { key: 'prodCardSize', section: 'Stadshus', label: 'Genvägskort: militära byggnader', type: 'range', min: 36, max: 80, step: 2, default: 52, unit: 'px' },
+  { key: 'prodCardEcoSize', section: 'Stadshus', label: 'Genvägskort: övriga byggnader', type: 'range', min: 28, max: 70, step: 2, default: 40, unit: 'px' },
   { key: 'tcDoubleTap', section: 'Stadshus', label: 'TC-kort: dubbeltryck inom', type: 'range', min: 200, max: 700, step: 25, default: 350, unit: 'ms' },
   { key: 'tcCameraOffset', section: 'Stadshus', label: 'TC-kort: kamerans förskjutning', type: 'range', min: -6, max: 6, step: 0.5, default: 0, unit: 'rutor', help: 'Var stadshuset hamnar när kameran hoppar dit. Negativt = stadshuset längre ner på skärmen.' },
   {

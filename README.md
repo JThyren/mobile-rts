@@ -35,6 +35,7 @@ Flera styrsystem, väljs under ⚙ → Styrsystem.
 - **Får, hjortar och vildsvin:** 4 egna får står vid stadshuset; fler vilda får finns ute på kartan och blir dina när en enhet hittar dem – markera dem och för hem dem. Villager + tryck på ett får = 🔪 slakta, på hjort/vildsvin = 🏹 jaga, på ett kadaver = samla mat. Kadaver ruttnar. Rid upp bakom en hjort med spejaren för att driva den till stadshuset. Markerad spejare → **🧭 Autospana** så utforskar den kartan själv (närmast basen först) tills du ger den en order; ⚙ Stadshus → *Autospana med första spejaren* slår på det från start. Vildsvinet anfaller den som skjuter – lock hem det till stadshuset.
 - **Minikartan** uppe till höger: tryck eller dra = kameran dit.
 - **💤 Lediga villagers** (bredvid TC-kortet): tryck = nästa villager som står still och kameran dit, håll = alla lediga. Siffran visar hur många.
+- **Genvägskort för produktionsbyggnader** (raden under 💤/⚔️): kasern, skyttebana och stall först och störst, sedan mindre kort för smedja, kvarn, sågverk och gruvläger. Tryck = markera byggnaden (igen = nästa av samma sort), dubbeltryck = kameran dit. Ramen tänds medan något tillverkas, 💤 = står still.
 - **⚔️ Armé** (bredvid 💤): tryck = markera alla soldater, dubbeltryck = hoppa dit med kameran.
 - **⊘ Avmarkera** (stor rund knapp vid vänster kant) syns när något är markerat.
 
@@ -49,6 +50,7 @@ Flera styrsystem, väljs under ⚙ → Styrsystem.
 **Joystick med korshår**
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.
 - **Åtgärdsfältet** (bygg, produktion, stadshusets knappar) ligger nere till vänster, ovanpå box-ytans nedre del (⚙ Visning → *Åtgärdsfältets plats* för den gamla platsen i mitten).
+- **Placera byggnader med båda tummarna:** medan en byggnad placeras placerar ett tryck var som helst på vänstra halvan byggnaden vid korshåret (långsamt tryck och lite glid går bra), precis som högra tummens tryck.
 - **Vänster tumme:** dra på box-ytan (ovanför knapparna) så ritas en box vid korshåret. Snabbt tryck = som joysticken: order (gå, anfall, samla …) till korshåret när något är markerat, annars markera det under korshåret. Dubbeltryck på en egen enhet = alla av sorten på skärmen.
 - **Båda tummarna:** ett snabbt tryck rakt på en egen enhet eller byggnad markerar den (dubbeltryck på en enhet = alla av sorten).
 

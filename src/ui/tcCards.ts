@@ -1,4 +1,5 @@
-// TC-kort vid vänsterkanten: ett kort per eget stadshus, och bredvid det knapparna för lediga villagers och armén.
+// TC-kort vid vänsterkanten: ett kort per eget stadshus, och bredvid det knapparna för lediga villagers och armén
+// (under dem genvägskorten för produktionsbyggnader, se prodCards.ts).
 // Enkeltryck = markera stadshuset (markerade enheter avmarkeras), dubbeltryck = kameran till stadshuset (cyklar).
 // Korten reagerar när tummen landar (inte när den lyfts), så att trycket inte tappas om tummen glider.
 // Ramen är segmenterad: segmenten tänds när villagern blir klar, i samlingsplatsens färg
@@ -10,6 +11,7 @@ import { RESOURCES, UNIT_TYPES, TECHS, MANUAL_RALLY_COLOR, TOWN_CENTER_ICON, can
 import type { Controller } from '../game/controller';
 import { PLAYER, describeUnits } from '../game/controller';
 import { notify } from '../game/notices';
+import { ProdCards } from './prodCards';
 
 /** Håll inne så länge på knappen för lediga villagers = alla lediga. */
 const HOLD_MS = 500;
@@ -38,6 +40,7 @@ export class TcCards {
   private lastTap = { id: 0, at: -1e9 };
   private readonly idle: IdleButton;
   private readonly army: ArmyButton;
+  private readonly prod: ProdCards;
 
   constructor(parent: HTMLElement, private readonly ctrl: Controller) {
     this.wrap = document.createElement('div');
@@ -46,7 +49,15 @@ export class TcCards {
     this.host.className = 'tc-cards';
     this.idle = new IdleButton(ctrl);
     this.army = new ArmyButton(ctrl);
-    this.wrap.append(this.host, this.idle.el, this.army.el);
+    this.prod = new ProdCards(ctrl);
+    // Till höger om TC-korten: raden med 💤/⚔️ och under den genvägskorten för produktionsbyggnader.
+    const side = document.createElement('div');
+    side.className = 'tc-side';
+    const row = document.createElement('div');
+    row.className = 'tc-row';
+    row.append(this.idle.el, this.army.el);
+    side.append(row, this.prod.el);
+    this.wrap.append(this.host, side);
     parent.appendChild(this.wrap);
   }
 
@@ -54,6 +65,7 @@ export class TcCards {
     this.wrap.style.setProperty('--tc-size', `${settings.tcCardSize}px`);
     this.idle.update();
     this.army.update();
+    this.prod.update();
     this.host.style.display = settings.tcCards ? 'flex' : 'none';
     if (!settings.tcCards) return;
     const world = this.ctrl.world_();

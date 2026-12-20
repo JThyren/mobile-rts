@@ -369,6 +369,41 @@ export class Controller {
     buzz(8);
   }
 
+  // ---------- Genvägskorten för produktionsbyggnader ----------
+
+  /** Egna färdiga byggnader av en sort, i den ordning de byggdes. */
+  ownBuildings(kind: BuildingKind): Building[] {
+    return this.world.buildings.filter((b) => b.owner === PLAYER && b.kind === kind && b.progress >= 1);
+  }
+
+  /**
+   * Tryck på ett genvägskort: markerar första byggnaden av sorten. Visas redan en av dem: nästa av
+   * sorten (cyklar), eller avmarkera om det bara finns en (som TC-kortet).
+   */
+  openBuildingKind(kind: BuildingKind): void {
+    const list = this.ownBuildings(kind);
+    if (!list.length) return;
+    const at = list.findIndex((b) => b.id === this.shownStructureId());
+    if (at < 0) this.selectBuilding(list[0].id);
+    else if (list.length > 1) this.selectBuilding(list[(at + 1) % list.length].id);
+    else this.closePanel();
+  }
+
+  /** Dubbeltryck på ett genvägskort: kameran till den visade byggnaden av sorten (markeras om ingen visas). */
+  lookAtBuildingKind(kind: BuildingKind): void {
+    const list = this.ownBuildings(kind);
+    if (!list.length) return;
+    let b = list.find((x) => x.id === this.shownStructureId());
+    if (!b) {
+      b = list[0];
+      this.selectBuilding(b.id);
+    }
+    this.stopFollow();
+    this.rig.stopGlide();
+    this.rig.lookAt(b.tx + b.size / 2, b.tz + b.size / 2 + settings.tcCameraOffset);
+    buzz(8);
+  }
+
   /** Auto-produktion av/på för det visade stadshuset. */
   toggleAuto(): void {
     const p = this.structure();
