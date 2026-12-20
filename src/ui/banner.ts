@@ -29,7 +29,12 @@ export class Banner {
     for (const e of world.events) {
       if (e.type === 'depleted' || e.owner !== PLAYER) continue;
       if (e.type === 'ageUp') notify(`Du har avancerat till ${AGE_INFO[e.age].name.toLowerCase()}!`, true);
-      else if (e.type === 'researched') notify(`${TECHS[e.tech].icon} ${TECHS[e.tech].name} klar`);
+      else if (e.type === 'researched') {
+        const up = TECHS[e.tech].upgrade;
+        // Linjeuppgradering: säg hur många enheter som byttes ut.
+        const n = up ? world.units.filter((u) => u.owner === PLAYER && u.kind === up.to).length : 0;
+        notify(`${TECHS[e.tech].icon} ${TECHS[e.tech].name} klar${n ? ` – ${n} uppgraderade` : ''}`);
+      }
     }
   }
 

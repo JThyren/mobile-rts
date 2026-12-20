@@ -370,6 +370,7 @@ function frame(): void {
     rig.update(dt, joy.magnitude > 0 ? joy : kb);
   }
 
+  worldView.updateAges(world.age);
   ctrl.update();
   // Följ-läget: kameran glider mjukt efter de följda enheterna.
   const follow = ctrl.followTarget();

@@ -10,7 +10,7 @@ import {
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
-  TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats,
+  TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats, upgradedKind, baseKind,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
   type Age, type GameMode,
   isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH,
@@ -569,6 +569,11 @@ export class World {
     return true;
   }
 
+  /** Typen spelaren tränar i stället för `kind` (linjeuppgraderingarna), t.ex. svärdsman → långsvärdsman. */
+  trainKind(owner: number, kind: UnitKind): UnitKind {
+    return upgradedKind(kind, this.techs[owner] ?? new Set());
+  }
+
   /** Spelarens värden för en enhetstyp, med uppgraderingarna. */
   stats(owner: number, kind: UnitKind): UnitStats {
     const key = `${owner}:${kind}`;
@@ -785,9 +790,11 @@ export class World {
         break;
       case 'train': {
         const p = this.producerById(cmd.producerId);
-        if (!p || p.owner !== cmd.owner || !p.done || !(TRAINS[p.kind] ?? []).includes(cmd.unit)) return;
-        if (this.unitLock(p.owner, cmd.unit)) return;
-        this.enqueue(p, { unit: cmd.unit }, UNIT_TYPES[cmd.unit].cost);
+        // Kön håller grundtypen i linjen; den uppgraderade typen tränas när enheten kommer ut.
+        const base = baseKind(cmd.unit);
+        if (!p || p.owner !== cmd.owner || !p.done || !(TRAINS[p.kind] ?? []).includes(base)) return;
+        if (this.unitLock(p.owner, base)) return;
+        this.enqueue(p, { unit: base }, UNIT_TYPES[base].cost);
         break;
       }
       case 'research': {
@@ -1903,11 +1910,11 @@ export class World {
       // Fullt i befolkningen: enheten väntar (forskning går ändå).
       if (item.unit && this.popUsed(p.owner) >= this.popCap(p.owner)) continue;
       st.progress += dt * this.tuning.train;
-      const time = item.unit ? UNIT_TYPES[item.unit].trainTime : TECHS[item.tech!].time;
+      const time = item.unit ? UNIT_TYPES[this.trainKind(p.owner, item.unit)].trainTime : TECHS[item.tech!].time;
       if (st.progress < time) continue;
       st.queue.shift();
       st.progress = 0;
-      if (item.unit) this.spawnFrom(p, st, item.unit);
+      if (item.unit) this.spawnFrom(p, st, this.trainKind(p.owner, item.unit));
       else this.completeTech(p.owner, item.tech!);
     }
   }
@@ -1921,7 +1928,10 @@ export class World {
     this.statsCache.clear();
     for (const u of this.units) {
       if (u.owner !== owner) continue;
-      const gain = this.stats(owner, u.kind).hp - (before.get(u.kind) ?? 0);
+      const old = before.get(u.kind) ?? 0;
+      // Linjeuppgradering (som i AoE2): enheten byter typ – modell, namn och värden. Skadan den tagit följer med.
+      if (t.upgrade && u.kind === t.upgrade.from) u.kind = t.upgrade.to;
+      const gain = this.stats(owner, u.kind).hp - old;
       if (gain > 0) u.hp += gain;
     }
     if (t.advance) {

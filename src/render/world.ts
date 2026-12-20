@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GameMap, MapObject } from '../sim/testMap';
 import { heightAt } from '../sim/testMap';
 import { hash2 } from '../sim/rng';
-import { NODE_TYPES, type NodeKind } from '../sim/defs';
+import { NODE_TYPES, ageIndex, type Age, type NodeKind } from '../sim/defs';
 import { PALETTE, TEAM_COLORS } from './palette';
 
 export interface WorldView {
@@ -14,6 +14,8 @@ export interface WorldView {
   grid: THREE.LineSegments;
   /** Uppdaterar fyndigheterna (krymper, försvinner, stubbar) efter hur mycket som finns kvar. */
   updateNodes(amounts: Float32Array): void;
+  /** Stadshusen byter utseende när ägaren avancerar (som i AoE2). */
+  updateAges(ages: readonly Age[]): void;
   dispose(): void;
 }
 
@@ -126,14 +128,26 @@ export function buildWorld(map: GameMap): WorldView {
     addInstanced(dots, lambert(PALETTE.berry), berries, 0, 0.1, 'detail');
   }
 
-  for (const tc of byKind.get('townCenter') ?? []) {
-    const g = buildTownCenter(tc.owner, track);
+  const tcs: { tc: MapObject; g: THREE.Group; age: Age }[] = [];
+  const placeTc = (tc: MapObject, age: Age): THREE.Group => {
+    const g = buildTownCenter(tc.owner, age, track);
     const cx = tc.tx + tc.size / 2;
     const cz = tc.tz + tc.size / 2;
     g.position.set(cx, heightAt(map, cx, cz), cz);
     g.rotation.y = tc.owner === 1 ? Math.PI : 0;
     root.add(g);
-  }
+    return g;
+  };
+  for (const tc of byKind.get('townCenter') ?? []) tcs.push({ tc, g: placeTc(tc, 'dark'), age: 'dark' });
+  const updateAges = (ages: readonly Age[]) => {
+    for (const t of tcs) {
+      const age = ages[t.tc.owner] ?? 'dark';
+      if (age === t.age) continue;
+      root.remove(t.g);
+      t.g = placeTc(t.tc, age);
+      t.age = age;
+    }
+  };
 
   // --- Fyndigheter som minskar ---
   const kindOf = map.objects.map((o) => o.kind);
@@ -166,6 +180,7 @@ export function buildWorld(map: GameMap): WorldView {
     root,
     grid,
     updateNodes,
+    updateAges,
     dispose() {
       for (const d of disposables) d.dispose();
     },
@@ -234,7 +249,11 @@ function buildGridGeometry(map: GameMap): THREE.BufferGeometry {
   return geo;
 }
 
-function buildTownCenter(owner: number, track: <T extends { dispose(): void }>(x: T) => T): THREE.Group {
+/**
+ * Stadshuset i epokens stil: mörka tiden trä, feodaltiden kalkat korsvirke med stenfot och knutar,
+ * borgtiden sten med krenelering och fyra hörntorn med spiror i lagfärg.
+ */
+function buildTownCenter(owner: number, age: Age, track: <T extends { dispose(): void }>(x: T) => T): THREE.Group {
   const g = new THREE.Group();
   const team = TEAM_COLORS[owner] ?? 0xffffff;
   const add = (geo: THREE.BufferGeometry, color: number, y: number) => {
@@ -245,13 +264,36 @@ function buildTownCenter(owner: number, track: <T extends { dispose(): void }>(x
     g.add(mesh);
     return mesh;
   };
-  add(new THREE.BoxGeometry(3.7, 0.4, 3.7), PALETTE.stoneLight, 0.2); // stenfot
-  add(new THREE.BoxGeometry(2.9, 1.3, 2.9), PALETTE.wood, 1.05); // trävägg
-  add(new THREE.BoxGeometry(3.05, 0.18, 3.05), PALETTE.woodDark, 1.75); // takfot
+  const a = ageIndex(age);
+  const stone = 0xd6cdbb;
+  const stoneDark = 0x8e8576;
+  add(new THREE.BoxGeometry(3.7, a >= 1 ? 0.55 : 0.4, 3.7), a >= 2 ? PALETTE.stone : PALETTE.stoneLight, a >= 1 ? 0.27 : 0.2); // stenfot
+  const wall = a >= 2 ? stone : a === 1 ? 0xefe4c9 : PALETTE.wood;
+  add(new THREE.BoxGeometry(2.9, 1.3, 2.9), wall, 1.05); // vägg
+  if (a === 1) {
+    // Korsvirke: mörka knutar i hörnen och en bjälke mitt på väggen.
+    for (const [x, z] of [[-1.45, -1.45], [1.45, -1.45], [-1.45, 1.45], [1.45, 1.45]]) {
+      add(new THREE.BoxGeometry(0.16, 1.3, 0.16), PALETTE.woodDark, 1.05).position.set(x, 1.05, z);
+    }
+    add(new THREE.BoxGeometry(2.96, 0.1, 2.96), PALETTE.woodDark, 1.1);
+  }
+  add(new THREE.BoxGeometry(3.05, 0.18, 3.05), a >= 2 ? stoneDark : PALETTE.woodDark, 1.75); // takfot
+  if (a >= 2) {
+    // Krenelering runt takfoten och fyra hörntorn med spiror.
+    for (let i = 0; i < 8; i++) {
+      const t = -1.35 + (i * 2.7) / 7;
+      for (const [x, z] of [[t, -1.45], [t, 1.45], [-1.45, t], [1.45, t]]) add(new THREE.BoxGeometry(0.2, 0.2, 0.2), stone, 1.94).position.set(x, 1.94, z);
+    }
+    for (const [x, z] of [[-1.55, -1.55], [1.55, -1.55], [-1.55, 1.55], [1.55, 1.55]]) {
+      add(new THREE.CylinderGeometry(0.34, 0.38, 2.3, 8), stone, 1.55).position.set(x, 1.55, z);
+      add(new THREE.ConeGeometry(0.44, 0.7, 8), team, 3.05).position.set(x, 3.05, z);
+    }
+  }
   const roof = add(new THREE.ConeGeometry(2.25, 1.5, 4), team, 2.55); // tak i lagfärg
   roof.rotation.y = Math.PI / 4;
-  add(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 5), PALETTE.woodDark, 3.6); // flaggstång
-  const flag = add(new THREE.BoxGeometry(0.6, 0.38, 0.04), team, 4.0);
-  flag.position.x = 0.3;
+  const poleH = a >= 2 ? 1.8 : 1.3;
+  add(new THREE.CylinderGeometry(0.05, 0.05, poleH, 5), PALETTE.woodDark, 3.25 + poleH / 2); // flaggstång
+  const flag = add(new THREE.BoxGeometry(a >= 2 ? 0.85 : 0.6, a >= 2 ? 0.5 : 0.38, 0.04), team, 3.25 + poleH - 0.25);
+  flag.position.x = a >= 2 ? 0.42 : 0.3;
   return g;
 }

@@ -2,6 +2,8 @@
 
 export type UnitKind =
   | 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'knight' | 'dummy'
+  // Borgtidens uppgraderingar av linjerna (som i AoE2): enheterna byter typ när uppgraderingen är klar.
+  | 'longswordsman' | 'pikeman' | 'crossbowman' | 'eliteSkirmisher' | 'lightCavalry'
   // Djur (som i AoE2): får (går att ta och flytta), hjortar (flyr, spejaren kan driva dem), vildsvin (slår tillbaka).
   | 'sheep' | 'deer' | 'boar';
 
@@ -90,6 +92,32 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 10, attackType: 'melee', range: 0.3, cooldown: 1.8, armor: { melee: 2, pierce: 2 },
     aggro: 6, sight: 5, cost: { food: 60, gold: 75 }, trainTime: 24, age: 'castle',
   },
+  // --- Borgtidens linjeuppgraderingar (forskas i produktionsbyggnaden, som i AoE2). Samma kostnad som grundmodellen. ---
+  longswordsman: {
+    name: 'Långsvärdsman', plural: 'långsvärdsmän', icon: '⚔️', class: 'infantry', hp: 60, speed: 2.4, radius: 0.31,
+    damage: 9, attackType: 'melee', range: 0.35, cooldown: 1.3, armor: { melee: 1, pierce: 1 },
+    aggro: 6, sight: 6, cost: { food: 50, gold: 20 }, trainTime: 14, age: 'castle',
+  },
+  pikeman: {
+    name: 'Pikenerare', plural: 'pikenerare', icon: '🔱', class: 'infantry', hp: 55, speed: 2.5, radius: 0.3,
+    damage: 4, attackType: 'melee', range: 0.55, cooldown: 1.5, armor: { melee: 0, pierce: 0 },
+    bonus: { cavalry: 22 }, aggro: 6, sight: 6, cost: { food: 35, wood: 25 }, trainTime: 12, age: 'castle',
+  },
+  crossbowman: {
+    name: 'Armborstskytt', plural: 'armborstskyttar', icon: '🏹', class: 'archer', hp: 35, speed: 2.3, radius: 0.28,
+    damage: 5, attackType: 'pierce', range: 5, cooldown: 2, armor: { melee: 0, pierce: 0 },
+    projectileSpeed: 11, aggro: 7, sight: 8, cost: { wood: 25, gold: 45 }, trainTime: 15, age: 'castle',
+  },
+  eliteSkirmisher: {
+    name: 'Elitkastare', plural: 'elitkastare', icon: '🎯', class: 'archer', hp: 35, speed: 2.4, radius: 0.28,
+    damage: 3, attackType: 'pierce', range: 5, cooldown: 2.4, armor: { melee: 0, pierce: 4 },
+    bonus: { archer: 4 }, projectileSpeed: 9, aggro: 7, sight: 8, cost: { food: 25, wood: 35 }, trainTime: 14, age: 'castle',
+  },
+  lightCavalry: {
+    name: 'Lätt ryttare', plural: 'lätta ryttare', icon: '🐎', class: 'cavalry', hp: 60, speed: 3.9, radius: 0.37,
+    damage: 7, attackType: 'melee', range: 0.3, cooldown: 2, armor: { melee: 0, pierce: 2 },
+    aggro: 6, sight: 10, cost: { food: 80 }, trainTime: 15, age: 'castle',
+  },
   // --- Djur. Ägs av ingen (GAIA) tills en spelare hittar fåren. Räknas inte i befolkningen. ---
   // Får: långsamma, ägs av den som hittar dem och kan flyttas hem till stadshuset (som i AoE2).
   sheep: {
@@ -122,6 +150,8 @@ export const isMilitary = (kind: UnitKind): boolean => {
   return c !== 'villager' && c !== 'animal' && kind !== 'dummy';
 };
 export const isAnimal = (kind: UnitKind): boolean => UNIT_TYPES[kind].class === 'animal';
+/** Spejarlinjen (spejare och lätt ryttare): kan autospana. */
+export const isScoutLine = (kind: UnitKind): boolean => kind === 'scout' || kind === 'lightCavalry';
 
 /** Ägare för djur som ingen har hittat (naturen). */
 export const GAIA = -1;
@@ -202,7 +232,11 @@ export type TechId =
   | 'feudalAge' | 'castleAge' | 'imperialAge'
   | 'loom' | 'wheelbarrow' | 'handCart'
   | 'doubleBitAxe' | 'bowSaw' | 'horseCollar' | 'heavyPlow'
-  | 'goldMining' | 'goldShaft' | 'stoneMining' | 'stoneShaft';
+  | 'goldMining' | 'goldShaft' | 'stoneMining' | 'stoneShaft'
+  // Smedjans borgtidsnivå
+  | 'ironCasting' | 'chainMail' | 'chainBarding' | 'bodkinArrow' | 'leatherArmor'
+  // Linjeuppgraderingar i produktionsbyggnaderna (borgtiden)
+  | 'longswordsmanUp' | 'pikemanUp' | 'crossbowmanUp' | 'eliteSkirmisherUp' | 'lightCavalryUp';
 
 export interface TechDef {
   name: string;
@@ -235,6 +269,8 @@ export interface TechDef {
   meleeArmor?: number;
   pierceArmor?: number;
   range?: number;
+  /** Linjeuppgradering: alla enheter av typen `from` blir `to` (ny modell, nytt namn, nya värden), och byggnaden tränar `to`. */
+  upgrade?: { from: UnitKind; to: UnitKind };
 }
 
 // Kostnader som i AoE2, tider ungefär halva AoE2:s (som enheternas), före tempot.
@@ -264,7 +300,45 @@ export const TECHS: Record<TechId, TechDef> = {
   scaleBarding: { name: 'Hästpansar', icon: '🐎', help: '+1/+1 rustning för ryttare', cost: { food: 150 }, time: 23, age: 'feudal', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
   fletching: { name: 'Fjäderpilar', icon: '🪶', help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 100, gold: 50 }, time: 15, age: 'feudal', classes: ['archer'], attack: 1, range: 1 },
   paddedArmor: { name: 'Vadderad jacka', icon: '🧥', help: '+1/+1 rustning för skyttar', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
+  // Smedjan (borgtiden), kräver feodaltidens steg
+  ironCasting: { name: 'Gjutjärn', icon: '🔨', help: '+1 närstridsskada för fotfolk och ryttare', cost: { food: 220, gold: 120 }, time: 38, age: 'castle', requiresTech: 'forging', classes: ['infantry', 'cavalry'], attack: 1, meleeOnly: true },
+  chainMail: { name: 'Ringbrynja', icon: '⛓️', help: '+1/+1 rustning för fotfolk', cost: { food: 200, gold: 100 }, time: 28, age: 'castle', requiresTech: 'scaleMail', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
+  chainBarding: { name: 'Ringpansar för häst', icon: '🛡️', help: '+1/+1 rustning för ryttare', cost: { food: 250, gold: 150 }, time: 30, age: 'castle', requiresTech: 'scaleBarding', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
+  bodkinArrow: { name: 'Pansarpilar', icon: '🎯', help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 200, gold: 100 }, time: 18, age: 'castle', requiresTech: 'fletching', classes: ['archer'], attack: 1, range: 1 },
+  leatherArmor: { name: 'Läderrustning', icon: '🦺', help: '+1/+1 rustning för skyttar', cost: { food: 150, gold: 150 }, time: 28, age: 'castle', requiresTech: 'paddedArmor', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
+  // Linjeuppgraderingar (borgtiden). Alla enheter i linjen byter modell, namn och värden.
+  longswordsmanUp: { name: 'Långsvärdsman', icon: '⚔️', help: 'Svärdsmän blir långsvärdsmän: 60 hälsa, 9 skada, 1/1 rustning. Gäller också de som redan finns.', cost: { food: 200, gold: 65 }, time: 23, age: 'castle', upgrade: { from: 'swordsman', to: 'longswordsman' } },
+  pikemanUp: { name: 'Pikenerare', icon: '🔱', help: 'Spjutbärare blir pikenerare: 55 hälsa, 4 skada, +22 mot ryttare, längre pik. Gäller också de som redan finns.', cost: { food: 215, gold: 90 }, time: 23, age: 'castle', upgrade: { from: 'spearman', to: 'pikeman' } },
+  crossbowmanUp: { name: 'Armborstskytt', icon: '🏹', help: 'Bågskyttar blir armborstskyttar: 35 hälsa, 5 skada, räckvidd 5. Gäller också de som redan finns.', cost: { food: 125, gold: 75 }, time: 18, age: 'castle', upgrade: { from: 'archer', to: 'crossbowman' } },
+  eliteSkirmisherUp: { name: 'Elitkastare', icon: '🎯', help: 'Kastare blir elitkastare: 35 hälsa, +4 mot skyttar, 0/4 rustning, räckvidd 5. Gäller också de som redan finns.', cost: { wood: 230, gold: 130 }, time: 25, age: 'castle', upgrade: { from: 'skirmisher', to: 'eliteSkirmisher' } },
+  lightCavalryUp: { name: 'Lätt ryttare', icon: '🐎', help: 'Spejare blir lätta ryttare: 60 hälsa, 7 skada, synvidd 10. Gäller också de som redan finns.', cost: { food: 150, gold: 50 }, time: 23, age: 'castle', upgrade: { from: 'scout', to: 'lightCavalry' } },
 };
+
+/** Typen som spelaren tränar och har i stället för `kind`, med linjeuppgraderingarna. */
+export function upgradedKind(kind: UnitKind, techs: ReadonlySet<TechId>): UnitKind {
+  let k = kind;
+  for (let guard = 0; guard < 4; guard++) {
+    let next: UnitKind | null = null;
+    for (const id of techs) {
+      const up = TECHS[id].upgrade;
+      if (up && up.from === k) next = up.to;
+    }
+    if (!next) break;
+    k = next;
+  }
+  return k;
+}
+
+/** Grundtypen i linjen (det byggnaden har i sin lista), t.ex. långsvärdsman → svärdsman. */
+export function baseKind(kind: UnitKind): UnitKind {
+  let k = kind;
+  for (let guard = 0; guard < 4; guard++) {
+    const up = Object.values(TECHS).find((t) => t.upgrade?.to === k)?.upgrade;
+    if (!up) break;
+    k = up.from;
+  }
+  return k;
+}
 
 /** Vad varje byggnad forskar fram. Stadshusets epoker visas bara en i taget (nästa). */
 export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
@@ -272,7 +346,10 @@ export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
   lumber: ['doubleBitAxe', 'bowSaw'],
   mill: ['horseCollar', 'heavyPlow'],
   mine: ['goldMining', 'goldShaft', 'stoneMining', 'stoneShaft'],
-  blacksmith: ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor'],
+  blacksmith: ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor', 'ironCasting', 'chainMail', 'chainBarding', 'bodkinArrow', 'leatherArmor'],
+  barracks: ['longswordsmanUp', 'pikemanUp'],
+  archery: ['crossbowmanUp', 'eliteSkirmisherUp'],
+  stable: ['lightCavalryUp'],
 };
 
 /** En enhets värden med spelarens uppgraderingar. */

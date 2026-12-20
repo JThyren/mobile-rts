@@ -8,7 +8,7 @@ import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
 import {
-  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal,
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind,
 } from '../sim/defs';
@@ -106,7 +106,7 @@ export class Controller {
       if (settings.tcAutoStart) this.issue({ type: 'setAuto', unitIds: [], owner: PLAYER, producerId: tc.id, on: true });
     }
     if (settings.autoScoutStart) {
-      const scout = this.world.units.find((u) => u.owner === PLAYER && u.kind === 'scout');
+      const scout = this.world.units.find((u) => u.owner === PLAYER && isScoutLine(u.kind));
       if (scout) this.issue({ type: 'autoScout', unitIds: [scout.id], on: true });
     }
   }
@@ -115,7 +115,7 @@ export class Controller {
 
   /** De markerade spejarna. */
   selectedScouts(): Unit[] {
-    return this.selectedUnits().filter((u) => u.kind === 'scout');
+    return this.selectedUnits().filter((u) => isScoutLine(u.kind));
   }
 
   /** Autospanar alla markerade spejare? */
@@ -540,8 +540,9 @@ export class Controller {
       const hint = this.peekBuilding !== null ? '' : TRAINS[p.kind] ? ' – tryck på marken för samlingsplats' : '';
       return `${icon} ${name}${hint}${tcInfo}`;
     }
-    const what = first.unit ? UNIT_TYPES[first.unit].name : TECHS[first.tech!].name;
-    const time = first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time;
+    const kind = first.unit ? this.world.trainKind(PLAYER, first.unit) : null;
+    const what = kind ? UNIT_TYPES[kind].name : TECHS[first.tech!].name;
+    const time = kind ? UNIT_TYPES[kind].trainTime : TECHS[first.tech!].time;
     const pop = this.pop();
     const housed = first.unit && pop.used >= pop.cap;
     const more = st.queue.length > 1 ? ` · ${st.queue.length - 1} till i kö` : '';

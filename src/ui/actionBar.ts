@@ -160,7 +160,8 @@ export class ActionBar {
       this.baseKey = base;
       this.page = null;
     }
-    const key = `${base}|${this.page}`;
+    // Antal klara uppgraderingar ingår: en linjeuppgradering byter knappen (långsvärdsman i stället för svärdsman).
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -353,7 +354,8 @@ export class ActionBar {
         const out: Slot[] = [];
         if (p?.done) {
           for (const u of TRAINS[p.kind] ?? []) {
-            const d = UNIT_TYPES[u];
+            // Med linjeuppgraderingen tränas den uppgraderade typen (namn och ikon därifrån).
+            const d = UNIT_TYPES[this.ctrl.world_().trainKind(0, u)];
             out.push({ id: `train:${u}`, icon: d.icon, label: d.name, cost: d.cost, action: () => this.ctrl.train(u) });
           }
           const next = this.ctrl.world_().nextAge(0);
@@ -361,7 +363,9 @@ export class ActionBar {
             const d = TECHS[t];
             // Epoker: bara nästa (som i AoE2). I sista epoken ingen.
             if (d.advance && d.advance !== next) continue;
-            out.push({ id: `tech:${t}`, icon: d.icon, label: d.name, cost: d.cost, action: () => this.ctrl.research(t) });
+            // Klar linjeuppgradering försvinner (som i AoE2) – träningsknappen visar redan den nya enheten.
+            if (d.upgrade && this.ctrl.world_().techs[0].has(t)) continue;
+            out.push({ id: `tech:${t}`, icon: d.icon, label: d.upgrade ? `⬆ ${d.name}` : d.name, cost: d.cost, action: () => this.ctrl.research(t) });
           }
           if (p.kind === 'market') {
             for (const r of TRADEABLES) out.push({ id: `sell:${r}`, icon: RESOURCES[r].icon, label: 'Sälj', cost: {}, action: () => this.ctrl.trade(r, 'sell') });
@@ -476,7 +480,7 @@ export class ActionBar {
       queue.forEach((q, i) => {
         const el = document.createElement('button');
         el.className = 'queue-item';
-        el.innerHTML = `<span class="icon">${q.unit ? UNIT_TYPES[q.unit].icon : TECHS[q.tech!].icon}</span><span class="qbar"></span>`;
+        el.innerHTML = `<span class="icon">${q.unit ? UNIT_TYPES[world.trainKind(0, q.unit)].icon : TECHS[q.tech!].icon}</span><span class="qbar"></span>`;
         onTap(el, () => this.ctrl.cancelQueue(i));
         this.queueRow.appendChild(el);
       });
@@ -488,7 +492,7 @@ export class ActionBar {
       // Fältet längst ner (direkt-läget): kön ovanför. Korshårsläget: fältet sitter högt, kön under.
       this.queueRow.style.top = directScheme() || gridLayout() ? `${r.top - rowMetrics().queueUp}px` : `${r.bottom + 8}px`;
       const first = queue[0];
-      const time = first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time;
+      const time = first.unit ? UNIT_TYPES[world.trainKind(0, first.unit)].trainTime : TECHS[first.tech!].time;
       const bar = this.queueRow.querySelector<HTMLElement>('.qbar');
       if (bar) bar.style.width = `${Math.min(100, (st.progress / time) * 100)}%`;
     }

@@ -198,7 +198,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Borgtiden (III) | 800 mat · 200 guld | 80 s | 2 av: skyttebana, stall, smedja, marknad |
 | Imperietiden (IV) | 1000 mat · 800 guld | 95 s | 2 av borgtidens byggnader (borg, kloster, universitet, belägringsverkstad) – **finns inte än**, så låst ("kommer senare") |
 
-- **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana, stall, smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare.
+- **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana, stall, smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare, linjeuppgraderingarna i kasern/skyttebana/stall och smedjans andra nivå (se *Borgtiden* nedan).
 - **Låsta knappar** är grå med 🔒 och vad som saknas under namnet ("🔒 Feodaltiden", "🔒 Kvarn", "🔒 1/2 byggn."). Ett tryck visar en rad överst, t.ex. "Skyttebana: kräver feodaltiden".
 - **Texter:** "Du har avancerat till feodaltiden!" som stor banderoll (tid i ⚙ Match). Under minikartan: "Mörka tiden · 3:12", och medan nästa epok forskas "Mörka tiden → Feodaltiden 45 % · 3:12" med en stapel. Klar uppgradering: "🛒 Skottkärra klar".
 - **Ekonomiuppgraderingar** (kostnader och effekter som AoE2):
@@ -307,7 +307,7 @@ Uppmätt (1 mot 1): spjutbärare slår spejare på ca 3 s · spejare slår bågs
 Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare och 3 mot 5 bågskyttar utan förluster – men två spjutbärare (halva kostnaden) slår den utan förluster.
 - **Obalans att lösa:** bågskyttar förlorar mot svärdsmän även 5 mot 5, eftersom de inte backar undan ("kitar"). Förslag: skyttar backar automatiskt från närstridare inom ~1,5 rutor, eller bonus mot fotfolk.
 
-- **Linjer som kommer med epokerna** (egna namn, bara grundmodellerna är byggda; epokerna låser grundmodellerna, uppgraderingarna i linjerna kommer senare):
+- **Linjer som kommer med epokerna** (egna namn; borgtidens steg är byggda, se *Borgtiden* nedan, sista epokens steg kommer senare):
   - Tunga ryttarlinjen: Pansarryttare (borg) → Kyrassiär (sista epoken) → Gardesryttare (sista epoken).
   - Ryttarlinjen: Spejare → (feodal: blir automatiskt en lite bättre spejare) → Lätt ryttare (borg) → Stormryttare (sista epoken).
   - Skyttelinjen: Bågskytt → Armborstskytt (borg) → Tung armborstskytt (sista epoken).
@@ -323,6 +323,33 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 | 🐎 Hästpansar | +1/+1 rustning ryttare | 150 mat | 23 s |
 | 🪶 Fjäderpilar | +1 skada, +1 räckvidd skyttar | 100 mat · 50 guld | 15 s |
 | 🧥 Vadderad jacka | +1/+1 rustning skyttar | 100 mat | 20 s |
+
+### Borgtiden (byggt – som i AoE2 DE)
+Ägaren ville att borgtiden ska fungera som i AoE2 DE: enheter uppgraderas i produktionsbyggnaden och **byter modell** (inte bara siffror som smedjans uppgraderingar), och byggnaderna byter utseende med epoken.
+- **Linjeuppgraderingar** forskas i produktionsbyggnaden (knappen har ⬆ framför namnet). När den är klar **byter alla enheter i linjen typ** – ny modell, nytt namn, nya värden, också de som redan står ute (som i AoE2). Skadan en enhet tagit följer med: den får uppgraderingens extra hälsa, inte full hälsa. Byggnaden tränar sedan den nya typen (samma kostnad), också det som redan låg i kön. Klar uppgradering försvinner ur fältet. Spejarens autospaning fungerar också för lätt ryttare. Meddelande: "⚔️ Långsvärdsman klar – 6 uppgraderade".
+
+| Uppgradering | Byggnad | Kostnad (AoE2 DE) | Tid | Ny enhet: liv, skada, räckvidd, rustning, annat |
+|---|---|---|---|---|
+| ⚔️ Långsvärdsman | kasern | 200 mat · 65 guld | 23 s | 60 · 9 · närstrid · 1/1 (svärdsman 50 · 6 · 0/1) |
+| 🔱 Pikenerare | kasern | 215 mat · 90 guld | 23 s | 55 · 4, **+22 mot ryttare** · 0,55 · 0/0 (spjutbärare 45 · 3 +14) |
+| 🏹 Armborstskytt | skyttebana | 125 mat · 75 guld | 18 s | 35 · 5 · 5 · 0/0, ser 8 (bågskytt 30 · 4 · 4) |
+| 🎯 Elitkastare | skyttebana | 230 trä · 130 guld | 25 s | 35 · 3, **+4 mot skyttar** · 5 · 0/4 (kastare 30 · 2 +3 · 4 · 0/3) |
+| 🐎 Lätt ryttare | stall | 150 mat · 50 guld | 23 s | 60 · 7 · närstrid · 0/2, fart 3,9, ser 10 (spejare 45 · 3) |
+
+- Uppmätt (1 mot 1 om inget annat sägs): långsvärdsman slår svärdsman · pikenerare slår pansarryttare på ca 6 s · pansarryttare slår långsvärdsman · 5 armborstskyttar slår 5 bågskyttar utan förluster · 5 elitkastare slår 5 armborstskyttar utan förluster · 3 långsvärdsmän slår 5 armborstskyttar som inte backar (samma obalans som tidigare) · 2 lätta ryttare slår 3 armborstskyttar.
+- **Smedjans andra nivå** (borgtiden, kräver första nivån, kostnader som AoE2 DE, tider halva):
+
+| Uppgradering | Kräver | Effekt | Kostnad | Tid |
+|---|---|---|---|---|
+| 🔨 Gjutjärn | härdat stål | +1 närstridsskada fotfolk och ryttare | 220 mat · 120 guld | 38 s |
+| ⛓️ Ringbrynja | fjällbrynja | +1/+1 rustning fotfolk | 200 mat · 100 guld | 28 s |
+| 🛡️ Ringpansar för häst | hästpansar | +1/+1 rustning ryttare | 250 mat · 150 guld | 30 s |
+| 🎯 Pansarpilar | fjäderpilar | +1 skada, +1 räckvidd skyttar | 200 mat · 100 guld | 18 s |
+| 🦺 Läderrustning | vadderad jacka | +1/+1 rustning skyttar | 150 mat · 150 guld | 28 s |
+
+- **Nya modeller:** långsvärdsman (lite större) med ringbrynja, axelskydd, hjälm med nässkydd, långt svärd och sköld i lagfärg med metallband · pikenerare med bröstharnesk, morionhjälm med brätte och kam, mycket lång pik med vimpel i lagfärg · armborstskytt med sallad, axelskydd i läder, armborst och bultkoger · elitkastare med metallhätta, stor sköld med kant i lagfärg och fyra kastspjut · lätt ryttare på grå häst med sadeltäcke och mantel i lagfärg, spetshjälm och lans med vimpel. Modellen byts direkt när uppgraderingen blir klar.
+- **Byggnaderna byter utseende med epoken** (alla spelarens byggnader på en gång, som i AoE2, och spökbyggnaden): *mörka tiden* trä; *feodaltiden* kalkat korsvirke, stensockel, vimpel i lagfärg på taket, 5 % större; *borgtiden* stenväggar, hög sockel, hörnkedjor i mörk sten, fana i lagfärg med guldkant, 10 % större och högre väggar på de militära byggnaderna. **Stadshuset:** feodaltiden korsvirke med knutar och högre stenfot, borgtiden sten med krenelering, fyra hörntorn med spiror i lagfärg och större fana.
+- **Kvar i borgtiden** (som i AoE2 DE): borg, kloster med munk, universitet, belägringsverkstad (murbräcka, slunga), riddarlinjens hästbågskytt, stadshusets borgtidsteknik, murar och portar. När två av borgtidens byggnader finns låses imperietiden upp.
 
 - **Marknaden** (som i AoE2): sälj eller köp mat/trä/sten i partier om 100 mot guld. Startpris 100 guld per parti, priserna gemensamma för alla spelare. Varje köp höjer priset med 6, varje försäljning sänker det med 6 (25–400). Säljer man får man 70 % av priset. Knapparna visar aktuell kurs, t.ex. "100→70🪙" och "100🪙→100".
 - Modeller: svärdsman med svärd och rund sköld; spjutbärare med långt spjut, spetsig hjälm och smal sköld; bågskytt med luva, båge och koger (rycker bakåt när den skjuter); kastare med läderhätta, kastspjut i handen och på ryggen och liten flätad sköld (kastspjuten syns i luften); spejare till häst med lätt lans (benen galopperar); pansarryttare på mörk häst med täcke i lagfärg och pannplåt, ryttare i plåt med tunnhjälm och plym, lång lans och sköld (lite större än spejaren). Smedjan är en stenbyggnad med stor skorsten, glöd från ässjan, städ och vattenho.
@@ -419,6 +446,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, snäpp vid placering, stor avmarkera-knapp (kö-knappen togs bort igen) | 🟡 Byggd – testas |
 | **M2f** | Större karta (120×120), kontrollgrupper (borttagna igen, ersatta av ⚔️ arméknapp), Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
 | **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers, 🧭 autospaning för spejaren, styrsystemet Korshår + panorera med höger tumme | 🟡 Byggd – testas |
+| **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · kvar: borg, kloster, universitet, belägringsverkstad |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | 🟡 Första kartypen (Slätten) byggd, recept och fler kartyper kvar |
 

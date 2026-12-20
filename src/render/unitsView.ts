@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { UNIT_TYPES, BUILDING_TYPES, RESOURCES, CARRY_CAPACITY, FARM_FOOD, type BuildingKind, type UnitKind, type ResourceKind } from '../sim/defs';
+import { UNIT_TYPES, BUILDING_TYPES, RESOURCES, CARRY_CAPACITY, FARM_FOOD, ageIndex, type Age, type BuildingKind, type UnitKind, type ResourceKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
 import type { Building, World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
@@ -69,6 +69,57 @@ const GEO = {
   kLance: new THREE.CylinderGeometry(0.02, 0.025, 1.3, 5).rotateX(1.35).translate(0.18, 0.85, 0.32),
   kLanceTip: new THREE.ConeGeometry(0.035, 0.14, 4).rotateX(1.35 - Math.PI).translate(0.18, 0.99, 0.97),
   kShield: new THREE.BoxGeometry(0.04, 0.3, 0.2).translate(-0.17, 0.72, 0.0),
+  // --- Borgtidens uppgraderade modeller (byts in när linjeuppgraderingen är klar) ---
+  // Långsvärdsman: ringbrynja, axelskydd, hjälm med nässkydd, långt svärd och sköld med lagfärg.
+  mailSkirt: new THREE.CylinderGeometry(0.2, 0.24, 0.2, 7).translate(0, 0.1, 0),
+  pauldrons: mergeGeometries([
+    new THREE.SphereGeometry(0.08, 5, 3).scale(1, 0.7, 1).translate(-0.17, 0.48, 0),
+    new THREE.SphereGeometry(0.08, 5, 3).scale(1, 0.7, 1).translate(0.17, 0.48, 0),
+  ]),
+  nasalHelm: mergeGeometries([
+    new THREE.CylinderGeometry(0.12, 0.135, 0.16, 7).translate(0, 0.66, 0),
+    new THREE.ConeGeometry(0.12, 0.1, 7).translate(0, 0.79, 0),
+    new THREE.BoxGeometry(0.025, 0.1, 0.03).translate(0, 0.6, 0.13),
+  ]),
+  longBlade: new THREE.BoxGeometry(0.055, 0.6, 0.022).translate(0.24, 0.6, 0.14),
+  longGuard: new THREE.BoxGeometry(0.22, 0.04, 0.05).translate(0.24, 0.3, 0.14),
+  pommel: new THREE.SphereGeometry(0.035, 5, 3).translate(0.24, 0.2, 0.14),
+  heaterShield: new THREE.BoxGeometry(0.05, 0.42, 0.26).translate(-0.22, 0.32, 0.06),
+  shieldBand: new THREE.BoxGeometry(0.055, 0.08, 0.27).translate(-0.22, 0.38, 0.06),
+  // Pikenerare: bröstharnesk, morionhjälm med brätte, mycket lång pik som hålls med båda händerna.
+  cuirass: new THREE.CylinderGeometry(0.18, 0.19, 0.24, 7).translate(0, 0.32, 0),
+  morion: mergeGeometries([
+    new THREE.CylinderGeometry(0.2, 0.2, 0.025, 8).translate(0, 0.66, 0),
+    new THREE.SphereGeometry(0.12, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.66, 0),
+    new THREE.BoxGeometry(0.03, 0.08, 0.2).translate(0, 0.78, 0),
+  ]),
+  longPike: new THREE.CylinderGeometry(0.018, 0.02, 1.8, 4).rotateX(-0.08).translate(0.22, 0.82, 0.1),
+  longPikeTip: new THREE.ConeGeometry(0.045, 0.22, 4).rotateX(-0.08).translate(0.22, 1.82, 0.02),
+  pikePennant: new THREE.BoxGeometry(0.01, 0.12, 0.18).translate(0.22, 1.58, -0.08),
+  // Armborstskytt: sallad (hjälm), vadderad väst, armborst framför sig och bultkoger vid höften.
+  sallet: mergeGeometries([
+    new THREE.SphereGeometry(0.135, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.62, 0),
+    new THREE.ConeGeometry(0.06, 0.16, 4).rotateX(-Math.PI / 2).translate(0, 0.66, -0.17),
+  ]),
+  xbowStock: new THREE.BoxGeometry(0.06, 0.06, 0.42).translate(0.05, 0.42, 0.22),
+  xbowProd: new THREE.TorusGeometry(0.15, 0.022, 4, 10, Math.PI).rotateX(Math.PI / 2).translate(0.05, 0.44, 0.28),
+  boltCase: new THREE.BoxGeometry(0.08, 0.22, 0.08).translate(0.19, 0.24, -0.06),
+  // Elitkastare: läderharnesk, metallhätta, stor rund sköld med lagfärgad kant, fler spjut.
+  eliteCap: mergeGeometries([
+    new THREE.SphereGeometry(0.135, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.62, 0),
+    new THREE.CylinderGeometry(0.15, 0.15, 0.02, 8).translate(0, 0.62, 0),
+  ]),
+  bigBuckler: new THREE.CylinderGeometry(0.18, 0.18, 0.035, 9).rotateZ(Math.PI / 2).translate(-0.21, 0.34, 0.06),
+  bucklerRim: new THREE.TorusGeometry(0.18, 0.022, 4, 12).rotateY(Math.PI / 2).translate(-0.23, 0.34, 0.06),
+  // Lätt ryttare: grå häst, sadeltäcke och mantel i lagfärg, hjälm med spets, lans med vimpel.
+  saddleCloth: new THREE.BoxGeometry(0.32, 0.16, 0.36).translate(0, 0.5, -0.04),
+  cape: new THREE.BoxGeometry(0.2, 0.3, 0.04).rotateX(0.25).translate(0, 0.7, -0.17),
+  spikeHelm: mergeGeometries([
+    new THREE.SphereGeometry(0.114, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.97, -0.04),
+    new THREE.ConeGeometry(0.035, 0.12, 4).translate(0, 1.12, -0.04),
+  ]),
+  lcLance: new THREE.CylinderGeometry(0.016, 0.018, 1.2, 4).rotateX(1.2).translate(0.17, 0.88, 0.22),
+  pennant: new THREE.BoxGeometry(0.01, 0.1, 0.16).translate(0.17, 1.1, -0.2),
   // --- Djur ---
   // Får: ullig kropp, mörkt huvud, korta ben. Halsband i lagfärg när fåret har en ägare.
   wool: new THREE.DodecahedronGeometry(0.2, 0).scale(1, 0.85, 1.35).translate(0, 0.3, -0.02),
@@ -126,6 +177,7 @@ const MAT = {
   post: lambert(PALETTE.woodDark),
   horse: lambert(0x8a5a3a),
   horseDark: lambert(0x4a3424),
+  horseGrey: lambert(0xb9b2a6),
   mane: lambert(0x3b2a1e),
   leather: lambert(0x7a5634),
   arrow: lambert(0x5a4632),
@@ -164,8 +216,9 @@ interface UnitObj {
   ring: THREE.Mesh;
   bar: HealthBar;
   carry?: THREE.Mesh;
-  /** Ägaren och kadaver-läget objektet skapades för (fåret byter färg, djuret faller). */
+  /** Ägaren, typen och kadaver-läget objektet skapades för (fåret byter färg, djuret faller, enheten uppgraderas). */
   owner: number;
+  kind: UnitKind;
   carcass: boolean;
 }
 
@@ -176,6 +229,8 @@ interface BuildingObj {
   /** Delar som snurrar när byggnaden är klar (kvarnens vingar). */
   spinners: THREE.Object3D[];
   bar: HealthBar;
+  /** Ägarens epok när modellen byggdes (byggnaderna byter utseende med epoken, som i AoE2). */
+  age: Age;
   /** Markeringsram på marken runt grunden (skapas när byggnaden markeras första gången). */
   sel?: THREE.Mesh;
   /** Åker: grödan (växer när den är klar, krymper när den skördas) och jorden. */
@@ -237,8 +292,8 @@ export class UnitsView {
     for (const u of this.world.units) {
       alive.add(u.id);
       let o = this.units.get(u.id);
-      if (o && (o.owner !== u.owner || o.carcass !== u.carcass)) {
-        // Fåret fick ny ägare (halsbandets färg) eller djuret dog: bygg om.
+      if (o && (o.owner !== u.owner || o.carcass !== u.carcass || o.kind !== u.kind)) {
+        // Fåret fick ny ägare (halsbandets färg), djuret dog eller enheten uppgraderades (ny modell): bygg om.
         this.root.remove(o.root);
         o = undefined;
       }
@@ -313,8 +368,13 @@ export class UnitsView {
     for (const b of this.world.buildings) {
       aliveB.add(b.id);
       let o = this.buildings.get(b.id);
+      if (o && o.age !== this.world.age[b.owner]) {
+        // Ägaren har avancerat: bygg om modellen i den nya epokens stil.
+        this.root.remove(o.root);
+        o = undefined;
+      }
       if (!o) {
-        o = createBuildingObj(b);
+        o = createBuildingObj(b, this.world.age[b.owner]);
         o.root.position.set(b.tx + b.size / 2, footprintHeight(this.world, b.tx, b.tz, b.size), b.tz + b.size / 2);
         this.buildings.set(b.id, o);
         this.root.add(o.root);
@@ -378,7 +438,7 @@ export class UnitsView {
       const z = p ? p.pz + (p.z - p.pz) * alpha : 0;
       m.visible = !!p && (p.owner === PLAYER || !this.sees || this.sees(x, z));
       if (!p || !m.visible) return;
-      m.geometry = p.shooter === 'skirmisher' || p.shooter === 'villager' ? GEO.javelin : GEO.arrow;
+      m.geometry = p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? GEO.javelin : GEO.arrow;
       const t = this.world.unitById(p.targetId);
       const done = Math.hypot(x - p.fromX, z - p.fromZ);
       const left = t ? Math.hypot(t.x - x, t.z - z) : 0;
@@ -430,7 +490,7 @@ export class UnitsView {
     this.ghostObj = null;
     this.ghostKind = kind;
     if (!kind) return;
-    const g = buildBuildingModel(kind, 0);
+    const g = buildBuildingModel(kind, 0, this.world.age[PLAYER]);
     const s = BUILDING_TYPES[kind].size;
     // Rutorna byggnaden täcker, som en platta.
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), MAT.ghostOk);
@@ -444,6 +504,7 @@ export class UnitsView {
 /** Hälsostapelns höjd per enhetstyp. */
 const BAR_Y: Record<UnitKind, number> = {
   villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, knight: 1.5, dummy: 1.05,
+  longswordsman: 1.2, pikeman: 1.85, crossbowman: 1.05, eliteSkirmisher: 1.05, lightCavalry: 1.35,
   sheep: 0.7, deer: 1.15, boar: 0.85,
 };
 
@@ -525,8 +586,51 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     add(GEO.javelinBack, MAT.tool);
     add(GEO.javelinBack.clone().translate(0.07, 0, 0), MAT.tool);
     add(GEO.buckler, MAT.straw);
-  } else if (kind === 'scout' || kind === 'knight') {
-    const horse = kind === 'knight' ? MAT.horseDark : MAT.horse;
+  } else if (kind === 'longswordsman') {
+    add(GEO.sBody, team);
+    add(GEO.mailSkirt, MAT.metal);
+    add(GEO.pauldrons, MAT.metal);
+    add(GEO.sHead, MAT.skin);
+    add(GEO.nasalHelm, MAT.metal);
+    add(GEO.longBlade, MAT.metal);
+    add(GEO.longGuard, MAT.metal);
+    add(GEO.pommel, MAT.metal);
+    add(GEO.heaterShield, team);
+    add(GEO.shieldBand, MAT.metal);
+    // Lite större än svärdsmannen.
+    for (const c of body.children) {
+      c.scale.multiplyScalar(1.08);
+      c.position.multiplyScalar(1.08);
+    }
+  } else if (kind === 'pikeman') {
+    add(GEO.sBody, team);
+    add(GEO.cuirass, MAT.metal);
+    add(GEO.sHead, MAT.skin);
+    add(GEO.morion, MAT.metal);
+    add(GEO.longPike, MAT.tool);
+    add(GEO.longPikeTip, MAT.metal);
+    add(GEO.pikePennant, team);
+  } else if (kind === 'crossbowman') {
+    add(GEO.aBody, team);
+    add(GEO.pauldrons, MAT.leather);
+    add(GEO.sHead, MAT.skin);
+    add(GEO.sallet, MAT.metal);
+    add(GEO.xbowStock, MAT.tool);
+    add(GEO.xbowProd, MAT.metal);
+    add(GEO.boltCase, MAT.leather);
+  } else if (kind === 'eliteSkirmisher') {
+    add(GEO.aBody, team);
+    add(GEO.pauldrons, MAT.leather);
+    add(GEO.sHead, MAT.skin);
+    add(GEO.eliteCap, MAT.metal);
+    add(GEO.javelinHand, MAT.tool);
+    add(GEO.javelinBack, MAT.tool);
+    add(GEO.javelinBack.clone().translate(0.07, 0, 0), MAT.tool);
+    add(GEO.javelinBack.clone().translate(-0.07, 0, 0), MAT.tool);
+    add(GEO.bigBuckler, MAT.straw);
+    add(GEO.bucklerRim, team);
+  } else if (kind === 'scout' || kind === 'knight' || kind === 'lightCavalry') {
+    const horse = kind === 'knight' ? MAT.horseDark : kind === 'lightCavalry' ? MAT.horseGrey : MAT.horse;
     add(GEO.horseBody, horse);
     add(GEO.horseNeck, horse);
     add(GEO.horseHead, horse);
@@ -555,6 +659,18 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     for (const c of body.children) {
       c.scale.multiplyScalar(1.12);
       c.position.multiplyScalar(1.12);
+    }
+  } else if (kind === 'lightCavalry') {
+    add(GEO.saddleCloth, team);
+    add(GEO.rider, MAT.metal);
+    add(GEO.cape, team);
+    add(GEO.riderHead, MAT.skin);
+    add(GEO.spikeHelm, MAT.metal);
+    add(GEO.lcLance, MAT.tool);
+    add(GEO.pennant, team);
+    for (const c of body.children) {
+      c.scale.multiplyScalar(1.05);
+      c.position.multiplyScalar(1.05);
     }
   } else if (kind === 'scout') {
     add(GEO.saddle, team);
@@ -597,12 +713,12 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     body.add(lie);
     bar.group.visible = false;
   }
-  return { root, body, ring, bar, carry, legs, owner, carcass };
+  return { root, body, ring, bar, carry, legs, owner, kind, carcass };
 }
 
-function createBuildingObj(b: Building): BuildingObj {
+function createBuildingObj(b: Building, age: Age): BuildingObj {
   const root = new THREE.Group();
-  const body = buildBuildingModel(b.kind, b.owner);
+  const body = buildBuildingModel(b.kind, b.owner, age);
   root.add(body);
   const bar = new HealthBar();
   bar.group.scale.setScalar(buildBarScale(b.kind));
@@ -616,7 +732,7 @@ function createBuildingObj(b: Building): BuildingObj {
   });
   const crops = body.getObjectByName('crops') ?? undefined;
   const soil = (body.getObjectByName('soil') as THREE.Mesh | undefined) ?? undefined;
-  return { root, body, roofs, spinners, bar, crops, soil };
+  return { root, body, roofs, spinners, bar, crops, soil, age };
 }
 
 const FARM_MAT = {
@@ -774,14 +890,15 @@ export function buildBarScale(kind: BuildingKind): number {
   return Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
 }
 
-function buildBuildingModel(kind: BuildingKind, owner: number): THREE.Group {
+function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'): THREE.Group {
   const team = TEAM_COLORS[owner] ?? TEAM_COLORS[0];
   const s = BUILDING_TYPES[kind].size;
   if (kind === 'farm') return buildFarmModel(s);
   const base = new Kit();
   foundation(base, s);
   const k = new Kit(base.g);
-  const sc = MODEL_SCALE[kind] ?? 1;
+  // Senare epoker: lite större byggnader (som i AoE2).
+  const sc = (MODEL_SCALE[kind] ?? 1) * (age === 'castle' || age === 'imperial' ? 1.1 : age === 'feudal' ? 1.05 : 1);
   k.g.scale.setScalar(sc);
   k.g.position.y = FOOT - FOOT * sc; // skalan ska inte lyfta byggnaden från foten
   switch (kind) {
@@ -801,9 +918,81 @@ function buildBuildingModel(kind: BuildingKind, owner: number): THREE.Group {
       buildMarket(k, team);
       break;
     default:
-      buildGeneric(k, kind, team);
+      buildGeneric(k, kind, team, age);
   }
+  applyAgeStyle(base, kind, team, age);
   return base.g;
+}
+
+// ---------- Epokernas stil (som i AoE2: alla byggnader byter utseende när spelaren avancerar) ----------
+// Mörka tiden: trä och halm. Feodaltiden: korsvirke med kalkade väggar, stensockel, vimpel på taket.
+// Borgtiden: stenväggar, hög sockel, hörnkedjor i sten och en fana i lagfärg.
+
+const AGE_STONE = 0xd6cdbb;
+const AGE_STONE_DARK = 0x8e8576;
+const AGE_PLASTER = 0xefe4c9;
+
+/** Väggfärger per epok: trä blir kalkat korsvirke i feodaltiden och sten i borgtiden. */
+function ageWallColor(color: number, age: Age): number {
+  const a = ageIndex(age);
+  if (a >= 2) {
+    if (color === C.wood || color === C.plaster || color === C.stone) return AGE_STONE;
+    if (color === C.woodDark || color === C.door) return color === C.door ? C.door : AGE_STONE_DARK;
+    return color;
+  }
+  if (a === 1 && color === C.wood) return AGE_PLASTER;
+  return color;
+}
+
+function applyAgeStyle(base: Kit, kind: BuildingKind, team: number, age: Age): void {
+  const a = ageIndex(age);
+  if (a === 0) return;
+  // Färga om väggarna (och det de visar när bygget är klart).
+  base.g.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const roofBox = new THREE.Box3();
+  base.g.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh) return;
+    if (m.userData.wall) {
+      const col = ((m.material as THREE.MeshLambertMaterial).color?.getHex?.() ?? 0) as number;
+      const next = ageWallColor(col, age);
+      if (next !== col) {
+        m.material = mat(next);
+        m.userData.finalMat = m.material;
+      }
+      box.expandByObject(m);
+    } else if (m.userData.roof && !m.parent?.userData.spin) roofBox.expandByObject(m);
+  });
+  if (box.isEmpty()) return;
+  const k = new Kit(base.g);
+  const w = box.max.x - box.min.x;
+  const d = box.max.z - box.min.z;
+  const cx = (box.min.x + box.max.x) / 2;
+  const cz = (box.min.z + box.max.z) / 2;
+  const wallTop = box.max.y;
+  // Stensockel runt väggarnas fot.
+  const plinthH = a >= 2 ? 0.26 : 0.15;
+  k.box(w + 0.1, plinthH, d + 0.1, a >= 2 ? C.rock : C.stone, cx, FOOT - 0.02, cz, 'wall');
+  if (a >= 2) {
+    // Hörnkedjor i mörk sten.
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      k.box(0.13, wallTop - FOOT, 0.13, AGE_STONE_DARK, cx + (sx * w) / 2, FOOT, cz + (sz * d) / 2, 'wall');
+    }
+  }
+  if (kind === 'house' && a < 2) return;
+  // Fana (borgtiden) eller vimpel (feodaltiden) i lagfärg ovanpå taket.
+  const top = roofBox.isEmpty() ? wallTop : roofBox.max.y;
+  const poleH = a >= 2 ? 0.85 : 0.5;
+  const px = roofBox.isEmpty() ? cx : (roofBox.min.x + roofBox.max.x) / 2;
+  const pz = roofBox.isEmpty() ? cz : (roofBox.min.z + roofBox.max.z) / 2;
+  k.box(0.045, poleH, 0.045, C.woodDark, px, top - 0.08, pz, 'roof');
+  if (a >= 2) {
+    k.box(0.42, 0.28, 0.03, team, px + 0.22, top + poleH - 0.38, pz, 'roof');
+    k.box(0.42, 0.05, 0.035, C.gold, px + 0.22, top + poleH - 0.12, pz, 'roof');
+  } else {
+    k.mesh(new THREE.ConeGeometry(0.1, 0.36, 3).rotateZ(-Math.PI / 2), team, px + 0.18, top + poleH - 0.18, pz, 'roof');
+  }
 }
 
 /** Hus: korsvirkesstuga med skorsten, dörr och tänt fönster. */
@@ -934,9 +1123,11 @@ const STYLES: Partial<Record<BuildingKind, Style>> = {
   tower: { wallH: 2.1, roof: 'pyramid', wall: PALETTE.stoneLight, roofH: 0.7 },
 };
 
-function buildGeneric(k: Kit, kind: BuildingKind, team: number): void {
+function buildGeneric(k: Kit, kind: BuildingKind, team: number, age: Age = 'dark'): void {
   const s = BUILDING_TYPES[kind].size;
-  const st = STYLES[kind] ?? { wallH: 0.7, roof: 'gable', wall: PALETTE.wood, roofH: 0.6 };
+  const st0 = STYLES[kind] ?? { wallH: 0.7, roof: 'gable', wall: PALETTE.wood, roofH: 0.6 };
+  // Senare epoker: högre väggar, så att stenen/korsvirket syns under taket.
+  const st = { ...st0, wallH: st0.wallH * (ageIndex(age) >= 2 ? 1.35 : ageIndex(age) === 1 ? 1.15 : 1) };
   const inset = s === 1 ? 0.2 : 0.35;
   const w = s - inset * 2;
   k.box(w, st.wallH, w, st.wall, 0, FOOT, 0, 'wall');
