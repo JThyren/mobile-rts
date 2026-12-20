@@ -106,6 +106,7 @@ export const SETTINGS = [
     help: 'Korshårsläget. Standard: vänster tumme ger order (Gå, Anfall, Samla …) precis som ett tryck på joystickytan, så båda tummarna kan ge order; utan markering markerar trycket det under korshåret. Ett tryck rakt på en egen enhet markerar den alltid. "Markera": trycket markerar alltid det under korshåret.',
   },
   { key: 'thumbTapSelect', section: 'Markering', label: 'Korshårsläget: tryck på enhet/byggnad markerar (båda tummarna)', type: 'toggle', default: true, help: 'Ett snabbt tryck rakt på en egen enhet eller byggnad markerar den, både på box-ytan och joystickytan (med villagers markerade gäller tryck på ofärdiga byggen och åkrar villagerna). Dubbeltryck markerar alla av samma sort på skärmen. Annars gäller ytornas vanliga tryck.' },
+  { key: 'crosshairOnlyUnits', section: 'Markering', label: 'Korshårsläget: enheter markeras bara med korshåret', type: 'toggle', default: true, help: 'Tryck på kartan eller med tummarna markerar aldrig en enhet som råkar ligga under fingret – bara korshåret markerar enheter (tryck på box- eller joystickytan, eller box). Byggnader under tummen markeras fortfarande om tumtrycket är på. Av = som förut.' },
   { key: 'deselectButton', section: 'Markering', label: 'Stor avmarkera-knapp', type: 'toggle', default: true, help: 'En stor ⊘-knapp vid vänster kant medan något är markerat.' },
   { key: 'deselectSize', section: 'Markering', label: 'Avmarkera-knappens storlek', type: 'range', min: 44, max: 96, step: 2, default: 64, unit: 'px' },
   { key: 'deselectY', section: 'Markering', label: 'Avmarkera-knappens höjd', type: 'range', min: 0.15, max: 0.85, step: 0.01, default: 0.35, help: 'Andel av skärmens höjd, räknat uppifrån (mitten av knappen).' },
@@ -286,7 +287,7 @@ export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
   camMode: J, camMaxSpeed: J, camCurve: J, camSmoothing: J,
   joyPlacement: J, joyRadius: J, joyDeadzone: J, joyZoneWidth: J, joyHaptics: J, joyTapOrder: J,
   zoneHeight: [...J, ...P], padWidth: [...C, ...P],
-  boxMode: [...C, ...P], boxGain: [...C, ...P], boxWorldAnchor: [...C, ...P], padTapAction: [...C, ...P], thumbTapSelect: [...C, ...P], padBoxMin: [...C, ...P],
+  boxMode: [...C, ...P], boxGain: [...C, ...P], boxWorldAnchor: [...C, ...P], padTapAction: [...C, ...P], thumbTapSelect: [...C, ...P], crosshairOnlyUnits: [...C, ...P], padBoxMin: [...C, ...P],
   leftThumbPlace: [...C, ...P], leftThumbPlaceMove: [...C, ...P],
   aimAssist: [...C, ...P], buildingAimAssist: [...C, ...P], directTaps: [...C, ...P], crossBarPlace: [...C, ...P], showZones: [...J, ...P],
 };
