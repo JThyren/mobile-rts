@@ -108,7 +108,6 @@ export const SETTINGS = [
 
   // --- Ordrar ---
   { key: 'tapMaxTime', section: 'Ordrar', label: 'Max tid för ett snabbt tryck', type: 'range', min: 0.15, max: 0.6, step: 0.05, default: 0.3, unit: 's', help: 'Gäller tryck på joystickytan, box-ytan och kartan. Längre = tryck som varar längre räknas ändå som tryck.' },
-  { key: 'contextLongPress', section: 'Ordrar', label: 'Långtryck för specialordrar', type: 'range', min: 0.2, max: 0.8, step: 0.05, default: 0.35, unit: 's' },
   { key: 'aimAssist', section: 'Ordrar', label: 'Sikthjälp (radie runt korshåret)', type: 'range', min: 0, max: 80, step: 2, default: 36, unit: 'px', help: 'Hur nära korshåret en fiende måste vara för att räknas som mål.' },
   {
     // Ny nyckel (var groundTapMode, groundTap, groundOrder) så att den nya standarden gäller även om gamla inställningar finns sparade.

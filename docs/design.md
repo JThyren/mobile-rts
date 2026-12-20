@@ -70,9 +70,9 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - ~~Expanderande markeringscirkel~~ – **struken**.
 
 ### Ordrar
-- **Kontextknapp** precis ovanför joysticken. Ikonen följer vad korshåret pekar på (svärd över fiende, yxa över träd, hacka över guld, stövel över mark). Tryck = order till korshåret.
+- ~~Kontextknapp ovanför joysticken~~ – **borttagen** (ägaren: den fyllde ingen funktion, eftersom både joystickytan och box-ytan ger order med ett snabbt tryck). Ordern till korshåret är fortfarande kontextberoende (anfall över fiende, samla över fyndighet, gå över mark, placera spökbyggnaden, samlingsplats från en byggnad). Reträtt och anfall-gå finns i soldaternas åtgärdsfält, Stopp likaså.
 - Snabbt tryck på joystickytan (utan dragning) = samma sak.
-- Långtryck på kontextknappen = cirkelmeny: gå utan att anfalla (reträtt), anfall-gå, patrullera, stopp.
+- ~~Långtryck på kontextknappen = cirkelmeny~~ – borttagen med knappen.
 - Tryck på box-ytan (vänster) = order när något är markerat (standard), så att båda tummarna kan trycka *Gå*.
 - Kvittens: kort vibration + markering på marken.
 - **Direkta tryck på kartan** finns som alternativ: tryck på egen enhet = markera, annars order dit.
@@ -89,7 +89,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 │                                                │
 │                       ┼                        │
 │                                                │
-│   (åtgärdsfält)                    [⚔ kontext] │
+│   (åtgärdsfält)                                │
 │   ┌──────────┐                    ┌──────────┐ │
 │   │ box-yta  │                    │ joystick │ │
 │   └──────────┘                    └──────────┘ │
@@ -122,7 +122,7 @@ Rutorna 1–4 under klockan låg där ägaren har tummen för joysticken, och h�
 1. Markera villager.
 2. Vänster tumme: tryck **Ekonomi** eller **Militär** → en **solfjäder** av byggnader fälls ut i tummens båge. Varje byggnad har alltid samma riktning (muskelminne). Låsta byggnader visas gråa.
 3. Höger tumme: spökbyggnaden sitter på korshåret, snäpper mot rutnätet, grön/röd för giltig plats. Styr kameran för att flytta den.
-4. Kontextknappen (hammare) placerar. Villagers går och bygger.
+4. Ett snabbt tryck på joystickytan eller box-ytan placerar. Villagers går och bygger.
 5. Spöket ligger kvar för fler av samma sort; ✕ med vänster tumme avslutar.
 - Med direkta tryck: tryck på kartan eller dra från solfjädern.
 - Direkt-läget: rad ovanför fältet (solfjädern blev trång i hörnet). Korshårsläget: solfjäder eller rad (inställning). Bygga utan att markera villager (närmaste lediga skickas)?
@@ -257,7 +257,7 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 ### Stadshuset: auto-produktion, smart samlingsplats och TC-kort (byggt – M2b del 2)
 Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är upptagna med armén.
 - **🔁 Auto-produktion** per stadshus (av/på i stadshusets fält, grön när den är på). Stadshuset köar en villager i taget när kön är tom, det finns plats i befolkningen och maten räcker – bara en åt gången så att resurser aldrig låses i kön. Manuellt köade saker går först. Inställning *Auto-produktion från start* (standard på).
-- **Samlingsplats som en Gå-order (ändrat, ägarens önskan):** med en produktionsbyggnad eller stadshuset markerat sätts samlingsplatsen precis som man ger en Gå-order – tryck på kartan (direkt-läget), eller tryck på joystickytan / box-ytan / kontextknappen (🚩 Samling) i korshårsläget. På en fyndighet börjar nya villagers samla, på ett **får/djur/kadaver** slaktar eller jagar de det (som att rallya till fåren i AoE2; är det slut tar de nästa i närheten), på en ledig **åker** odlar de. Egna enheter och byggnader under korshåret markeras fortfarande.
+- **Samlingsplats som en Gå-order (ändrat, ägarens önskan):** med en produktionsbyggnad eller stadshuset markerat sätts samlingsplatsen precis som man ger en Gå-order – tryck på kartan (direkt-läget), eller tryck på joystickytan / box-ytan i korshårsläget. På en fyndighet börjar nya villagers samla, på ett **får/djur/kadaver** slaktar eller jagar de det (som att rallya till fåren i AoE2; är det slut tar de nästa i närheten), på en ledig **åker** odlar de. Egna enheter och byggnader under korshåret markeras fortfarande.
 - ~~📍 Smart samlingsplats~~ – **borttagen ur spelet** (ägaren ville sätta samlingsplatsen själv). Stadshuset börjar utan samlingsplats, så nya villagers står vid stadshuset tills man rallyar dem (som i AoE2). Beskrivningen nedan gäller den gamla funktionen, som finns kvar i simuleringen men inte går att välja: knappen öppnar en rad: 🍖 Mat · 🪵 Trä · 🪙 Guld · 🪨 Sten · ✕ Ingen. Nya villagers går till den bästa fyndigheten av sorten (samma poäng som insamlingen: nära avlämning, kort väg, ingen trängsel) inom **14 rutor** från stadshuset, och hoppar över fyndigheter med en **synlig fiendesoldat inom 6 rutor** ("säker radie"). Hittas inget står villagern kvar vid stadshuset och texten "Inget säkert 🪵 nära" stiger upp. Knappen visar valet (ikon + namn).
 - **Manuell samlingsplats skriver över:** stadshuset markerat + tryck på marken/en fyndighet = manuell punkt (🚩). Väljer man en resurs i raden försvinner den manuella punkten; ✕ Ingen tar bort båda.
 - **TC-kort** vid vänsterkanten, ett per stadshus: 🏛️ med 🔁 i hörnet när auto är på, resursikonen (eller 🚩) nere till höger, siffra = antal i kö när det är fler än en. **Enkeltryck** öppnar stadshusets fält *utan att släppa markerade enheter* (⊘ blir ↩️ Stäng; ett tryck på kartan stänger panelen och går till enheterna som vanligt). Utan markering blir det en vanlig markering. **Dubbeltryck** flyttar kameran till stadshuset och cyklar mellan dem om det finns flera. Blinkande 👥 = auto står still för att befolkningen är full, 🍖 = maten räcker inte.

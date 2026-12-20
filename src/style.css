@@ -450,9 +450,7 @@ body {
 }
 
 .action-btn,
-.build-item,
-.radial-item,
-.context-btn {
+.build-item {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -574,16 +572,14 @@ body {
   white-space: nowrap;
 }
 
-.build-menu,
-.radial {
+.build-menu {
   position: absolute;
   inset: 0;
   display: none;
   pointer-events: none !important;
 }
 
-.build-item,
-.radial-item {
+.build-item {
   position: absolute;
   width: 68px;
   height: 68px;
@@ -612,14 +608,9 @@ body {
   opacity: 0.45;
 }
 
-.build-item.hot,
-.radial-item.hot {
+.build-item.hot {
   background: #ffe08a;
   transform: translate(-50%, -50%) scale(1.15);
-}
-
-.radial-item {
-  pointer-events: none;
 }
 
 /* --- Avbryt bygge: flytande ✕ ovanför byggen --- */
@@ -684,33 +675,6 @@ body {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
   pointer-events: auto;
   touch-action: none;
-}
-
-/* --- Kontextknapp --- */
-.context-btn {
-  position: absolute;
-  right: max(16px, env(safe-area-inset-right));
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
-  background: rgba(255, 250, 240, 0.92);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
-}
-
-.context-btn .icon {
-  font-size: 30px;
-}
-
-.context-btn.attack {
-  background: #ffd6cc;
-}
-
-.context-btn.pressed {
-  transform: scale(0.94);
-}
-
-.context-btn.disabled {
-  opacity: 0.45;
 }
 
 /* --- Stadshusets knappar: Auto på, resursraden --- */

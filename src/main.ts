@@ -20,7 +20,6 @@ import { BuildingCancel } from './ui/buildingCancel';
 import { ShelterButtons } from './ui/shelterButtons';
 import { ResourceBar } from './ui/resourceBar';
 import { FloatingText } from './ui/floatingText';
-import { ContextButton } from './ui/contextButton';
 import { Hud } from './ui/hud';
 import { TcCards } from './ui/tcCards';
 import { Banner } from './ui/banner';
@@ -139,7 +138,6 @@ const shelterButtons = new ShelterButtons(cancelLayer, ctrl, rig, () => world);
 const floating = new FloatingText(cancelLayer, rig);
 const resourceBar = new ResourceBar(overlay);
 const actionBar = new ActionBar(overlay, ctrl);
-const contextButton = new ContextButton(overlay, ctrl);
 const tcCards = new TcCards(overlay, ctrl);
 const banner = new Banner(overlay);
 const thumbButtons = new ThumbButtons(overlay, ctrl);
@@ -360,7 +358,6 @@ function frame(): void {
   );
   worldView.updateNodes(world.nodeAmount);
   shelterButtons.update();
-  contextButton.update();
 
   // Solen och skuggkameran följer det man tittar på.
   sun.target.position.copy(rig.target);
