@@ -29,9 +29,18 @@ export interface GameMap {
   blocked: Uint8Array;
   objects: MapObject[];
   playerStarts: { tx: number; tz: number }[];
+  /** Djur som ska finnas från start (simuleringen gör enheter av dem). owner -1 = ingen. */
+  animals: MapAnimal[];
 }
 
-const MAX_HILL_HEIGHT = 2.2;
+export interface MapAnimal {
+  kind: 'sheep' | 'deer' | 'boar';
+  x: number;
+  z: number;
+  owner: number;
+}
+
+export const MAX_HILL_HEIGHT = 2.2;
 
 export function generateTestMap(seed: number, size = 80): GameMap {
   const rng = createRng(seed);
@@ -145,11 +154,11 @@ export function generateTestMap(seed: number, size = 80): GameMap {
     }
   }
 
-  return { seed, size, heights, blocked, objects, playerStarts };
+  return { seed, size, heights, blocked, objects, playerStarts, animals: [] };
 }
 
 /** Odlar en klump av rutor från en startruta (som en fyndighet i AoE). */
-function growClump(rng: Rng, cx: number, cz: number, count: number): [number, number][] {
+export function growClump(rng: Rng, cx: number, cz: number, count: number): [number, number][] {
   const tiles: [number, number][] = [[cx, cz]];
   const key = (x: number, z: number) => `${x},${z}`;
   const seen = new Set([key(cx, cz)]);
@@ -165,7 +174,7 @@ function growClump(rng: Rng, cx: number, cz: number, count: number): [number, nu
   return tiles;
 }
 
-function smooth01(t: number): number {
+export function smooth01(t: number): number {
   const c = Math.min(1, Math.max(0, t));
   return c * c * (3 - 2 * c);
 }

@@ -255,6 +255,7 @@ export class ActionBar {
       const name = BUILDING_TYPES[g.kind].name;
       if (g.missingReq) this.summary.textContent = `${name}: ${g.missingReq.toLowerCase()}`;
       else if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
+      else if (g.unexplored) this.summary.textContent = `${name}: outforskad mark – spana dit först`;
       else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
     } else if (this.deleteArmedAt >= 0) {
       this.summary.textContent = 'Tryck 🗑️ igen för att riva';
@@ -329,6 +330,13 @@ export class ActionBar {
       case 'soldier':
         return [
           { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => (grid ? this.setPage('stance') : this.toggleStanceMenu()) },
+          { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
+          { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
+          deselect,
+        ];
+      case 'herd':
+        // Egna får: flytta dem (tryck på marken), följ eller stoppa.
+        return [
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           deselect,

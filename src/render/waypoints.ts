@@ -48,7 +48,8 @@ export class Waypoints {
         const n = this.world.nodes[o.nodeId];
         return n ? { x: n.tx + 0.5, z: n.tz + 0.5 } : null;
       }
-      case 'attack': {
+      case 'attack':
+      case 'hunt': {
         const t = this.world.unitById(o.targetId);
         return t ? { x: t.x, z: t.z } : null;
       }

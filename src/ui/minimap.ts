@@ -1,17 +1,22 @@
 // Minikarta uppe till höger: terräng, fyndigheter, byggnader, enheter och kamerans synfält.
-// Tryck eller dra på den för att flytta kameran dit. Kartan ses rakt uppifrån med samma riktning
+// Tryck eller dra på den för att flytta kameran dit. Dimman som i 3D: svart där spelaren aldrig
+// varit, mörkare där ingen ser just nu. Fiender och djur syns bara där spelaren ser. Kartan ses rakt uppifrån med samma riktning
 // som kameran (norr = bort från spelaren), så att det som är uppåt på minikartan är uppåt på skärmen.
 
 import type { World } from '../sim/world';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import { settings } from '../settings';
-import { RESOURCES } from '../sim/defs';
+import { RESOURCES, isAnimal } from '../sim/defs';
 import { PALETTE, TEAM_COLORS } from '../render/palette';
 
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 /** Fyndigheternas lager ritas om så här ofta (ms) – de krymper långsamt. */
 const NODE_REFRESH_MS = 1000;
+/** Dimman på minikartan ritas om så här ofta (ms). */
+const FOG_REFRESH_MS = 200;
+/** Spelaren vid den här skärmen. */
+const PLAYER = 0;
 
 export class Minimap {
   private readonly canvas: HTMLCanvasElement;
@@ -21,6 +26,10 @@ export class Minimap {
   private baseWorld: World | null = null;
   private baseAt = 0;
   private pointer: number | null = null;
+  /** Dimman: en pixel per ruta, skalas upp mjukt. */
+  private readonly fog: HTMLCanvasElement;
+  private fogAt = 0;
+  private fogWorld: World | null = null;
 
   constructor(
     host: HTMLElement,
@@ -32,6 +41,7 @@ export class Minimap {
     this.canvas.className = 'minimap';
     this.g = this.canvas.getContext('2d')!;
     this.base = document.createElement('canvas');
+    this.fog = document.createElement('canvas');
     host.appendChild(this.canvas);
 
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -90,6 +100,18 @@ export class Minimap {
     }
   }
 
+  /** Dimman som bild: svart (outforskat), halvsvart (utforskat), genomskinligt (syns). */
+  private drawFog(world: World): void {
+    const n = world.map.size;
+    if (this.fog.width !== n) this.fog.width = this.fog.height = n;
+    const f = this.fog.getContext('2d')!;
+    const img = f.createImageData(n, n);
+    const exp = world.explored[PLAYER];
+    const vis = world.visible[PLAYER];
+    for (let i = 0; i < n * n; i++) img.data[i * 4 + 3] = vis[i] ? 0 : exp[i] ? 120 : 255;
+    f.putImageData(img, 0, 0);
+  }
+
   update(now: number): void {
     const show = settings.minimap;
     this.canvas.style.display = show ? 'block' : 'none';
@@ -129,12 +151,25 @@ export class Minimap {
     }
     g.globalAlpha = 1;
 
-    // Enheter: prickar i lagfärg, markerade vita.
+    // Dimman över terräng och byggnader.
+    if (this.fogWorld !== world || now - this.fogAt > FOG_REFRESH_MS) {
+      this.drawFog(world);
+      this.fogWorld = world;
+      this.fogAt = now;
+    }
+    g.imageSmoothingEnabled = true;
+    g.drawImage(this.fog, 0, 0, px, px);
+
+    // Enheter: prickar i lagfärg, markerade vita. Fiender och djur bara där spelaren ser.
+    // Djur utan ägare (vilda får, hjortar, vildsvin) ljusa och mindre; kadaver syns inte.
     const r = Math.max(1.5 * dpr, k * 0.7);
     for (const u of world.units) {
-      if (u.garrisonedIn !== null) continue;
-      g.fillStyle = this.ctrl.selection.has(u.id) ? '#ffffff' : hex(TEAM_COLORS[u.owner] ?? 0x888888);
-      g.fillRect(u.x * k - r / 2, u.z * k - r / 2, r, r);
+      if (u.garrisonedIn !== null || u.carcass) continue;
+      if (u.owner !== PLAYER && !world.visibleTo(PLAYER, u.x, u.z)) continue;
+      const wild = u.owner < 0;
+      g.fillStyle = this.ctrl.selection.has(u.id) ? '#ffffff' : wild ? '#efe6cf' : hex(TEAM_COLORS[u.owner] ?? 0x888888);
+      const rr = wild || isAnimal(u.kind) ? r * 0.75 : r;
+      g.fillRect(u.x * k - rr / 2, u.z * k - rr / 2, rr, rr);
     }
 
     // Kamerans synfält: skärmens hörn projicerade på marken.

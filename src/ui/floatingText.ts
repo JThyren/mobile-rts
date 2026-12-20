@@ -34,6 +34,8 @@ export class FloatingText {
       else if (e.type === 'farmExpired') {
         el.textContent = settings.farmAutoReseed ? `Åkern är slut – ${FARM_RESEED_COST.wood}${RESOURCES.wood.icon} för omsådd saknas` : 'Åkern är slut';
         el.classList.add('warn');
+      } else if (e.type === 'herdFound') {
+        el.textContent = '🐑 Får hittat!';
       } else {
         // Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står kvar vid stadshuset.
         el.textContent = `Inget säkert ${RESOURCES[e.resource].icon} nära`;

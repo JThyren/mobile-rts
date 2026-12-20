@@ -9,6 +9,9 @@ import type { Building, World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
 import { PALETTE, TEAM_COLORS } from './palette';
 
+/** Spelaren vid den här skärmen (samma som controllerns PLAYER). */
+const PLAYER = 0;
+
 const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
 // --- Delade geometrier och material ---
@@ -66,6 +69,38 @@ const GEO = {
   kLance: new THREE.CylinderGeometry(0.02, 0.025, 1.3, 5).rotateX(1.35).translate(0.18, 0.85, 0.32),
   kLanceTip: new THREE.ConeGeometry(0.035, 0.14, 4).rotateX(1.35 - Math.PI).translate(0.18, 0.99, 0.97),
   kShield: new THREE.BoxGeometry(0.04, 0.3, 0.2).translate(-0.17, 0.72, 0.0),
+  // --- Djur ---
+  // Får: ullig kropp, mörkt huvud, korta ben. Halsband i lagfärg när fåret har en ägare.
+  wool: new THREE.DodecahedronGeometry(0.2, 0).scale(1, 0.85, 1.35).translate(0, 0.3, -0.02),
+  woolTop: new THREE.DodecahedronGeometry(0.13, 0).translate(0, 0.43, 0.02),
+  sheepHead: new THREE.BoxGeometry(0.12, 0.13, 0.17).translate(0, 0.36, 0.27),
+  sheepEar: new THREE.BoxGeometry(0.2, 0.03, 0.05).translate(0, 0.4, 0.24),
+  collar: new THREE.TorusGeometry(0.085, 0.022, 4, 10).rotateX(0.5).translate(0, 0.35, 0.2),
+  sheepLeg: new THREE.CylinderGeometry(0.03, 0.025, 0.2, 4).translate(0, 0.1, 0),
+  // Hjort: smal brun kropp, ljus mage, lång hals, horn.
+  deerBody: new THREE.BoxGeometry(0.2, 0.2, 0.5).translate(0, 0.46, 0),
+  deerBelly: new THREE.BoxGeometry(0.16, 0.06, 0.42).translate(0, 0.35, 0),
+  deerNeck: new THREE.BoxGeometry(0.1, 0.28, 0.1).rotateX(0.45).translate(0, 0.64, 0.22),
+  deerHead: new THREE.BoxGeometry(0.1, 0.1, 0.2).translate(0, 0.78, 0.32),
+  antlers: mergeGeometries([
+    new THREE.CylinderGeometry(0.012, 0.015, 0.22, 3).rotateZ(0.5).translate(-0.06, 0.92, 0.27),
+    new THREE.CylinderGeometry(0.012, 0.015, 0.22, 3).rotateZ(-0.5).translate(0.06, 0.92, 0.27),
+    new THREE.CylinderGeometry(0.01, 0.012, 0.1, 3).rotateX(0.6).translate(-0.1, 0.98, 0.3),
+    new THREE.CylinderGeometry(0.01, 0.012, 0.1, 3).rotateX(0.6).translate(0.1, 0.98, 0.3),
+  ]),
+  deerTail: new THREE.BoxGeometry(0.06, 0.08, 0.04).translate(0, 0.52, -0.27),
+  deerLeg: new THREE.CylinderGeometry(0.025, 0.02, 0.36, 4).translate(0, 0.18, 0),
+  // Vildsvin: tung, mörk kropp, lågt huvud, betar och borst längs ryggen.
+  boarBody: new THREE.BoxGeometry(0.3, 0.28, 0.6).translate(0, 0.36, -0.02),
+  boarHump: new THREE.BoxGeometry(0.24, 0.12, 0.3).translate(0, 0.53, 0.08),
+  boarHead: new THREE.BoxGeometry(0.2, 0.2, 0.24).rotateX(0.3).translate(0, 0.32, 0.36),
+  boarSnout: new THREE.CylinderGeometry(0.055, 0.06, 0.08, 6).rotateX(Math.PI / 2).translate(0, 0.27, 0.5),
+  tusks: mergeGeometries([
+    new THREE.ConeGeometry(0.018, 0.1, 4).rotateX(-0.5).translate(-0.07, 0.3, 0.47),
+    new THREE.ConeGeometry(0.018, 0.1, 4).rotateX(-0.5).translate(0.07, 0.3, 0.47),
+  ]),
+  bristle: new THREE.BoxGeometry(0.04, 0.07, 0.5).translate(0, 0.6, 0.02),
+  boarLeg: new THREE.CylinderGeometry(0.04, 0.035, 0.24, 4).translate(0, 0.12, 0),
   /** Kastspjut i luften. */
   javelin: new THREE.CylinderGeometry(0.018, 0.018, 0.6, 4).rotateX(Math.PI / 2),
   /** Pil i luften. */
@@ -94,6 +129,15 @@ const MAT = {
   mane: lambert(0x3b2a1e),
   leather: lambert(0x7a5634),
   arrow: lambert(0x5a4632),
+  wool: lambert(0xf1ece0),
+  sheepFace: lambert(0x3a332c),
+  deer: lambert(0xa8703f),
+  deerLight: lambert(0xe8d3b0),
+  antler: lambert(0xd9c9a5),
+  boar: lambert(0x4a3b33),
+  boarDark: lambert(0x2c231e),
+  tusk: lambert(0xf3efe2),
+  hoof: lambert(0x2a2420),
   team: TEAM_COLORS.map((c) => lambert(c)),
   ring: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }),
   hoverRing: new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.7, depthWrite: false }),
@@ -120,6 +164,9 @@ interface UnitObj {
   ring: THREE.Mesh;
   bar: HealthBar;
   carry?: THREE.Mesh;
+  /** Ägaren och kadaver-läget objektet skapades för (fåret byter färg, djuret faller). */
+  owner: number;
+  carcass: boolean;
 }
 
 interface BuildingObj {
@@ -164,6 +211,11 @@ export class UnitsView {
   private ghostObj: THREE.Group | null = null;
   private ghostKind: BuildingKind | null = null;
   private pingMeshes: THREE.Mesh[] = [];
+  /**
+   * Fog of war: syns punkten för spelaren? Fiender och djur i dimman ritas inte (egna alltid).
+   * Null = allt syns.
+   */
+  sees: ((x: number, z: number) => boolean) | null = null;
 
   constructor(private world: World) {}
 
@@ -185,19 +237,34 @@ export class UnitsView {
     for (const u of this.world.units) {
       alive.add(u.id);
       let o = this.units.get(u.id);
+      if (o && (o.owner !== u.owner || o.carcass !== u.carcass)) {
+        // Fåret fick ny ägare (halsbandets färg) eller djuret dog: bygg om.
+        this.root.remove(o.root);
+        o = undefined;
+      }
       if (!o) {
-        o = createUnit(u.kind, u.owner);
+        o = createUnit(u.kind, u.owner, u.carcass);
         this.units.set(u.id, o);
         this.root.add(o.root);
       }
-      // I ett skydd: syns inte.
-      o.root.visible = u.garrisonedIn === null;
+      // I ett skydd, eller en fiende/ett djur i dimman: syns inte.
+      o.root.visible = u.garrisonedIn === null && (u.owner === PLAYER || !this.sees || this.sees(u.x, u.z));
       if (!o.root.visible) continue;
       const x = u.px + (u.x - u.px) * alpha;
       const z = u.pz + (u.z - u.pz) * alpha;
       const y = heightAt(map, x, z);
       o.root.position.set(x, y, z);
       o.body.rotation.y = u.facing;
+      if (u.carcass) {
+        // Kadaver: ligger på sidan, ingen hälsostapel. Krymper lite när maten tar slut.
+        const left = Math.max(0, u.food) / (UNIT_TYPES[u.kind].food ?? 100);
+        o.body.scale.setScalar(0.75 + 0.25 * left);
+        const selected = selection.has(u.id);
+        o.ring.visible = selected || hover.has(u.id);
+        o.ring.material = selected ? MAT.ring : MAT.hoverRing;
+        o.bar.group.visible = false;
+        continue;
+      }
 
       // Små animationer: utfall vid slag, studs vid träff, gung vid bygge.
       // Hugg vid insamling animeras som ett utfall.
@@ -307,11 +374,11 @@ export class UnitsView {
     }
     this.arrowMeshes.forEach((m, i) => {
       const p = projs[i];
-      m.visible = !!p;
-      if (!p) return;
-      m.geometry = p.shooter === 'skirmisher' ? GEO.javelin : GEO.arrow;
-      const x = p.px + (p.x - p.px) * alpha;
-      const z = p.pz + (p.z - p.pz) * alpha;
+      const x = p ? p.px + (p.x - p.px) * alpha : 0;
+      const z = p ? p.pz + (p.z - p.pz) * alpha : 0;
+      m.visible = !!p && (p.owner === PLAYER || !this.sees || this.sees(x, z));
+      if (!p || !m.visible) return;
+      m.geometry = p.shooter === 'skirmisher' || p.shooter === 'villager' ? GEO.javelin : GEO.arrow;
       const t = this.world.unitById(p.targetId);
       const done = Math.hypot(x - p.fromX, z - p.fromZ);
       const left = t ? Math.hypot(t.x - x, t.z - z) : 0;
@@ -375,9 +442,12 @@ export class UnitsView {
 }
 
 /** Hälsostapelns höjd per enhetstyp. */
-const BAR_Y: Record<UnitKind, number> = { villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, knight: 1.5, dummy: 1.05 };
+const BAR_Y: Record<UnitKind, number> = {
+  villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, knight: 1.5, dummy: 1.05,
+  sheep: 0.7, deer: 1.15, boar: 0.85,
+};
 
-function createUnit(kind: UnitKind, owner: number): UnitObj {
+function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const team = MAT.team[owner] ?? MAT.team[0];
@@ -386,6 +456,39 @@ function createUnit(kind: UnitKind, owner: number): UnitObj {
     m.castShadow = true;
     body.add(m);
   };
+  const addLegs = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, zf: number, zb: number) => {
+    for (const [lx, lz] of [[-x, zf], [x, zf], [-x, zb], [x, zb]]) {
+      const leg = new THREE.Mesh(geo, mat);
+      leg.position.set(lx, 0, lz);
+      leg.castShadow = true;
+      leg.userData.leg = !carcass;
+      body.add(leg);
+    }
+  };
+  if (kind === 'sheep') {
+    add(GEO.wool, MAT.wool);
+    add(GEO.woolTop, MAT.wool);
+    add(GEO.sheepHead, MAT.sheepFace);
+    add(GEO.sheepEar, MAT.sheepFace);
+    if (owner >= 0) add(GEO.collar, team);
+    addLegs(GEO.sheepLeg, MAT.sheepFace, 0.09, 0.14, -0.16);
+  } else if (kind === 'deer') {
+    add(GEO.deerBody, MAT.deer);
+    add(GEO.deerBelly, MAT.deerLight);
+    add(GEO.deerNeck, MAT.deer);
+    add(GEO.deerHead, MAT.deer);
+    add(GEO.antlers, MAT.antler);
+    add(GEO.deerTail, MAT.deerLight);
+    addLegs(GEO.deerLeg, MAT.deer, 0.07, 0.19, -0.19);
+  } else if (kind === 'boar') {
+    add(GEO.boarBody, MAT.boar);
+    add(GEO.boarHump, MAT.boar);
+    add(GEO.boarHead, MAT.boarDark);
+    add(GEO.boarSnout, MAT.boarDark);
+    add(GEO.tusks, MAT.tusk);
+    add(GEO.bristle, MAT.boarDark);
+    addLegs(GEO.boarLeg, MAT.hoof, 0.1, 0.18, -0.2);
+  }
   if (kind === 'villager') {
     add(GEO.vBody, MAT.tunic);
     add(GEO.vHead, MAT.skin);
@@ -485,7 +588,16 @@ function createUnit(kind: UnitKind, owner: number): UnitObj {
   body.traverse((c) => {
     if (c.userData.leg) legs.push(c);
   });
-  return { root, body, ring, bar, carry, legs };
+  if (carcass) {
+    // Dött djur: på sidan, en bit upp så att det inte sjunker ner i marken.
+    const lie = new THREE.Group();
+    lie.rotation.z = Math.PI / 2;
+    lie.position.y = 0.14;
+    for (const c of [...body.children]) lie.add(c);
+    body.add(lie);
+    bar.group.visible = false;
+  }
+  return { root, body, ring, bar, carry, legs, owner, carcass };
 }
 
 function createBuildingObj(b: Building): BuildingObj {

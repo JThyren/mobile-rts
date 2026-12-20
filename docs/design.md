@@ -33,7 +33,7 @@ Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard seda
   - 🔥 **Aggressiv** (standard): aggro-radie 6 rutor. Förföljer fienden så länge **laget** ser den (någon egen enhet eller byggnad har den inom sin synvidd) – men synen i sig drar inte igång någon strid, bara aggro-radien.
   - 🛡️ **Defensiv**: aggro-radien är 55 % av den aggressiva. Förföljer högst 4 rutor från där jakten började och går sedan tillbaka dit (en vanlig gå-order, så att samma fiende inte drar iväg den igen).
   - 🧱 **Stå kvar**: flyttar sig aldrig på egen hand, slår fiender inom vapnets räckvidd. En uttrycklig order (tryck på fiende/mark) lyds som vanligt.
-  - Synvidd: villager 4, soldat 6, stadshus och torn 8, andra byggnader 3. Ingen dimma än – synen används bara för förföljelse (och senare för krigsdimman).
+  - Synvidd: villager 4, soldat 6, spejare 8, stadshus och torn 8, andra byggnader 3, får 3. Synen styr förföljelsen och **krigsdimman** (se "Krigsdimma och utforskning").
 - **🎥 Följ** (soldatfältet): kameran glider mjukt efter de markerade enheternas mittpunkt (mjukhet är en inställning). Följet slutar när man panorerar själv (två fingrar, kantscroll, tangentbord), trycker på knappen igen eller när alla följda enheter är döda.
 - **Riv byggnad:** tryck på en egen byggnad → den markeras (vit ram på marken) och fältet visar 🗑️ Riv · Avmarkera. Två tryck på Riv (första gör knappen röd, inom 2 s; går att stänga av). Ofärdig byggnad = som avbryt (allt tillbaka). Färdig = försvinner utan återbetalning, folk inne släpps ut, marken blir fri.
 - **Sök skydd** (villagers, 🛖 i fältet): villagers springer till närmaste egna skydd med plats och går in – osynliga och osårbara. Skydd: stadshuset (15 platser) och färdiga torn (5). Fullt → nästa skydd med plats. Ovanför ett skydd med folk inne visas "🛖 n ⬆"; tryck = alla kommer ut. Senare: skydd skjuter fler pilar per enhet inne (som i AoE2), stadsklocka för alla villagers på en gång.
@@ -94,7 +94,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 └────────────────────────────────────────────────┘
 ```
 - Det man gör ofta ligger i tummarnas bågar i de nedre hörnen. Sällan använt (minikarta, meny) ligger högre upp.
-- **Minikarta** (byggd) uppe till höger under ⚙: terräng efter höjd, träd mörkgröna, bär/guld/sten i resursfärg, byggnader och enheter i lagfärg (markerade vita), kamerans synfält som vit fyrhörning. Tryck eller dra på den = kameran dit. Rakt uppifrån med samma riktning som kameran (inte vriden som i AoE2, eftersom kameran inte vrids). Storlek och genomskinlighet i ⚙ Minikarta. Epok och matchtid står under minikartan.
+- **Minikarta** (byggd) uppe till höger under ⚙: terräng efter höjd, träd mörkgröna, bär/guld/sten i resursfärg, byggnader och enheter i lagfärg (markerade vita), kamerans synfält som vit fyrhörning. Dimman som i 3D: svart där man aldrig varit, mörkare där ingen ser. Fiender och djur syns bara där man ser (vilda djur som ljusa små prickar). Tryck eller dra på den = kameran dit. Rakt uppifrån med samma riktning som kameran (inte vriden som i AoE2, eftersom kameran inte vrids). Storlek och genomskinlighet i ⚙ Minikarta. Epok och matchtid står under minikartan.
 - Håll knappar utanför Android/iOS systemgester vid kanterna.
 
 ## 3. Kontextberoende åtgärdsfält
@@ -157,8 +157,8 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
 
 ### Matchen och epokerna (byggt – som i AoE2)
-⚙ Match → *Spelläge*: **Match** (standard) eller **Sandlåda** (den gamla starten med armé och träningsdockor, i borgtiden så att allt går att prova). Byter man läge eller trycker 🏁 Ny match börjar en ny match på samma karta. Ingen motståndar-AI än – fokus är hur det känns att bygga upp basen.
-- **Start som i AoE2:** stadshus, 3 villagers, 1 spejare, 200 mat · 200 trä · 100 guld · 200 sten, mörka tiden. **Befolkning:** stadshuset +5, hus +5, tak 200 (sandlådan: stadshuset +15).
+⚙ Match → *Spelläge*: **Match** (standard) eller **Sandlåda** (den gamla starten med armé och träningsdockor, i borgtiden så att allt går att prova, på den gamla testkartan utan dimma och djur). Byter man läge eller trycker 🏁 Ny match börjar en ny match. Med ⚙ Karta → *Ny karta varje match* (standard) får varje match en ny slumpad karta och startplats (se avsnitt 6). Ingen motståndar-AI än: fiendens bas finns med stadshus, 3 villagers och spejare, men de står still (defensiva).
+- **Start som i AoE2:** stadshus, 3 villagers, 1 spejare, 4 egna får bredvid stadshuset, 200 mat · 200 trä · 100 guld · 200 sten, mörka tiden. Kameran börjar över stadshuset. Allt utom det stadshuset och enheterna ser är svart. **Befolkning:** stadshuset +5, hus +5, tak 200 (sandlådan: stadshuset +15). Djur räknas inte. Stadshusets smarta samlingsplats står på 🍖 från start (⚙ Stadshus, går att slå av), så nya villagers slaktar fåren vid stadshuset.
 - **Epokerna** forskas i stadshuset som en sak i kön (stoppar villager-produktionen så länge, som i AoE2). Stadshuset visar bara nästa epok. Kostnader som AoE2, tider ungefär halva AoE2:s (som enheterna) × tränings-tempot:
 
 | Epok | Kostnad | Tid (före tempot) | Krav (två valfria färdiga byggnader, samma sort räknas) |
@@ -185,7 +185,25 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Gruvläger | 🪙 Guldbrytning / 🪨 Stenbrytning | feodal | 100 mat · 75 trä | 15 s | +15 % guld / sten |
 | Gruvläger | ⛏️ Guldschakt / 🧱 Stenschakt | borg | 200 mat · 100 trä | 38 s | +15 % guld / sten |
 
-- Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), jakt och får, motståndar-AI.
+- Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), motståndar-AI.
+
+### Krigsdimma och utforskning (byggt – som i AoE2)
+- **Tre lägen per ruta:** *outforskad* = svart, *utforskad* = mörk och nästan grå (terräng, träd, fyndigheter och byggnader syns som man såg dem), *synlig* = full färg. Kanterna tonas mjukt. Synligt är det någon egen enhet (också egna får), byggnad eller stadshus ser just nu; räknas om 5 gånger per sekund.
+- Fiender, vilda djur, kadaver och pilar syns bara där man ser. De går inte att trycka på eller anfalla i dimman (en tryckning där blir en vanlig gå-order).
+- **Byggnader kan bara placeras på utforskad mark** (spökbyggnaden blir röd: "outforskad mark – spana dit först"). Snäppningen letar bara bland utforskade platser.
+- ⚙ Match → **Avslöja karta** som AoE2:s lobbyval: *Normal* (standard), *Utforskad* (hela kartan syns men dimma där ingen ser), *Allt synligt*.
+- Tekniskt: simuleringen har ett rutnät per spelare (utforskat/synligt). Renderingen lägger det i en textur som alla belysta material läser i sin shader (en patch via `onBeforeCompile`, också för träden som ritas med instancing). Markeringsringar, staplar, spökbyggnad och pingar påverkas inte.
+
+### Får, jakt och vildsvin (byggt – som i AoE2)
+| Djur | Hälsa | Mat | Beteende |
+|---|---|---|---|
+| 🐑 Får | 7 | 100 | Långsamt. Ingen äger det förrän en spelares enhet kommer inom 4 rutor – då blir det spelarens (halsband i lagfärg, "🐑 Får hittat!"). Ett ägt får byter ägare om en annan spelares enhet kommer nära och ägaren inte har någon enhet eller byggnad inom 4 rutor. Egna får går att markera (box tar dem bara om inget annat är i boxen) och flytta hem till stadshuset; fältet visar Följ, Stopp, Avmarkera. De ger syn. |
+| 🦌 Hjort | 5 | 140 | Springer bort från enheter inom 2,6 rutor (inställning) och springer en bit när den träffas. **Spejaren kan driva hjorten**: rid upp bakom den så springer den åt andra hållet, ända till stadshuset (testat: från 16–21 rutor till 2–3 rutor). |
+| 🐗 Vildsvin | 75 | 340 | Står still tills det anfalls. Då anfaller det den som träffade (7 skada var 2:a s) och följer efter högst 30 rutor. **Locka hem**: en villager skjuter på det och springer till stadshuset där fler villagers tar det. Vävstol (40 hälsa) hjälper. |
+
+- **Jakt:** villager markerad + tryck på ett djur (också ett eget får) = 🔪 **Slakta** (får, i närstrid) eller 🏹/🐗 **Jaga** (hjort, vildsvin, med kastspjut på 2,5 rutors håll; 3 skada var 1,5 s). Kadaver = 🍖 **Samla mat**. Soldater markerade + tryck på ett levande vilt djur = anfall (soldater slaktar inte egna får).
+- **Kadaver:** dött djur ligger kvar på sidan med all sin mat och **ruttnar 0,2 mat/s** (inställning ⚙ Djur och jakt). Villagers samlar 0,85 mat/s från får, 1 från hjort och vildsvin (× insamlingstempot), bär det till närmaste stadshus eller kvarn och går tillbaka. När kadavret är slut tar villagern nästa i närheten: först ett kadaver som redan ger mat (så att man inte slaktar alla får på en gång och låter dem ruttna), sedan ett eget får, sedan en hjort om det var hjort. Vildsvin tas aldrig av sig själv.
+- **Smart samlingsplats 🍖** tar kadaver och egna får inom 9 rutor från stadshuset före åkrar och bär.
 
 ### Åkrar (byggt – som i AoE2)
 Bärbuskarna tar slut, så åkrar är den hållbara maten.
@@ -303,7 +321,27 @@ Pipeline:
 - Kartyper att börja med: **Slätten** (öppen), **Storskogen** (tät skog, passager), **Floden** (flod med vadställen). Öar senare (kräver flottor).
 - Kontrollpanelen: frö, generera om, kartyp, storlek, överlägg för områden/resurser/rättvisa.
 
-> Nuvarande testkarta (`src/sim/testMap.ts`) är en förenklad föregångare: 80×80, 180°-spegling för rättvisa, mjuka kullar, skog, guld, sten, bär och två TC.
+**Byggt nu – "Slätten" (`src/sim/mapGen.ts`), används i matchen:**
+- 88×88 rutor. **Slumpad startplats:** en slumpad vinkel runt mitten, 31–35 % av kartans storlek från mitten. Spelare 2 är spelare 1 speglad genom mitten (rättvist). Nytt frö varje match (⚙ Karta → *Ny karta varje match*, fröet visas och kan skrivas in för att spela samma karta igen). Fröet slumpas utanför simuleringen; simuleringen själv är deterministisk.
+- Låga kullar från brus, platt kring baserna. Skog: dungar från brus (speglade), tät skog längs kanten, öppet kring baserna (10 rutor) och i mitten, en garanterad skogskant 10–18 rutor från varje bas, några strögträd nära stadshuset.
+- **Startpaket per spelare (samma avstånd från stadshuset för båda):**
+
+| Vad | Antal | Avstånd (rutor) |
+|---|---|---|
+| Får (egna från start) | 4 | 4–5 |
+| Bärbuskar | 6 | 7–9 |
+| Guld | 7 | 9–12 |
+| Sten | 5 | 10–13 |
+| Får, vilda par | 2 × 2 | 13–20 |
+| Vildsvin | 2 (minst 8 isär) | 14–19 |
+| Hjortar | 3–4 i en flock | 16–22 |
+| Guld (två fält) | 2 × 4 | 17–25 |
+| Sten | 4 | 18–24 |
+| Får, vilda par längre ut | 2 × 2 | 24–32 |
+| Guld i mitten (neutralt) | 6 | mitten |
+
+- **Vägkontroll:** allt (fyndigheter med en fri sida, djur) ska gå att nå från stadshuset, och spelarna ska nå varandra – annars huggs en 3 rutor bred passage upp. Testat med 200 frön: 0 fel.
+- Den gamla testkartan (`src/sim/testMap.ts`, 80×80, fast) används bara i sandlådan.
 
 ## 7. Stil
 
@@ -334,10 +372,11 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2a** | Insamling och avlämning, resursrad, byggkostnader och återbetalning, fyndigheter som tar slut, modeller för ekonomibyggnaderna | ✅ Byggd – testas |
 | **M2a+** | Hållningar (aggressiv/defensiv/stå kvar), lagets synvidd, håll = anfall-gå med ny animation (tre varianter), följ-läge, markera och riva byggnader | ✅ Byggd – testas |
 | **M2b** | Produktion i byggnader och stadshus med kö och samlingsplats, befolkning (hus), fyra nya enheter (svärdsman, spjutbärare, bågskytt, spejare) med rustning/bonus och pilar, smedja, marknad · del 2: auto-produktion, smart samlingsplats med färgade rally-linjer, TC-kort | 🟡 Del 1 och 2 byggda – testas |
-| **M2c** | Åkrar, jakt/får, lediga villagers, marknad | 🟡 Åkrar byggda |
+| **M2c** | Åkrar, jakt/får, lediga villagers, marknad | 🟡 Åkrar, får, hjortar, vildsvin och jakt byggda |
+| **M2e** | AoE2-starten: slumpad karta och startplats varje match, krigsdimma med utforskning, får att hitta och föra hem, hjortar att driva med spejaren, vildsvin att locka, kadaver som ruttnar | 🟡 Byggd – testas |
 | **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, kö-knapp (shift), snäpp vid placering, stor avmarkera-knapp | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
-| **M4** | Riktig kartgenerator (recept, rättvisekontroll) | |
+| **M4** | Riktig kartgenerator (recept, rättvisekontroll) | 🟡 Första kartypen (Slätten) byggd, recept och fler kartyper kvar |
 
 ## 10. Öppna frågor
 

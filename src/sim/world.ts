@@ -2,6 +2,7 @@
 // av rendering. Allt som ändrar spelet går via issue(command) – förberett för multiplayer.
 
 import { generateTestMap, heightAt, type GameMap } from './testMap';
+import { generateMap } from './mapGen';
 import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './pathfinding';
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
@@ -12,6 +13,7 @@ import {
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
   type Age, type GameMode,
+  isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH,
   TRADE_AMOUNT, MARKET_START_PRICE, MARKET_PRICE_STEP, MARKET_PRICE_MIN, MARKET_PRICE_MAX, marketBuyPrice, marketSellPrice,
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
   type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
@@ -28,7 +30,9 @@ export type Order =
   /** Samla: gå till fyndigheten, samla tills händerna är fulla, lämna vid närmaste avlämning, tillbaka. */
   | { type: 'gather'; nodeId: number; phase: 'go' | 'work' | 'return' }
   /** Odla: gå ut på åkern, arbeta (gå runt på den) tills händerna är fulla, lämna mat, tillbaka. */
-  | { type: 'farm'; buildingId: number; phase: 'go' | 'work' | 'return' };
+  | { type: 'farm'; buildingId: number; phase: 'go' | 'work' | 'return' }
+  /** Jaga/slakta: döda djuret (får i närstrid, vilt med kastspjut), samla mat från kadavret, lämna, tillbaka. */
+  | { type: 'hunt'; targetId: number; phase: 'go' | 'work' | 'return' };
 
 export interface Unit {
   id: number;
@@ -62,6 +66,13 @@ export interface Unit {
   stance: Stance;
   /** Där den senaste automatiska jakten började (defensiv: hur långt den får förfölja, och vart den går tillbaka). */
   chaseFrom: { x: number; z: number };
+  /** Djur: dött och ligger kvar som kadaver med mat (hp 0). */
+  carcass: boolean;
+  /** Mat kvar i kadavret. */
+  food: number;
+  /** Hjort: flyr från den här punkten till fleeUntil (spelets tid). */
+  fleeFrom: { x: number; z: number } | null;
+  fleeUntil: number;
 }
 
 /** En fyndighet på kartan (träd, bärbuske, guld, sten). id = index i map.objects. */
@@ -86,7 +97,9 @@ export type SimEvent =
   /** Spelaren har avancerat till en ny epok. */
   | { type: 'ageUp'; owner: number; age: Age }
   /** En uppgradering är klar (inte epoker – de har ageUp). */
-  | { type: 'researched'; owner: number; tech: TechId };
+  | { type: 'researched'; owner: number; tech: TechId }
+  /** Spelaren hittade ett får (det byter färg och går att flytta). */
+  | { type: 'herdFound'; owner: number; x: number; z: number };
 
 /** En byggnad man kan söka skydd i: stadshuset (negativt id) eller ett färdigt torn (byggnadens id). */
 export interface Shelter {
@@ -149,6 +162,8 @@ export interface Projectile {
   speed: number;
   /** Vem som sköt (renderingen ritar pil eller kastspjut). */
   shooter: UnitKind;
+  /** Skyttens id (vildsvin vänder sig mot den som träffade). */
+  shooterId: number;
 }
 
 export interface Building {
@@ -186,6 +201,7 @@ export type Command =
   | { type: 'trade'; unitIds: number[]; owner: number; resource: Tradeable; action: 'buy' | 'sell' }
   | { type: 'setAuto'; unitIds: number[]; owner: number; producerId: number; on: boolean }
   | { type: 'farm'; unitIds: number[]; buildingId: number; queue?: boolean }
+  | { type: 'hunt'; unitIds: number[]; targetId: number; queue?: boolean }
   | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null };
 
 /**
@@ -215,6 +231,23 @@ const BUILD_REACH = 0.55;
 const WAYPOINT_REACH = 0.4;
 /** Hur ofta ett "hugg" animeras vid insamling (sekunder). */
 const WORK_SWING_SECONDS = 0.9;
+/** Auto-samlingsplatsen tar får och kadaver så här nära stadshuset. */
+const HUNT_RALLY_RADIUS = 9;
+/** Synfältet räknas om var fjärde tick (5 gånger per sekund). */
+const VISIBILITY_TICKS = 4;
+/** Får byter ägare: kollas så här ofta (tickar). */
+const HERD_TICKS = 10;
+/** Kastspjutets fart när villagers jagar. */
+const HUNT_PROJECTILE_SPEED = 8;
+/** Som AoE2:s lobbyval: normal dimma, hela kartan utforskad, eller allt synligt. */
+export type RevealMode = 'normal' | 'explored' | 'all';
+/** Inställningar för djuren som påverkar känslan (sätts från inställningarna). */
+export interface AnimalTuning {
+  /** Hjortar flyr från enheter inom så här många rutor. */
+  deerScare: number;
+  /** Kadaver ruttnar: mat per sekund. */
+  carcassDecay: number;
+}
 
 export class World {
   readonly map: GameMap;
@@ -246,6 +279,14 @@ export class World {
   tuning: Tuning = { ...DEFAULT_TUNING };
   /** Omsådd av åkrar per spelare (som i AoE2 DE): när en åker tar slut sås den om om träet räcker. */
   autoReseed: boolean[] = [true, true];
+  /** Djurens inställningar (se AnimalTuning). */
+  animalTuning: AnimalTuning = { deerScare: DEER_SCARE_RADIUS, carcassDecay: CARCASS_DECAY };
+  /** Avslöja karta per spelare (sätts från inställningarna). */
+  reveal: RevealMode[] = ['normal', 'normal'];
+  /** Fog of war per spelare: 1 = rutan har setts någon gång / syns just nu. */
+  readonly explored: Uint8Array[];
+  readonly visible: Uint8Array[];
+  private ticks = 0;
   private nextId = 1;
   /** Uppslag för stats() (töms när en uppgradering blir klar). */
   private readonly statsCache = new Map<string, UnitStats>();
@@ -257,7 +298,8 @@ export class World {
     this.stock = [{ ...start }, { ...start }];
     // Sandlådan börjar i borgtiden så att allt går att prova.
     this.age = mode === 'match' ? ['dark', 'dark'] : ['castle', 'castle'];
-    this.map = generateTestMap(seed);
+    // Matchen: riktig slumpad karta. Sandlådan: den gamla testkartan (samma för testerna).
+    this.map = mode === 'match' ? generateMap(seed) : generateTestMap(seed);
     this.grid = { size: this.map.size, blocked: this.map.blocked.slice() };
     this.nodes = this.map.objects.map((o, i) => {
       if (o.kind === 'townCenter') return null;
@@ -267,7 +309,73 @@ export class World {
     this.nodeAmount = new Float32Array(this.nodes.map((n) => n?.amount ?? 0));
     this.nodeAtTile = new Int32Array(this.map.size * this.map.size).fill(-1);
     for (const n of this.nodes) if (n) this.nodeAtTile[n.tz * this.map.size + n.tx] = n.id;
+    const cells = this.map.size * this.map.size;
+    this.explored = [new Uint8Array(cells), new Uint8Array(cells)];
+    this.visible = [new Uint8Array(cells), new Uint8Array(cells)];
+    // Sandlådan: hela kartan utforskad (som förr). Matchen: bara det stadshuset och enheterna ser.
+    if (mode === 'sandbox') for (const e of this.explored) e.fill(1);
     this.spawnStartUnits();
+    for (const a of this.map.animals) this.spawnUnit(a.kind, a.owner, a.x, a.z);
+    this.updateVisibility();
+  }
+
+  // ---------- Fog of war ----------
+
+  /** Ser spelaren rutan just nu? */
+  isVisible(owner: number, tx: number, tz: number): boolean {
+    if (owner < 0 || tx < 0 || tz < 0 || tx >= this.map.size || tz >= this.map.size) return false;
+    return this.visible[owner][tz * this.map.size + tx] === 1;
+  }
+
+  /** Har spelaren sett rutan någon gång? */
+  isExplored(owner: number, tx: number, tz: number): boolean {
+    if (owner < 0 || tx < 0 || tz < 0 || tx >= this.map.size || tz >= this.map.size) return false;
+    return this.explored[owner][tz * this.map.size + tx] === 1;
+  }
+
+  /** Räknar om vad varje spelare ser (enheter, byggnader och stadshus) och vad som är utforskat. */
+  updateVisibility(): void {
+    const size = this.map.size;
+    for (let owner = 0; owner < this.visible.length; owner++) {
+      const vis = this.visible[owner];
+      const exp = this.explored[owner];
+      const reveal = this.reveal[owner] ?? 'normal';
+      if (reveal !== 'normal') exp.fill(1);
+      if (reveal === 'all') {
+        vis.fill(1);
+        continue;
+      }
+      vis.fill(0);
+      const mark = (x: number, z: number, r: number) => {
+        const r2 = r * r;
+        const x0 = Math.max(0, Math.floor(x - r));
+        const x1 = Math.min(size - 1, Math.floor(x + r));
+        const z0 = Math.max(0, Math.floor(z - r));
+        const z1 = Math.min(size - 1, Math.floor(z + r));
+        for (let tz = z0; tz <= z1; tz++) {
+          const dz = tz + 0.5 - z;
+          for (let tx = x0; tx <= x1; tx++) {
+            const dx = tx + 0.5 - x;
+            if (dx * dx + dz * dz <= r2) {
+              const i = tz * size + tx;
+              vis[i] = 1;
+              exp[i] = 1;
+            }
+          }
+        }
+      };
+      for (const u of this.units) {
+        if (u.owner !== owner || u.hp <= 0 || u.garrisonedIn !== null) continue;
+        mark(u.x, u.z, UNIT_TYPES[u.kind].sight);
+      }
+      for (const b of this.buildings) {
+        if (b.owner !== owner) continue;
+        mark(b.tx + b.size / 2, b.tz + b.size / 2, (BUILDING_TYPES[b.kind].sight ?? BUILDING_SIGHT) + b.size / 2);
+      }
+      for (const o of this.map.objects) {
+        if (o.kind === 'townCenter' && o.owner === owner) mark(o.tx + o.size / 2, o.tz + o.size / 2, TOWN_CENTER_SIGHT + o.size / 2);
+      }
+    }
   }
 
   // ---------- Uppslag ----------
@@ -333,13 +441,14 @@ export class World {
     const cz = p.tz + p.size / 2;
     const t = this.pickAutoRally({ owner: p.owner, x: cx, z: cz + p.size / 2 + 0.6 }, st.autoRally, cx, cz);
     if (!t) return undefined;
+    if (t.hunt) return { x: t.hunt.x, z: t.hunt.z };
     return t.farm ? { x: t.farm.tx + t.farm.size / 2, z: t.farm.tz + t.farm.size / 2 } : { x: t.node!.tx + 0.5, z: t.node!.tz + 0.5 };
   }
 
   /** Befolkning: alla levande egna enheter (också de i skydd). */
   popUsed(owner: number): number {
     let n = 0;
-    for (const u of this.units) if (u.owner === owner && u.kind !== 'dummy') n++;
+    for (const u of this.units) if (u.owner === owner && u.kind !== 'dummy' && !isAnimal(u.kind)) n++;
     return n;
   }
 
@@ -491,12 +600,14 @@ export class World {
 
   canPlace(kind: BuildingKind, tx: number, tz: number, owner = 0): boolean {
     if (this.buildingLock(owner, kind)) return false;
-    return this.fits(kind, tx, tz);
+    return this.fits(kind, tx, tz, owner);
   }
 
   /** Ledigt på marken (utan att bry sig om lås). */
-  fits(kind: BuildingKind, tx: number, tz: number): boolean {
+  fits(kind: BuildingKind, tx: number, tz: number, owner = 0): boolean {
     const s = BUILDING_TYPES[kind].size;
+    // Bara på mark som spelaren har utforskat (som i AoE2).
+    for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (!this.isExplored(owner, x, z)) return false;
     // Åkrar blockerar inte rutnätet, så byggnader kollas också för sig.
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (isBlocked(this.grid, x, z) || this.buildingAtTile(x, z)) return false;
     return true;
@@ -519,7 +630,7 @@ export class World {
   issue(cmd: Command): void {
     const units = cmd.unitIds
       .map((id) => this.unitById(id))
-      .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null);
+      .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null && u.owner !== GAIA && !u.carcass && u.hp > 0);
     const unitless =
       cmd.type === 'place' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' ||
       cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade' ||
@@ -550,8 +661,21 @@ export class World {
         break;
       }
       case 'attack':
-        for (const u of units) this.setOrder(u, { type: 'attack', targetId: cmd.targetId, auto: false }, !!cmd.queue);
+        for (const u of units) {
+          if (isAnimal(u.kind)) continue; // får slåss inte
+          this.setOrder(u, { type: 'attack', targetId: cmd.targetId, auto: false }, !!cmd.queue);
+        }
         break;
+      case 'hunt': {
+        // Villagers jagar/slaktar; soldater anfaller levande djur (kadavret blir kvar åt villagers).
+        const t = this.unitById(cmd.targetId);
+        if (!t || !isAnimal(t.kind) || (t.carcass && t.food <= 0)) return;
+        for (const u of units) {
+          if (u.kind === 'villager') this.setOrder(u, { type: 'hunt', targetId: t.id, phase: 'go' }, !!cmd.queue);
+          else if (!isAnimal(u.kind) && !t.carcass) this.setOrder(u, { type: 'attack', targetId: t.id, auto: false }, !!cmd.queue);
+        }
+        break;
+      }
       case 'stop':
         for (const u of units) {
           u.queue = [];
@@ -707,24 +831,43 @@ export class World {
 
   tick(dt = TICK_SECONDS): void {
     this.time += dt;
+    this.ticks++;
     for (const u of this.units) {
       u.px = u.x;
       u.pz = u.z;
       u.cooldown = Math.max(0, u.cooldown - dt);
       u.isBuilding = false;
     }
-    for (const u of this.units) if (u.garrisonedIn === null) this.updateUnit(u, dt);
+    for (const u of this.units) if (u.garrisonedIn === null && !u.carcass) this.updateUnit(u, dt);
+    this.updateAnimals(dt);
     this.separate();
     this.updateProjectiles(dt);
     this.updateProduction(dt);
 
-    const dead = this.units.filter((u) => u.hp <= 0);
-    if (dead.length) {
-      for (const d of dead) {
-        if (d.kind === 'dummy') this.respawns.push({ at: this.time + DUMMY_RESPAWN_SECONDS, x: d.x, z: d.z, owner: d.owner });
+    // Döda: djur blir kadaver med mat (som i AoE2), övriga försvinner. Tomma kadaver försvinner.
+    let removed = false;
+    for (const u of this.units) {
+      if (u.hp > 0 || u.carcass) continue;
+      if (isAnimal(u.kind)) {
+        u.carcass = true;
+        u.hp = 0;
+        u.food = UNIT_TYPES[u.kind].food ?? 0;
+        u.order = { type: 'idle' };
+        u.queue = [];
+        u.path = [];
+        u.fleeFrom = null;
+        continue;
       }
-      this.units = this.units.filter((u) => u.hp > 0);
+      removed = true;
+      if (u.kind === 'dummy') this.respawns.push({ at: this.time + DUMMY_RESPAWN_SECONDS, x: u.x, z: u.z, owner: u.owner });
     }
+    for (const u of this.units) {
+      if (!u.carcass) continue;
+      u.food -= this.animalTuning.carcassDecay * dt;
+      if (u.food <= 0) removed = true;
+    }
+    if (removed) this.units = this.units.filter((u) => (u.carcass ? u.food > 0 : u.hp > 0));
+    if (this.ticks % VISIBILITY_TICKS === 0) this.updateVisibility();
     for (let i = this.respawns.length - 1; i >= 0; i--) {
       const r = this.respawns[i];
       if (this.time >= r.at) {
@@ -749,12 +892,22 @@ export class World {
     const pz = dx;
 
     if (this.mode === 'match') {
-      // Som i AoE2: stadshus, tre villagers och en spejare.
-      for (let i = 0; i < 3; i++) {
-        const a = Math.PI * 0.35 + (i / 3) * Math.PI * 0.9;
-        this.spawnNear('villager', 0, p.tx + Math.cos(a) * 3.6, p.tz + Math.sin(a) * 3.6);
-      }
-      this.spawnNear('scout', 0, p.tx + dx * 5, p.tz + dz * 5);
+      // Som i AoE2: stadshus, tre villagers och en spejare – för båda spelarna. Fiendens folk
+      // står still (defensivt) tills det finns en motståndar-AI.
+      this.map.playerStarts.forEach((ps, owner) => {
+        let ex = size / 2 - ps.tx;
+        let ez = size / 2 - ps.tz;
+        const el = Math.hypot(ex, ez) || 1;
+        ex /= el;
+        ez /= el;
+        const base = Math.atan2(ez, ex);
+        for (let i = 0; i < 3; i++) {
+          const a = base + Math.PI * 0.55 + (i / 2) * Math.PI * 0.9;
+          this.spawnNear('villager', owner, ps.tx + Math.cos(a) * 3.6, ps.tz + Math.sin(a) * 3.6);
+        }
+        this.spawnNear('scout', owner, ps.tx + ex * 5, ps.tz + ez * 5);
+      });
+      for (const u of this.units) if (u.owner !== 0) u.stance = 'defensive';
       return;
     }
     for (let i = 0; i < 5; i++) {
@@ -788,7 +941,10 @@ export class World {
       hp: this.stats(owner, kind).hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
       cooldown: 0, resume: null, lastAttackAt: -99, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
+      carcass: false, food: 0, fleeFrom: null, fleeUntil: -1,
     };
+    // Djur står åt olika håll (deterministiskt, efter id).
+    if (isAnimal(kind)) u.facing = (u.id * 2.39996) % (Math.PI * 2);
     this.units.push(u);
     return u;
   }
@@ -912,10 +1068,10 @@ export class World {
             if (def.projectileSpeed) {
               this.projectiles.push({
                 id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
-                targetId: t.id, damage: dmg, speed: def.projectileSpeed, shooter: u.kind,
+                targetId: t.id, damage: dmg, speed: def.projectileSpeed, shooter: u.kind, shooterId: u.id,
               });
             } else {
-              this.hit(t, dmg);
+              this.hit(t, dmg, u);
             }
             u.lastAttackAt = this.time;
             u.cooldown = def.cooldown;
@@ -969,6 +1125,9 @@ export class World {
         break;
       case 'farm':
         this.updateFarm(u, o, dt);
+        break;
+      case 'hunt':
+        this.updateHunt(u, o, dt);
         break;
       case 'shelter': {
         let sh = this.shelterById(o.shelterId);
@@ -1199,6 +1358,249 @@ export class World {
       u.carry = cap;
       o.phase = 'return';
       u.path = [];
+    }
+  }
+
+  // ---------- Jakt och djur ----------
+
+  /** Lever djuret eller finns det mat kvar i kadavret? */
+  private huntable(t: Unit | undefined): boolean {
+    return !!t && isAnimal(t.kind) && (t.carcass ? t.food > 1e-6 : t.hp > 0);
+  }
+
+  /**
+   * Nästa jaktmål i närheten (som i AoE2 när ett får är slut): först kadaver som redan ger mat
+   * (så att inte alla får slaktas på en gång och ruttnar), sedan egna levande får, sedan
+   * hjortar om det var hjort som jagades. Vildsvin tas aldrig av sig själv.
+   */
+  private nextHuntTarget(owner: number, x: number, z: number, radius: number, kind?: UnitKind, except?: number, safe?: (t: Unit) => boolean): Unit | undefined {
+    const p = { x, z };
+    // Djur som lagets villagers redan håller på att döda (så att alla tar samma får).
+    const taken = new Set<number>();
+    for (const v of this.units) if (v.owner === owner && v.order.type === 'hunt') taken.add(v.order.targetId);
+    let best: Unit | undefined;
+    let bd = Infinity;
+    let bestRank = 9;
+    for (const t of this.units) {
+      if (t.id === except || !this.huntable(t)) continue;
+      let rank: number;
+      if (t.carcass) rank = t.kind === 'boar' || t.kind === kind || !kind ? 0 : 1;
+      else if (taken.has(t.id) && t.kind !== 'boar' && (t.kind === 'sheep' ? t.owner === owner : kind === 'deer')) rank = 2;
+      else if (t.kind === 'sheep' && t.owner === owner) rank = 3;
+      else if (t.kind === 'deer' && kind === 'deer') rank = 4;
+      else continue;
+      if (t.owner !== owner && !this.visibleTo(owner, t.x, t.z)) continue;
+      const d = dist(p, t);
+      if (d > radius || (safe && !safe(t))) continue;
+      if (rank < bestRank || (rank === bestRank && d < bd)) {
+        bestRank = rank;
+        bd = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  private updateHunt(u: Unit, o: Extract<Order, { type: 'hunt' }>, dt: number): void {
+    const def = UNIT_TYPES[u.kind];
+    const reach = def.radius + BUILD_REACH;
+    let t = this.unitById(o.targetId);
+
+    if (o.phase === 'return') {
+      const drop = this.nearestDropoff(u, 'food');
+      if (!drop || u.carryKind !== 'food' || u.carry <= 0) {
+        if (this.huntable(t)) o.phase = 'go';
+        else this.nextOrder(u);
+        return;
+      }
+      if (distToRect(u, drop) <= reach) {
+        this.stock[u.owner].food += u.carry;
+        this.events.push({ type: 'dropoff', owner: u.owner, kind: 'food', amount: u.carry, x: u.x, z: u.z });
+        u.carry = 0;
+        u.path = [];
+        o.phase = 'go';
+        return;
+      }
+      this.followPath(u, dt);
+      if (u.path.length === 0) {
+        u.path = this.pathToBuilding(u, drop);
+        if (u.path.length === 0) this.nextOrder(u);
+      }
+      return;
+    }
+
+    if (!t || !this.huntable(t)) {
+      // Slut: nästa djur i närheten, annars lämna det som bärs.
+      const next = this.nextHuntTarget(u.owner, t?.x ?? u.x, t?.z ?? u.z, RETASK_RADIUS, t?.kind, t?.id);
+      if (next) {
+        o.targetId = next.id;
+        t = next;
+        u.path = [];
+      } else {
+        if (u.carry > 0 && u.carryKind === 'food') o.phase = 'return';
+        else this.nextOrder(u);
+        u.path = [];
+        return;
+      }
+    }
+
+    const tdef = UNIT_TYPES[t.kind];
+    const edge = dist(u, t) - def.radius - tdef.radius;
+    const speed = this.stats(u.owner, u.kind).speed * this.tuning.move;
+
+    if (!t.carcass) {
+      // Levande: får slaktas på nära håll, vilt (hjort, vildsvin) träffas med kastspjut.
+      const ranged = t.kind !== 'sheep';
+      const range = ranged ? HUNT_RANGE : def.range;
+      if (edge <= range + 0.05) {
+        u.path = [];
+        u.facing = Math.atan2(t.x - u.x, t.z - u.z);
+        if (u.cooldown === 0) {
+          if (ranged) {
+            this.projectiles.push({
+              id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
+              targetId: t.id, damage: HUNT_DAMAGE, speed: HUNT_PROJECTILE_SPEED, shooter: 'villager', shooterId: u.id,
+            });
+          } else {
+            this.hit(t, HUNT_DAMAGE, u);
+          }
+          u.lastAttackAt = this.time;
+          u.cooldown = def.cooldown;
+        }
+        return;
+      }
+      u.repathTimer -= dt;
+      if (u.repathTimer <= 0 || u.path.length === 0) {
+        u.path = findPath(this.grid, u.x, u.z, t.x, t.z) ?? [];
+        u.repathTimer = 0.4;
+      }
+      this.followPath(u, dt);
+      if (u.path.length === 0) this.stepToward(u, t.x, t.z, Math.min(speed * dt, Math.max(0, edge - range)));
+      return;
+    }
+
+    // Kadaver: gå fram och samla mat.
+    if (edge > reach - def.radius) {
+      o.phase = 'go';
+      u.repathTimer -= dt;
+      if (u.repathTimer <= 0 || u.path.length === 0) {
+        u.path = findPath(this.grid, u.x, u.z, t.x, t.z) ?? [];
+        u.repathTimer = 0.6;
+      }
+      this.followPath(u, dt);
+      if (u.path.length === 0) this.stepToward(u, t.x, t.z, speed * dt);
+      return;
+    }
+    o.phase = 'work';
+    u.path = [];
+    u.facing = Math.atan2(t.x - u.x, t.z - u.z);
+    if (u.carryKind !== 'food') {
+      u.carryKind = 'food';
+      u.carry = 0;
+    }
+    if (this.time - u.lastWorkAt >= WORK_SWING_SECONDS) u.lastWorkAt = this.time;
+    const cap = this.carryCap(u.owner);
+    const take = Math.min((HUNT_RATE[t.kind] ?? 1) * this.tuning.gather * dt, cap - u.carry, t.food);
+    u.carry += take;
+    t.food -= take;
+    if (u.carry >= cap - 1e-6) {
+      u.carry = cap;
+      o.phase = 'return';
+      u.path = [];
+    }
+  }
+
+  /** Fåren byter ägare, hjortar flyr. */
+  private updateAnimals(dt: number): void {
+    const herdCheck = this.ticks % HERD_TICKS === 0;
+    let people: Unit[] | null = null;
+    const getPeople = () =>
+      (people ??= this.units.filter((p) => p.hp > 0 && p.garrisonedIn === null && p.owner >= 0 && !isAnimal(p.kind) && p.kind !== 'dummy'));
+    for (const a of this.units) {
+      if (a.carcass || a.hp <= 0) continue;
+      if (a.kind === 'sheep' && herdCheck) this.herd(a, getPeople());
+      else if (a.kind === 'deer') this.updateDeer(a, getPeople(), dt);
+    }
+  }
+
+  /**
+   * Får (som i AoE2): ett får utan ägare blir den spelares som först kommer nära. Ett ägt får
+   * byter ägare när en annan spelares enhet är nära och ägaren inte har någon enhet eller
+   * byggnad i närheten.
+   */
+  private herd(a: Unit, people: Unit[]): void {
+    const r = HERD_CONVERT_RADIUS;
+    let nearest: Unit | undefined;
+    let nd = r;
+    let guarded = false;
+    for (const p of people) {
+      const d = dist(a, p);
+      if (d > r) continue;
+      if (p.owner === a.owner) {
+        guarded = true;
+        break;
+      }
+      if (d < nd) {
+        nd = d;
+        nearest = p;
+      }
+    }
+    if (guarded || !nearest) return;
+    if (a.owner >= 0) {
+      for (const b of this.buildings) if (b.owner === a.owner && distToRect(a, b) <= r) return;
+      for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === a.owner && distToRect(a, o) <= r) return;
+    }
+    a.owner = nearest.owner;
+    a.order = { type: 'idle' };
+    a.queue = [];
+    a.path = [];
+    this.events.push({ type: 'herdFound', owner: a.owner, x: a.x, z: a.z });
+  }
+
+  /** Hjort: springer bort från enheter som kommer nära (spejaren kan driva den) och när den träffas. */
+  private updateDeer(a: Unit, people: Unit[], dt: number): void {
+    const scare = this.animalTuning.deerScare;
+    let from: Unit | undefined;
+    let fd = scare;
+    for (const p of people) {
+      // Den som jagar just den här hjorten skrämmer den inte (annars springer den ifrån kastspjuten).
+      if (p.order.type === 'hunt' && p.order.targetId === a.id) continue;
+      const d = dist(a, p);
+      if (d < fd) {
+        fd = d;
+        from = p;
+      }
+    }
+    if (from) {
+      a.fleeFrom = { x: from.x, z: from.z };
+      a.fleeUntil = Math.max(a.fleeUntil, this.time + 0.4);
+    }
+    if (!a.fleeFrom || this.time >= a.fleeUntil) {
+      a.fleeFrom = null;
+      return;
+    }
+    let dx = a.x - a.fleeFrom.x;
+    let dz = a.z - a.fleeFrom.z;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l;
+    dz /= l;
+    const step = this.stats(a.owner, a.kind).speed * this.tuning.move * dt;
+    // Rakt bort; går inte det, prova att vika av allt mer åt sidorna.
+    for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
+      const c = Math.cos(turn);
+      const sn = Math.sin(turn);
+      const vx = dx * c - dz * sn;
+      const vz = dx * sn + dz * c;
+      const nx = a.x + vx * step;
+      const nz = a.z + vz * step;
+      if (nx < 0.5 || nz < 0.5 || nx > this.map.size - 0.5 || nz > this.map.size - 0.5) continue;
+      if (isBlocked(this.grid, Math.floor(nx), Math.floor(nz))) continue;
+      a.x = nx;
+      a.z = nz;
+      a.facing = Math.atan2(vx, vz);
+      a.order = { type: 'idle' };
+      a.path = [];
+      return;
     }
   }
 
@@ -1458,7 +1860,8 @@ export class World {
     if (!r && kind === 'villager' && st.autoRally) {
       // Smart auto-samlingsplats: närmaste säkra fyndighet av vald sort, nära en avlämning.
       const t = this.pickAutoRally(u, st.autoRally, cx, cz);
-      if (t?.farm) this.startOrder(u, { type: 'farm', buildingId: t.farm.id, phase: 'go' });
+      if (t?.hunt) this.startOrder(u, { type: 'hunt', targetId: t.hunt.id, phase: 'go' });
+      else if (t?.farm) this.startOrder(u, { type: 'farm', buildingId: t.farm.id, phase: 'go' });
       else if (t?.node) this.startOrder(u, { type: 'gather', nodeId: t.node.id, phase: 'go' });
       else this.events.push({ type: 'autoRallyMiss', owner: p.owner, resource: st.autoRally, x: u.x, z: u.z });
       return;
@@ -1484,7 +1887,7 @@ export class World {
     res: ResourceKind,
     cx: number,
     cz: number,
-  ): { farm?: Building; node?: ResourceNode } | undefined {
+  ): { farm?: Building; node?: ResourceNode; hunt?: Unit } | undefined {
     const threats = this.units.filter(
       (e) => e.owner !== u.owner && e.kind !== 'dummy' && isMilitary(e.kind) && e.garrisonedIn === null && e.hp > 0 && this.visibleTo(u.owner, e.x, e.z),
     );
@@ -1492,8 +1895,11 @@ export class World {
       const p = { x: n.tx + 0.5, z: n.tz + 0.5 };
       return !threats.some((e) => dist(e, p) <= AUTO_RALLY_DANGER);
     };
-    // Mat: en ledig åker går före bärbuskar (de tar slut, åkrarna sås om).
+    // Mat: kadaver och egna får vid stadshuset först (som i AoE2:s början), sedan en ledig åker,
+    // sist bärbuskar (de tar slut, åkrarna sås om).
     if (res === 'food') {
+      const hunt = this.nextHuntTarget(u.owner, cx, cz, HUNT_RALLY_RADIUS, 'sheep', -1, (t) => !threats.some((e) => dist(e, t) <= AUTO_RALLY_DANGER));
+      if (hunt) return { hunt };
       const farm = this.freeFarm(u.owner, cx, cz, AUTO_RALLY_RADIUS, undefined, (b) => {
         const p = { x: b.tx + b.size / 2, z: b.tz + b.size / 2 };
         return !threats.some((e) => dist(e, p) <= AUTO_RALLY_DANGER);
@@ -1551,9 +1957,24 @@ export class World {
     return (Math.max(1, as.damage - armor) + bonus) * height * this.tuning.damage;
   }
 
-  private hit(t: Unit, damage: number): void {
+  private hit(t: Unit, damage: number, from?: Unit): void {
     t.hp -= damage;
     t.lastHitAt = this.time;
+    if (!from || t.hp <= 0) return;
+    if (t.kind === 'deer') {
+      // Hjorten springer iväg när den träffas.
+      t.fleeFrom = { x: from.x, z: from.z };
+      t.fleeUntil = this.time + DEER_FLEE_SECONDS;
+    } else if (t.kind === 'boar') {
+      // Vildsvinet vänder sig mot den som anföll (om det inte redan jagar någon som lever).
+      const cur = t.order.type === 'attack' ? this.unitById(t.order.targetId) : undefined;
+      if (!cur || cur.hp <= 0 || cur.garrisonedIn !== null) {
+        t.chaseFrom = { x: t.x, z: t.z };
+        t.order = { type: 'attack', targetId: from.id, auto: true };
+        t.path = [];
+        t.repathTimer = 0;
+      }
+    }
   }
 
   private updateProjectiles(dt: number): void {
@@ -1566,7 +1987,7 @@ export class World {
       const d = Math.hypot(t.x - p.x, t.z - p.z);
       const step = p.speed * dt;
       if (d <= step) {
-        this.hit(t, p.damage);
+        this.hit(t, p.damage, this.unitById(p.shooterId));
         continue;
       }
       p.x += ((t.x - p.x) / d) * step;
@@ -1598,6 +2019,8 @@ export class World {
   /** Automatisk jakt: dags att släppa målet? */
   private stopChasing(u: Unit, t: Unit): boolean {
     const def = UNIT_TYPES[u.kind];
+    // Vildsvinet följer den som anföll, men inte hur långt som helst.
+    if (isAnimal(u.kind)) return dist(u, u.chaseFrom) > BOAR_LEASH;
     switch (u.stance) {
       case 'standGround':
         // Rör sig aldrig: utom räckhåll = släpp.
@@ -1605,24 +2028,14 @@ export class World {
       case 'defensive':
         return dist(u, u.chaseFrom) > DEFENSIVE_LEASH || dist(u, t) > this.aggroRadius(u) * 1.6;
       default:
-        // Aggressiv: så länge laget ser fienden.
-        return !this.visibleTo(u.owner, t.x, t.z);
+        // Aggressiv: så länge laget ser fienden (enhetens egen syn räknas direkt, rutnätet släpar lite).
+        return dist(u, t) > def.sight && !this.visibleTo(u.owner, t.x, t.z);
     }
   }
 
   /** Ser laget punkten? (Någon egen enhet eller byggnad har den inom synhåll.) */
   visibleTo(owner: number, x: number, z: number): boolean {
-    const p = { x, z };
-    for (const u of this.units) {
-      if (u.owner === owner && u.garrisonedIn === null && u.hp > 0 && dist(u, p) <= UNIT_TYPES[u.kind].sight) return true;
-    }
-    for (const b of this.buildings) {
-      if (b.owner === owner && distToRect(p, b) <= (BUILDING_TYPES[b.kind].sight ?? BUILDING_SIGHT)) return true;
-    }
-    for (const o of this.map.objects) {
-      if (o.kind === 'townCenter' && o.owner === owner && distToRect(p, o) <= TOWN_CENTER_SIGHT) return true;
-    }
-    return false;
+    return this.isVisible(owner, Math.floor(x), Math.floor(z));
   }
 
   /** Rivning: ofärdiga byggen avbryts (med återbetalning), färdiga försvinner utan ersättning. */
@@ -1661,7 +2074,8 @@ export class World {
     let best: Unit | undefined;
     let bd = range;
     for (const e of this.units) {
-      if (e.owner === u.owner || e.hp <= 0 || e.garrisonedIn !== null) continue;
+      // Djur anfalls aldrig av sig själv (bara på order, som i AoE2).
+      if (e.owner === u.owner || e.hp <= 0 || e.garrisonedIn !== null || isAnimal(e.kind) || e.owner === GAIA) continue;
       const d = dist(u, e);
       if (d < bd) {
         bd = d;
@@ -1721,7 +2135,7 @@ export class World {
 
   /** Enkel knuffning så att enheter inte står i varandra. */
   private separate(): void {
-    const us = this.units.filter((u) => u.garrisonedIn === null);
+    const us = this.units.filter((u) => u.garrisonedIn === null && !u.carcass);
     for (let i = 0; i < us.length; i++) {
       const a = us[i];
       const ra = UNIT_TYPES[a.kind].radius;

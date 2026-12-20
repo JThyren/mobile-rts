@@ -30,6 +30,8 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **🛖 Skydd** (villagers): de springer in i stadshuset eller ett torn. Tryck på "🛖 n ⬆" ovanför byggnaden för att släppa ut dem.
 - **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨). Hamnar den där den inte får stå hoppar den till närmaste lediga plats – ett sågverk som dras in i skogen fastnar mot skogskanten.
 - **Match** (standard, ⚙ → Match): som i AoE2 – stadshus, 3 villagers och en spejare i mörka tiden. Avancera i stadshuset: feodaltiden kostar 500 mat och kräver 2 av kasern/kvarn/sågverk/gruvläger, borgtiden 800 mat + 200 guld och 2 av skyttebana/stall/smedja/marknad. Låsta knappar visar 🔒 och vad som saknas. Epok och tid står under minikartan. *Sandlåda* ger den gamla starten med armé och träningsdockor.
+- **Ny karta och startplats varje match**, och **krigsdimma** som i AoE2: svart tills du utforskat, mörkt där ingen ser. Fiender och djur syns bara där du ser, och du bygger bara på mark du sett (⚙ Match → *Avslöja karta* för att slå av).
+- **Får, hjortar och vildsvin:** 4 egna får står vid stadshuset; fler vilda får finns ute på kartan och blir dina när en enhet hittar dem – markera dem och för hem dem. Villager + tryck på ett får = 🔪 slakta, på hjort/vildsvin = 🏹 jaga, på ett kadaver = samla mat. Kadaver ruttnar. Rid upp bakom en hjort med spejaren för att driva den till stadshuset. Vildsvinet anfaller den som skjuter – lock hem det till stadshuset.
 - **Minikartan** uppe till höger: tryck eller dra = kameran dit.
 - **⤵︎ Kö** (vänster kant): håll med vänster tumme medan du ger ordrar, så läggs de i kö (gå hit, sen hit …), som shift i AoE2.
 - **⊘ Avmarkera** (stor rund knapp vid vänster kant) syns när något är markerat.

@@ -8,7 +8,7 @@ import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
 import {
-  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary,
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind,
 } from '../sim/defs';
@@ -17,7 +17,7 @@ import { notify } from './notices';
 
 export const PLAYER = 0;
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt';
 
 /** Ikon och verb för att samla från en fyndighet. */
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
@@ -49,6 +49,8 @@ export interface Ghost {
   affordable: boolean;
   /** Varför byggnaden är låst (epok, byggnad som krävs), annars null. */
   missingReq: string | null;
+  /** Någon ruta under byggnaden är outforskad (byggs bara på mark man sett, som i AoE2). */
+  unexplored: boolean;
   placed: number;
 }
 
@@ -59,7 +61,7 @@ export interface Ping {
   at: number;
 }
 
-export type ActionMode = 'none' | 'villager' | 'soldier' | 'ghost' | 'building';
+export type ActionMode = 'none' | 'villager' | 'soldier' | 'ghost' | 'building' | 'herd';
 
 export class Controller {
   readonly selection = new Set<number>();
@@ -98,6 +100,10 @@ export class Controller {
   private startWorld(): void {
     for (const tc of this.world.townCenters(PLAYER)) {
       if (settings.tcAutoStart) this.issue({ type: 'setAuto', unitIds: [], owner: PLAYER, producerId: tc.id, on: true });
+      // Matchen: nya villagers går till fåren vid stadshuset (som AoE2-öppningen), sedan bär/åkrar.
+      if (settings.tcStartFood && this.world.mode === 'match') {
+        this.world.issue({ type: 'setAutoRally', unitIds: [], owner: PLAYER, producerId: tc.id, resource: 'food' });
+      }
     }
   }
 
@@ -125,18 +131,19 @@ export class Controller {
     const out: Unit[] = [];
     for (const id of this.selection) {
       const u = this.world.unitById(id);
-      if (u && u.garrisonedIn === null) out.push(u);
+      if (u && u.garrisonedIn === null && !u.carcass) out.push(u);
     }
     return out;
   }
 
-  /** Egna enheter vars skärmposition ligger i rektangeln (med soldatprioritet). */
+  /** Egna enheter vars skärmposition ligger i rektangeln (med soldatprioritet; får bara om inget annat). */
   unitsInRect(r: Rect): Unit[] {
-    const inside = this.world.units.filter((u) => {
-      if (u.owner !== PLAYER || u.garrisonedIn !== null) return false;
+    let inside = this.world.units.filter((u) => {
+      if (u.owner !== PLAYER || u.garrisonedIn !== null || u.carcass) return false;
       const s = this.screenPos(u);
       return inRect(r, s.x, s.y);
     });
+    if (inside.some((u) => !isAnimal(u.kind))) inside = inside.filter((u) => !isAnimal(u.kind));
     if (settings.boxSoldierPriority && inside.some((u) => isMilitary(u.kind))) {
       return inside.filter((u) => isMilitary(u.kind));
     }
@@ -157,7 +164,7 @@ export class Controller {
   /** Alla egna enheter av en sort som syns på skärmen. */
   selectAllVisible(kind: UnitKind): void {
     const units = this.world.units.filter((u) => {
-      if (u.owner !== PLAYER || u.kind !== kind || u.garrisonedIn !== null) return false;
+      if (u.owner !== PLAYER || u.kind !== kind || u.garrisonedIn !== null || u.carcass) return false;
       const s = this.screenPos(u);
       return s.x >= 0 && s.y >= 0 && s.x <= window.innerWidth && s.y <= window.innerHeight;
     });
@@ -389,6 +396,7 @@ export class Controller {
     if (this.peekBuilding !== null && this.structure()) return 'building';
     const units = this.selectedUnits();
     if (units.length === 0) return this.structure() ? 'building' : 'none';
+    if (units.every((u) => isAnimal(u.kind))) return 'herd';
     return units.some((u) => u.kind === 'villager') && !units.some((u) => isMilitary(u.kind)) ? 'villager' : 'soldier';
   }
 
@@ -406,7 +414,7 @@ export class Controller {
       // Vad villagers gör: t.ex. "5 villagers – 🪵 2 · 🍖 2 · 🪙 1".
       const jobs = new Map<string, number>();
       for (const u of units) {
-        if (u.kind === 'villager' && u.order.type === 'farm') jobs.set(RESOURCES.food.icon, (jobs.get(RESOURCES.food.icon) ?? 0) + 1);
+        if (u.kind === 'villager' && (u.order.type === 'farm' || u.order.type === 'hunt')) jobs.set(RESOURCES.food.icon, (jobs.get(RESOURCES.food.icon) ?? 0) + 1);
         if (u.kind !== 'villager' || u.order.type !== 'gather') continue;
         const n = this.world.nodes[u.order.nodeId];
         if (n) jobs.set(RESOURCES[n.resource].icon, (jobs.get(RESOURCES[n.resource].icon) ?? 0) + 1);
@@ -414,6 +422,8 @@ export class Controller {
       const what = [...jobs].map(([icon, c]) => `${icon} ${c}`).join(' · ');
       parts.push(`${v} villager${v === 1 ? '' : 's'}${what ? ` – ${what}` : ''}`);
     }
+    const sheep = units.filter((u) => isAnimal(u.kind)).length;
+    if (sheep) parts.push(`${UNIT_TYPES.sheep.icon} ${sheep} får${parts.length ? '' : ' – för hem dem till stadshuset, slakta med en villager'}`);
     return parts.join(' · ');
   }
 
@@ -470,6 +480,8 @@ export class Controller {
 
     const enemy = this.enemyNearScreen(cx, cy, settings.aimAssist);
     if (enemy) return { kind: 'attack', icon: '⚔️', label: 'Anfall', targetId: enemy.id };
+    const hunt = this.huntContext(cx, cy, settings.aimAssist, units);
+    if (hunt) return hunt;
 
     this.rig.crosshairGroundPoint(this.hit);
     const b = this.world.buildingAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z));
@@ -557,7 +569,7 @@ export class Controller {
 
   /** Markera en egen enhet nära skärmpunkten (dubbeltryck = alla av sorten i bild). */
   private tapSelectUnit(sx: number, sy: number, radius: number, now: number, samePlace: boolean, prefix: string): boolean {
-    const own = this.unitNearScreen(sx, sy, radius, (u) => u.owner === PLAYER);
+    const own = this.unitNearScreen(sx, sy, radius, (u) => u.owner === PLAYER && !u.carcass);
     if (!own) return false;
     this.peekBuilding = null;
     const last = this.lastUnitTap;
@@ -598,7 +610,20 @@ export class Controller {
       this.lastTap = `väpnad order (${kind})`;
       return;
     }
-    const own = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER);
+    // Djur under fingret med villagers (eller soldater mot levande djur) markerade: jaga/slakta – även egna får.
+    const huntCtx = this.huntContext(sx, sy, 30, this.selectedUnits());
+    if (huntCtx && ground) {
+      const t = this.world.unitById(huntCtx.targetId!)!;
+      const ownNear = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER && !u.carcass && !isAnimal(u.kind));
+      const sp = this.screenPos(t);
+      if (!ownNear || Math.hypot(sp.x - sx, sp.y - sy) <= Math.hypot(this.screenPos(ownNear).x - sx, this.screenPos(ownNear).y - sy)) {
+        this.executeAt(huntCtx, ground.x, ground.z);
+        this.lastUnitTap = null;
+        this.lastTap = `${huntCtx.label.toLowerCase()} (${UNIT_TYPES[t.kind].name.toLowerCase()})`;
+        return;
+      }
+    }
+    const own = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER && !u.carcass);
     if (own) {
       const last = this.lastUnitTap;
       const isDouble = last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000 && Math.hypot(sx - last.x, sy - last.y) < 60;
@@ -729,7 +754,7 @@ export class Controller {
     let enemy: Unit | undefined;
     let bd = settings.retreatEnemyRadius;
     for (const e of this.world.units) {
-      if (e.owner === PLAYER || e.hp <= 0 || e.garrisonedIn !== null) continue;
+      if (e.owner === PLAYER || e.hp <= 0 || e.garrisonedIn !== null || isAnimal(e.kind)) continue;
       const d = Math.hypot(e.x - cx, e.z - cz);
       if (d < bd && this.world.visibleTo(PLAYER, e.x, e.z)) {
         bd = d;
@@ -780,7 +805,7 @@ export class Controller {
       buzz([20, 40, 20]);
       return;
     }
-    this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, missingReq: null, placed: 0 };
+    this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, missingReq: null, unexplored: false, placed: 0 };
     this.armed = null;
     // Börjar mitt på skärmen. I direkt-läget flyttas den sedan med fingret.
     this.rig.crosshairGroundPoint(this.hit);
@@ -877,6 +902,9 @@ export class Controller {
     g.affordable = canAfford(this.world.stock[PLAYER], BUILDING_TYPES[g.kind].cost);
     g.missingReq = this.world.buildingLock(PLAYER, g.kind);
     g.valid = g.affordable && this.world.canPlace(g.kind, g.tx, g.tz);
+    const size = BUILDING_TYPES[g.kind].size;
+    g.unexplored = false;
+    for (let z = g.tz; z < g.tz + size; z++) for (let x = g.tx; x < g.tx + size; x++) if (!this.world.isExplored(PLAYER, x, z)) g.unexplored = true;
   }
 
   private placeGhost(): void {
@@ -928,6 +956,13 @@ export class Controller {
         this.ping(x, z, RESOURCES.food.color);
         return;
       }
+      case 'hunt': {
+        // Villagers jagar/slaktar, soldater anfaller levande djur (simuleringen delar upp det).
+        this.issue({ type: 'hunt', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
+        const t = this.world.unitById(ctx.targetId!);
+        this.ping(t ? t.x : x, t ? t.z : z, RESOURCES.food.color);
+        return;
+      }
       case 'build':
         this.issue({ type: 'build', unitIds: ids, buildingId: ctx.buildingId!, queue: this.queueHeld });
         this.ping(x, z, 0xffe08a);
@@ -956,7 +991,10 @@ export class Controller {
   /** Rensar bort döda enheter ur markeringen. Anropas varje bildruta. */
   update(): void {
     // Döda enheter och enheter som gått in i ett skydd tas bort ur markeringen.
-    for (const id of this.selection) if (!(this.world.unitById(id)?.garrisonedIn === null)) this.selection.delete(id);
+    for (const id of this.selection) {
+      const u = this.world.unitById(id);
+      if (!u || u.garrisonedIn !== null || u.carcass) this.selection.delete(id);
+    }
     if (this.peekBuilding !== null && !this.world.producerById(this.peekBuilding)) this.peekBuilding = null;
     if (this.peekBuilding !== null && this.selection.size === 0) {
       // Enheterna dog eller gick in i skydd: panelen blir en vanlig markering.
@@ -1010,8 +1048,33 @@ export class Controller {
     return best;
   }
 
+  /** Fiende (inte djur) nära skärmpunkten som spelaren ser – fiender i dimman går inte att trycka på. */
   private enemyNearScreen(sx: number, sy: number, radius: number): Unit | undefined {
-    return this.unitNearScreen(sx, sy, Math.max(radius, 1), (u) => u.owner !== PLAYER);
+    return this.unitNearScreen(
+      sx, sy, Math.max(radius, 1),
+      (u) => u.owner !== PLAYER && u.hp > 0 && !isAnimal(u.kind) && this.world.visibleTo(PLAYER, u.x, u.z),
+    );
+  }
+
+  /**
+   * Jakt nära skärmpunkten för de markerade: villagers slaktar får (även egna), jagar hjort och vildsvin
+   * och samlar från kadaver. Soldater anfaller levande djur. Bara djur spelaren ser (egna får alltid).
+   */
+  private huntContext(sx: number, sy: number, radius: number, units: Unit[]): ContextInfo | null {
+    const vill = units.some((u) => u.kind === 'villager');
+    const fighters = units.some((u) => isMilitary(u.kind));
+    if (!vill && !fighters) return null;
+    const t = this.unitNearScreen(sx, sy, Math.max(radius, 1), (u) => {
+      if (!isAnimal(u.kind)) return false;
+      if (u.carcass ? !vill || u.food <= 0 : u.hp <= 0) return false;
+      if (!u.carcass && !vill && u.owner === PLAYER) return false; // soldater slaktar inte egna får
+      return u.owner === PLAYER || this.world.visibleTo(PLAYER, u.x, u.z);
+    });
+    if (!t) return null;
+    if (t.carcass) return { kind: 'hunt', icon: RESOURCES.food.icon, label: 'Samla mat', targetId: t.id };
+    if (!vill) return { kind: 'hunt', icon: '⚔️', label: 'Anfall', targetId: t.id };
+    if (t.kind === 'sheep') return { kind: 'hunt', icon: '🔪', label: 'Slakta', targetId: t.id };
+    return { kind: 'hunt', icon: t.kind === 'boar' ? '🐗' : '🏹', label: 'Jaga', targetId: t.id };
   }
 }
 

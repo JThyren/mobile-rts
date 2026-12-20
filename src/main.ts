@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import { settings, setSetting, onSettingChange, directScheme } from './settings';
 import { heightAt } from './sim/testMap';
-import { World, TICK_SECONDS } from './sim/world';
+import { World, TICK_SECONDS, type RevealMode } from './sim/world';
 import { buildWorld, type WorldView } from './render/world';
 import { UnitsView } from './render/unitsView';
 import { RallyLines } from './render/rallyLines';
@@ -27,6 +27,7 @@ import { Banner } from './ui/banner';
 import { ThumbButtons } from './ui/thumbButtons';
 import { Minimap } from './ui/minimap';
 import { Waypoints } from './render/waypoints';
+import { FogOfWar } from './render/fogOfWar';
 import { AGE_INFO, TECHS, type GameMode } from './sim/defs';
 
 const app = document.getElementById('app')!;
@@ -52,7 +53,23 @@ sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
 // --- Värld ---
-const newWorld = (): World => new World(settings.mapSeed, settings.gameMode as GameMode);
+/** Sant medan vi själva skriver ett nytt frö (så att det inte startar ännu en match). */
+let seeding = false;
+/**
+ * Ny värld. fresh = en ny match: med "Ny karta varje match" slumpas ett nytt frö (som i AoE2:
+ * ny karta och ny startplats varje gång). Fröet skrivs in i inställningarna så att det syns.
+ */
+const newWorld = (fresh = true): World => {
+  if (fresh && settings.randomMap && settings.gameMode === 'match') {
+    seeding = true;
+    setSetting('mapSeed', 1 + Math.floor(Math.random() * 99999));
+    seeding = false;
+  }
+  const w = new World(settings.mapSeed, settings.gameMode as GameMode);
+  w.reveal[0] = settings.revealMap as RevealMode;
+  w.updateVisibility();
+  return w;
+};
 let world = newWorld();
 let worldView: WorldView = buildWorld(world.map);
 scene.add(worldView.root);
@@ -62,15 +79,19 @@ const rallyLines = new RallyLines(world);
 scene.add(rallyLines.root);
 const waypoints = new Waypoints(world);
 scene.add(waypoints.root);
+const fog = new FogOfWar(world);
+unitsView.sees = (x, z) => fog.sees(x, z);
 
+/** Kameran börjar över spelarens stadshus (som i AoE2). */
+const lookAtStart = () => rig.lookAt(world.map.playerStarts[0].tx, world.map.playerStarts[0].tz + 0.5);
 const rig = new CameraRig(world.map);
-rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
+lookAtStart();
 const ctrl = new Controller(world, rig);
 
-function rebuildWorld(): void {
+function rebuildWorld(fresh = true): void {
   scene.remove(worldView.root);
   worldView.dispose();
-  world = newWorld();
+  world = newWorld(fresh);
   worldView = buildWorld(world.map);
   worldView.grid.visible = settings.showGrid;
   scene.add(worldView.root);
@@ -79,7 +100,8 @@ function rebuildWorld(): void {
   waypoints.setWorld(world);
   ctrl.setWorld(world);
   rig.setMap(world.map);
-  rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
+  fog.setWorld(world);
+  lookAtStart();
   floating.clear();
   banner.clear();
 }
@@ -206,8 +228,15 @@ onKey('escape', () => (ctrl.ghost ? ctrl.cancelGhost() : ctrl.deselect()));
 onSettingChange((key) => {
   switch (key) {
     case 'mapSeed':
+      // Ett frö som spelaren skrev in (eller tärningen): spela just den kartan.
+      if (!seeding) rebuildWorld(false);
+      break;
     case 'gameMode':
       rebuildWorld();
+      break;
+    case 'revealMap':
+      world.reveal[0] = settings.revealMap as RevealMode;
+      world.updateVisibility();
       break;
     case 'controlScheme':
       owners.clear();
@@ -273,6 +302,9 @@ function frame(): void {
   tu.build = settings.tempoBuild;
   tu.train = settings.tempoTrain;
   world.autoReseed[0] = settings.farmAutoReseed;
+  world.reveal[0] = settings.revealMap as RevealMode;
+  world.animalTuning.carcassDecay = settings.carcassDecay;
+  world.animalTuning.deerScare = settings.deerScareRadius;
   while (simAcc >= TICK_SECONDS) {
     world.tick(TICK_SECONDS);
     simAcc -= TICK_SECONDS;
@@ -339,6 +371,7 @@ function frame(): void {
   tileMarker.visible = !ctrl.ghost && !directMode;
   updateTileMarker(tx, tz);
 
+  fog.update(dt, scene, now, true);
   unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureId());
   rallyLines.sync(ctrl.shownStructureId());
   waypoints.sync(ctrl.selection, ctrl.queueHeld);

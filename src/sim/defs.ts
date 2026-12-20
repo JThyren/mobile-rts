@@ -1,9 +1,12 @@
 // Enhets- och byggnadsdata. Egna namn och siffror – bara platshållare för prototypen.
 
-export type UnitKind = 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'knight' | 'dummy';
+export type UnitKind =
+  | 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'knight' | 'dummy'
+  // Djur (som i AoE2): får (går att ta och flytta), hjortar (flyr, spejaren kan driva dem), vildsvin (slår tillbaka).
+  | 'sheep' | 'deer' | 'boar';
 
 /** Klass styr bonusskada och vilka uppgraderingar som gäller. */
-export type UnitClass = 'villager' | 'infantry' | 'archer' | 'cavalry' | 'dummy';
+export type UnitClass = 'villager' | 'infantry' | 'archer' | 'cavalry' | 'dummy' | 'animal';
 export type AttackType = 'melee' | 'pierce';
 export type Age = 'dark' | 'feudal' | 'castle' | 'imperial';
 
@@ -40,6 +43,8 @@ export interface UnitDef {
   trainTime: number;
   /** Tidigaste epok. */
   age: Age;
+  /** Djur: mat i kadavret när djuret är dödat. */
+  food?: number;
 }
 
 export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
@@ -85,6 +90,25 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 10, attackType: 'melee', range: 0.3, cooldown: 1.8, armor: { melee: 2, pierce: 2 },
     aggro: 6, sight: 5, cost: { food: 60, gold: 75 }, trainTime: 24, age: 'castle',
   },
+  // --- Djur. Ägs av ingen (GAIA) tills en spelare hittar fåren. Räknas inte i befolkningen. ---
+  // Får: långsamma, ägs av den som hittar dem och kan flyttas hem till stadshuset (som i AoE2).
+  sheep: {
+    name: 'Får', plural: 'får', icon: '🐑', class: 'animal', hp: 7, speed: 0.8, radius: 0.26,
+    damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
+    aggro: 0, sight: 3, cost: {}, trainTime: 1, age: 'dark', food: 100,
+  },
+  // Hjort: flyr från enheter som kommer nära – spejaren kan driva den mot stadshuset.
+  deer: {
+    name: 'Hjort', plural: 'hjortar', icon: '🦌', class: 'animal', hp: 5, speed: 2.2, radius: 0.28,
+    damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
+    aggro: 0, sight: 3, cost: {}, trainTime: 1, age: 'dark', food: 140,
+  },
+  // Vildsvin: mycket mat, slår tillbaka mot den som anfaller. Lockas till stadshuset av en villager.
+  boar: {
+    name: 'Vildsvin', plural: 'vildsvin', icon: '🐗', class: 'animal', hp: 75, speed: 2.4, radius: 0.34,
+    damage: 7, attackType: 'melee', range: 0.3, cooldown: 2, armor: { melee: 0, pierce: 1 },
+    aggro: 0, sight: 4, cost: {}, trainTime: 1, age: 'dark', food: 340,
+  },
   dummy: {
     name: 'Träningsdocka', plural: 'träningsdockor', icon: '🪆', class: 'dummy', hp: 120, speed: 0, radius: 0.32,
     damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
@@ -92,8 +116,31 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   },
 };
 
-/** Enheter som slåss (allt utom villagers och dockor). */
-export const isMilitary = (kind: UnitKind): boolean => UNIT_TYPES[kind].class !== 'villager' && kind !== 'dummy';
+/** Enheter som slåss (allt utom villagers, dockor och djur). */
+export const isMilitary = (kind: UnitKind): boolean => {
+  const c = UNIT_TYPES[kind].class;
+  return c !== 'villager' && c !== 'animal' && kind !== 'dummy';
+};
+export const isAnimal = (kind: UnitKind): boolean => UNIT_TYPES[kind].class === 'animal';
+
+/** Ägare för djur som ingen har hittat (naturen). */
+export const GAIA = -1;
+
+// ---------- Jakt och herdar (som i AoE2) ----------
+/** Villagerns jakt: skada per kast/slag (tempot för strid påverkar inte jakten) och räckvidd mot hjort och vildsvin. */
+export const HUNT_DAMAGE = 3;
+export const HUNT_RANGE = 2.5;
+/** Mat per sekund från ett kadaver (före tempot): får lite långsammare än vilt, båda snabbare än bär. */
+export const HUNT_RATE: Partial<Record<UnitKind, number>> = { sheep: 0.85, deer: 1.0, boar: 1.0 };
+/** Ett får byter ägare när en enhet kommer så här nära och ägarens egna enheter inte är nära. */
+export const HERD_CONVERT_RADIUS = 4;
+/** Hjortar flyr från enheter inom så här många rutor (spejaren driver dem), och så länge efter en träff. */
+export const DEER_SCARE_RADIUS = 2.6;
+export const DEER_FLEE_SECONDS = 1.6;
+/** Kadaver ruttnar: mat som försvinner per sekund. */
+export const CARCASS_DECAY = 0.2;
+/** Vildsvinet släpper jakten om det är så här långt från där det blev anfallet. */
+export const BOAR_LEASH = 30;
 
 // ---------- Produktion ----------
 

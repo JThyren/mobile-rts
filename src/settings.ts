@@ -164,6 +164,7 @@ export const SETTINGS = [
 
   // --- Stadshus ---
   { key: 'farmAutoReseed', section: 'Stadshus', label: 'Så om åkrar automatiskt', type: 'toggle', default: true, help: 'När en åker är slut sås den om för 60 trä och bonden bygger upp den igen (som i AoE2 DE). Räcker inte träet, eller är detta av, försvinner åkern.' },
+  { key: 'tcStartFood', section: 'Stadshus', label: 'Nya villagers till fåren från start', type: 'toggle', default: true, help: 'Matchen: stadshusets smarta samlingsplats står på 🍖 från start, så nya villagers slaktar fåren vid stadshuset (som i AoE2:s öppning) och sedan tar bär eller åkrar. Gäller nästa nya spel.' },
   { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
   { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck öppnar stadshusets panel utan att släppa markerade enheter, dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
   { key: 'tcDoubleTap', section: 'Stadshus', label: 'TC-kort: dubbeltryck inom', type: 'range', min: 200, max: 700, step: 25, default: 350, unit: 'ms' },
@@ -204,9 +205,22 @@ export const SETTINGS = [
       { value: 'match', label: 'Match: mörka tiden, 3 villagers och spejare (som AoE2)' },
       { value: 'sandbox', label: 'Sandlåda: armé, träningsdockor, borgtiden' },
     ],
-    help: 'Byter du läge startar en ny match. Ingen motståndare än – bygg upp basen och avancera genom epokerna.',
+    help: 'Byter du läge startar en ny match. Ingen motståndar-AI än – fiendens bas finns på kartan men står still.',
+  },
+  {
+    key: 'revealMap', section: 'Match', label: 'Avslöja karta', type: 'select', default: 'normal',
+    options: [
+      { value: 'normal', label: 'Normal: svart tills du utforskat (som AoE2)' },
+      { value: 'explored', label: 'Utforskad: hela kartan syns, men dimma där ingen ser' },
+      { value: 'all', label: 'Allt synligt: ingen dimma' },
+    ],
+    help: 'Byggnader kan bara placeras på mark du har utforskat. Fiender och djur syns bara där någon av dina enheter eller byggnader ser.',
   },
   { key: 'ageBannerTime', section: 'Match', label: 'Epok-banderoll', type: 'range', min: 1, max: 8, step: 0.5, default: 4, unit: 's' },
+
+  // --- Djur och jakt ---
+  { key: 'carcassDecay', section: 'Djur och jakt', label: 'Kadaver ruttnar', type: 'range', min: 0, max: 1, step: 0.05, default: 0.2, unit: 'mat/s', help: 'Ett dödat djur förlorar så här mycket mat per sekund (som i AoE2). Slakta ett får i taget och låt flera villagers dela på det.' },
+  { key: 'deerScareRadius', section: 'Djur och jakt', label: 'Hjortar flyr inom', type: 'range', min: 1, max: 5, step: 0.1, default: 2.6, unit: 'rutor', help: 'Hjortar springer bort från enheter som kommer så här nära. Rid upp bakom en hjort med spejaren för att driva den till stadshuset.' },
 
   // --- Minikarta ---
   { key: 'minimap', section: 'Minikarta', label: 'Visa minikarta', type: 'toggle', default: true, help: 'Uppe till höger. Tryck eller dra på den för att flytta kameran.' },
@@ -214,7 +228,8 @@ export const SETTINGS = [
   { key: 'minimapOpacity', section: 'Minikarta', label: 'Genomskinlighet', type: 'range', min: 0.4, max: 1, step: 0.05, default: 0.9 },
 
   // --- Karta ---
-  { key: 'mapSeed', section: 'Karta', label: 'Frö', type: 'number', default: 1234, help: 'Samma frö ger alltid samma karta.' },
+  { key: 'randomMap', section: 'Karta', label: 'Ny karta varje match', type: 'toggle', default: true, help: 'Varje ny match får en ny slumpad karta och en ny startplats (som i AoE2). Fröet nedan visar vilken; slå av och skriv in ett frö för att spela samma karta igen.' },
+  { key: 'mapSeed', section: 'Karta', label: 'Frö', type: 'number', default: 1234, help: 'Samma frö ger alltid samma karta och startplats.' },
 ] as const satisfies readonly SettingDef[];
 
 type Defs = typeof SETTINGS;
