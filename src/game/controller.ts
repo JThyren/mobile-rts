@@ -54,6 +54,9 @@ export interface Ghost {
   placed: number;
 }
 
+/** Tryck på en egen byggnad markerar en enhet som står där bara om trycket landar så här nära enheten. */
+const UNIT_ON_BUILDING_TAP_PX = 12;
+
 export interface Ping {
   x: number;
   z: number;
@@ -632,7 +635,7 @@ export class Controller {
     if (this.ghost) return;
     const sx = window.innerWidth / 2;
     const sy = window.innerHeight / 2;
-    if (this.tapSelectUnit(sx, sy, Math.max(30, settings.aimAssist), now, false, 'box-ytan: ')) return;
+    if (this.tapSelectUnit(sx, sy, this.unitTapRadius(sx, sy, Math.max(30, settings.aimAssist)), now, false, 'box-ytan: ')) return;
     this.lastUnitTap = null;
     this.rig.crosshairGroundPoint(this.hit);
     const tx = Math.floor(this.hit.x);
@@ -659,7 +662,7 @@ export class Controller {
    */
   selectUnderThumb(sx: number, sy: number, now = performance.now()): boolean {
     if (this.ghost || !settings.thumbTapSelect) return false;
-    if (this.tapSelectUnit(sx, sy, 30, now, true, 'tumme: ')) return true;
+    if (this.tapSelectUnit(sx, sy, this.unitTapRadius(sx, sy, 30), now, true, 'tumme: ')) return true;
     return this.tapSelectBuilding(sx, sy, 'tumme: ');
   }
 
@@ -757,7 +760,7 @@ export class Controller {
         return;
       }
     }
-    const own = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER && !u.carcass);
+    const own = this.unitNearScreen(sx, sy, this.unitTapRadius(sx, sy, 30), (u) => u.owner === PLAYER && !u.carcass);
     if (own) {
       const last = this.lastUnitTap;
       const isDouble = last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000 && Math.hypot(sx - last.x, sy - last.y) < 60;
@@ -1172,6 +1175,20 @@ export class Controller {
   screenPos(u: Unit): { x: number; y: number } {
     const y = heightAt(this.world.map, u.x, u.z) + UNIT_TYPES[u.kind].radius;
     return this.rig.worldToScreen(u.x, y, u.z);
+  }
+
+  /**
+   * Hur nära en egen enhet ett tryck måste landa för att markera den. Ligger en egen byggnad eller ett
+   * stadshus under trycket måste man träffa enheten nästan exakt – annars markeras byggnaden (villagers
+   * som står vid stadshuset ska inte "stjäla" trycket på stadshuset).
+   */
+  private unitTapRadius(sx: number, sy: number, radius: number): number {
+    const g = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+    if (!g) return radius;
+    const tx = Math.floor(g.x);
+    const tz = Math.floor(g.z);
+    const b = this.world.buildingAtTile(tx, tz) ?? this.world.townCenterAtTile(tx, tz);
+    return b && b.owner === PLAYER && b.kind !== 'farm' ? Math.min(radius, UNIT_ON_BUILDING_TAP_PX) : radius;
   }
 
   private unitNearScreen(sx: number, sy: number, radius: number, filter: (u: Unit) => boolean): Unit | undefined {
