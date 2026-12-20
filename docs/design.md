@@ -232,7 +232,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), motståndar-AI.
 
 ### Kloster, munkar och reliker (byggt – som i AoE2)
-- **Kloster** ⛪ (borgtiden, 175 trä, som i AoE2 DE): tränar munkar och är borgtidsbyggnaden som räknas för imperietiden. Eget utseende: långhus i sten med tak i lagfärg, absid, klocktorn och runt fönster över porten. Får ett genvägskort bland de militära.
+- **Kloster** ⛪ (borgtiden, 175 trä, som i AoE2 DE, byggs från ekonomimenyn som där): tränar munkar och är borgtidsbyggnaden som räknas för imperietiden. Eget utseende: långhus i sten med tak i lagfärg, absid, klocktorn och runt fönster över porten. Får ett genvägskort bland de militära.
 - **Munk** 🧙 (100 guld, 30 hälsa, långsam, slåss inte – som i AoE2). Omvändelse och helande kommer senare. Brun kåpa, rep i lagfärg, stav; bär reliken framför sig.
 - **Reliker** 🏺 ligger på kartan: fem på matchkartan (en mitt på kartan och två speglade par långt från baserna, minst ~20 rutor, så att det är rättvist), tre i sandlådan. De syns när marken är utforskad, med ett pulserande sken, och som guldromber på minikartan. Blockerar inte.
 - **Hämta:** markera munken och tryck på reliken (korshåret: sikta på den – kontexten blir "🏺 Hämta"). Bara munkar kan ta reliker, en i taget. Munken bär den själv till närmaste egna kloster (⚙ Ordrar → *Munken bär reliken till klostret själv*, standard på; av = munken står kvar med reliken). Tryck på ett eget kloster med en munk som bär en relik = ställ in den där (kontexten "⛪ Lämna").
@@ -319,7 +319,7 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 Ägaren ville ha kommandona i ett rutnät längre ner på skärmen, och byggmenyn som i AoE2.
 - **Rutnät** (5 kolumner × 56 px, inställningar *Rutnät: kolumner / rutstorlek*), nedersta raden fylls först så att det håller sig lågt; fler knappar staplas uppåt.
 - **Fasta platser längst ner till höger:** Avmarkera / ↩️ Stäng / ↩️ Tillbaka, och på byggsidorna växlingsknappen.
-- **Ekonomi / Militär** byter rutnätets innehåll till byggnaderna (kostnad under namnet, grå om det inte går). Knappen **🛡️ Militär ⇄ 🏠 Ekonomi** växlar mellan sidorna, ↩️ Tillbaka går till villagerns knappar. Val av byggnad → placering (✕ Avbryt), sedan tillbaka till grundknapparna.
+- **Ekonomi / Militär** byter rutnätets innehåll till byggnaderna (kostnad under namnet, grå om det inte går). Som i AoE2 DE: Ekonomi = hus, kvarn, åker, sågverk, gruvläger, smedja, marknad, kloster, stadshus; Militär = kasern, skyttebana, stall, torn, palissad, palissadport, stenmur, stenport (ägarens önskan). Knappen **🛡️ Militär ⇄ 🏠 Ekonomi** växlar mellan sidorna, ↩️ Tillbaka går till villagerns knappar. Val av byggnad → placering (✕ Avbryt), sedan tillbaka till grundknapparna.
 - **Hållning** fungerar likadant: en sida med valen + Tillbaka.
 - **Placering: nere till vänster i alla styrsystem** (ändrat: ägaren ville ha bygg- och produktionsvalen vid nedre vänstra kanten i stället för i mitten – all produktion på ett ställe, oavsett om det är en villager, stadshuset eller en annan byggnad som är markerad). I korshårsläget ligger knapparna ovanpå box-ytans nedre del; boxen dras och tryck görs ovanför dem. Den gamla platsen i mitten mellan box-ytan och joysticken finns kvar som val (⚙ Visning → *Åtgärdsfältets plats*).
 - Stora ⊘ Avmarkera placeras mellan TC-korten och fältet. Får den inte plats (högt fält) göms den – rutnätet har en egen Avmarkera.
@@ -368,7 +368,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
   - Kastarlinjen (mot-skytt): Kastare (feodal) → Elitkastare (borg) → Tungkastare (sista epoken). Räknas som skytt och får skyttarnas uppgraderingar i smedjan.
   - Spjutlinjen: Spjutbärare → Pikenerare (borg) → Hellebardiär (sista epoken).
   - Svärdslinjen: Svärdsman (mörk och feodal) → Långsvärdsman (borg) → två steg i sista epoken: Tvåhandssvärdsman → Mästersvärdsman.
-- **Smedjan** (⚒️, 150 trä, militärmenyn, feodaltiden), första nivån av uppgraderingarna (kostnader som AoE2, tider halva AoE2:s). En uppgradering i taget per byggnad, aldrig två gånger. Klar uppgradering försvinner ur menyn och nästa nivå tar dess plats (se *Uppgraderingar i nivåer*).
+- **Smedjan** (⚒️, 150 trä, ekonomimenyn som i AoE2 DE, feodaltiden), första nivån av uppgraderingarna (kostnader som AoE2, tider halva AoE2:s). En uppgradering i taget per byggnad, aldrig två gånger. Klar uppgradering försvinner ur menyn och nästa nivå tar dess plats (se *Uppgraderingar i nivåer*).
 
 | Uppgradering | Effekt | Kostnad | Tid |
 |---|---|---|---|
