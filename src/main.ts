@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { installGoldIcon } from './ui/goldIcon';
-import { settings, setSetting, onSettingChange, directScheme, joystickScheme, crossPanScheme } from './settings';
+import { settings, setSetting, onSettingChange, directScheme, joystickScheme, crossPanScheme, crosshairScheme } from './settings';
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS, type RevealMode } from './sim/world';
 import { buildWorld, type WorldView } from './render/world';
@@ -164,7 +164,7 @@ const panel = createControlPanel(overlay, {
 worldView.grid.visible = settings.showGrid;
 
 // --- Inmatningsrouter: varje beröring tillhör den zon den började i ---
-type Owner = 'joy' | 'pad' | 'map' | 'direct' | 'thumb';
+type Owner = 'joy' | 'pad' | 'map' | 'direct' | 'thumb' | 'place';
 const owners = new Map<number, Owner>();
 const mapTaps = new Map<number, { x: number; y: number; t: number; moved: number }>();
 let lastPadTap = 0;
@@ -185,6 +185,14 @@ touchLayer.addEventListener('pointerdown', (e) => {
     return;
   }
   const zone = zoneAt(e.clientX, e.clientY);
+  // Korshårslägena: medan en byggnad placeras placerar vänster tumme (hela vänstra halvan) vid korshåret.
+  // Förlåtande: ingen tidsgräns och ingen box, bara en gräns för hur långt tummen får glida.
+  if (ctrl.ghost && crosshairScheme() && settings.leftThumbPlace && zone !== 'joy' && e.clientX < window.innerWidth / 2) {
+    touchLayer.setPointerCapture(e.pointerId);
+    owners.set(e.pointerId, 'place');
+    mapTaps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 });
+    return;
+  }
   if (zone === 'joy' && crossPanScheme()) {
     if (thumbPan.active) return;
     touchLayer.setPointerCapture(e.pointerId);
@@ -207,7 +215,7 @@ touchLayer.addEventListener('pointermove', (e) => {
   else if (o === 'thumb') thumbPan.move(e);
   else if (o === 'joy') joystick.move(e);
   else if (o === 'pad') box.move(e);
-  else if (o === 'map') {
+  else if (o === 'map' || o === 'place') {
     const t = mapTaps.get(e.pointerId);
     if (t) t.moved = Math.max(t.moved, Math.hypot(e.clientX - t.x, e.clientY - t.y));
   }
@@ -241,6 +249,10 @@ const onPointerEnd = (e: PointerEvent) => {
       else ctrl.executeContext();
       lastPadTap = now;
     }
+  } else if (o === 'place') {
+    const t = mapTaps.get(e.pointerId);
+    mapTaps.delete(e.pointerId);
+    if (t && e.type === 'pointerup' && t.moved <= settings.leftThumbPlaceMove && ctrl.ghost) ctrl.executeContext();
   } else if (o === 'map') {
     const t = mapTaps.get(e.pointerId);
     mapTaps.delete(e.pointerId);

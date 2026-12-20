@@ -142,6 +142,7 @@ Rutorna 1–4 under klockan låg där ägaren har tummen för joysticken, och h�
 2. Vänster tumme: tryck **Ekonomi** eller **Militär** → en **solfjäder** av byggnader fälls ut i tummens båge. Varje byggnad har alltid samma riktning (muskelminne). Låsta byggnader visas gråa.
 3. Höger tumme: spökbyggnaden sitter på korshåret, snäpper mot rutnätet, grön/röd för giltig plats. Styr kameran för att flytta den.
 4. Ett snabbt tryck på joystickytan eller box-ytan placerar. Villagers går och bygger.
+   - **Vänster tumme placerar också vid korshåret** (ägarens önskan, gäller båda korshårslägena, ⚙ Byggande → *Vänster tumme placerar vid korshåret*, standard på): medan en byggnad placeras placerar ett tryck var som helst på vänstra halvan byggnaden där korshåret är – samma som högra tummens tryck. Förlåtande: ingen tidsgräns och ingen box, tummen får glida upp till 40 px (inställning). Tidigare krävdes ett snabbt tryck (under 0,3 s och 20 px) på box-ytan, annars blev det en box, och ett tryck högre upp till vänster flyttade byggnaden till fingret i stället.
 5. Spöket ligger kvar för fler av samma sort; ✕ med vänster tumme avslutar.
 - Med direkta tryck: tryck på kartan eller dra från solfjädern.
 - Direkt-läget: rad ovanför fältet (solfjädern blev trång i hörnet). Korshårsläget: solfjäder eller rad (inställning). Bygga utan att markera villager (närmaste lediga skickas)?

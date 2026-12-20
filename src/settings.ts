@@ -156,6 +156,8 @@ export const SETTINGS = [
   { key: 'ghostSnap', section: 'Byggande', label: 'Snäpp till närmaste lediga plats', type: 'toggle', default: true, help: 'Hamnar spökbyggnaden där den inte får stå (i skogen, på en annan byggnad) flyttas den till närmaste plats där den får stå. Avlämningsbyggnader (sågverk, gruvläger, kvarn) dras helst mot sin resurs.' },
   { key: 'ghostSnapRadius', section: 'Byggande', label: 'Snäpp: sök inom', type: 'range', min: 1, max: 8, step: 1, default: 4, unit: 'rutor' },
   { key: 'farmSpread', section: 'Byggande', label: 'Åkrar i rad: en villager stannar per åker', type: 'toggle', default: true, help: 'Placerar du flera åkrar med flera villagers markerade bygger alla den första tillsammans. En stannar och odlar den, resten går vidare till nästa åker. Blir det villagers över står de lediga när alla åkrar är byggda.' },
+  { key: 'leftThumbPlace', section: 'Byggande', label: 'Vänster tumme placerar vid korshåret', type: 'toggle', default: true, help: 'Korshårslägena: medan du placerar en byggnad placerar ett tryck var som helst på vänstra halvan byggnaden där korshåret är (som högra tummen). Trycket får vara långsamt och glida lite – det blir ingen box.' },
+  { key: 'leftThumbPlaceMove', section: 'Byggande', label: 'Vänster tumme: får glida', type: 'range', min: 10, max: 80, step: 5, default: 40, unit: 'px', help: 'Glider tummen längre än så räknas det inte som ett tryck (ingen placering).' },
   { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
 
   // --- Tempo ---
@@ -277,6 +279,7 @@ export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
   joyPlacement: J, joyRadius: J, joyDeadzone: J, joyZoneWidth: J, joyHaptics: J, joyTapOrder: J,
   zoneHeight: [...J, ...P], padWidth: [...C, ...P],
   boxMode: [...C, ...P], boxGain: [...C, ...P], boxWorldAnchor: [...C, ...P], padTapAction: [...C, ...P], thumbTapSelect: [...C, ...P], padBoxMin: [...C, ...P],
+  leftThumbPlace: [...C, ...P], leftThumbPlaceMove: [...C, ...P],
   aimAssist: [...C, ...P], directTaps: [...C, ...P], crossBarPlace: [...C, ...P], showZones: [...J, ...P],
 };
 
