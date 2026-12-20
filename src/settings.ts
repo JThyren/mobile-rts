@@ -169,6 +169,16 @@ export const SETTINGS = [
   { key: 'rallyDim', section: 'Stadshus', label: 'Rally-linje när auto är av', type: 'range', min: 0.1, max: 1, step: 0.05, default: 0.35, unit: '×', help: 'Linjen och kortets ram dämpas så här mycket när auto-produktionen är av.' },
 
   // --- Visning ---
+  {
+    key: 'actionLayout', section: 'Visning', label: 'Åtgärdsfält', type: 'select', default: 'grid',
+    options: [
+      { value: 'grid', label: 'Rutnät längst ner (som AoE2)' },
+      { value: 'row', label: 'Rad med menyer ovanför (gamla)' },
+    ],
+    help: 'Rutnät: Ekonomi/Militär, hållning och samlingsplats byter innehållet i rutnätet. Tillbaka och växla Ekonomi ⇄ Militär sitter längst ner till höger.',
+  },
+  { key: 'gridCols', section: 'Visning', label: 'Rutnät: kolumner', type: 'range', min: 3, max: 7, step: 1, default: 5 },
+  { key: 'gridCell', section: 'Visning', label: 'Rutnät: rutstorlek', type: 'range', min: 40, max: 76, step: 2, default: 56, unit: 'px' },
   { key: 'compactButtons', section: 'Visning', label: 'Små knappar', type: 'toggle', default: true, help: 'Mindre knappar och ikoner i åtgärdsfältet, köraden och TC-kortet så att de täcker mindre av kartan. Av = de gamla stora knapparna.' },
   { key: 'showFps', section: 'Visning', label: 'Visa FPS', type: 'toggle', default: true },
   { key: 'showZones', section: 'Visning', label: 'Visa tumzoner', type: 'toggle', default: false },

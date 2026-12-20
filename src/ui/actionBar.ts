@@ -1,5 +1,7 @@
-// Åtgärdsfältet: i direkt-läget i nedre vänstra hörnet (ur vägen för synen), i korshårsläget ovanför box-ytan. Innehållet byts efter vad som är markerat,
-// men platserna är alltid desamma. Ekonomi/Militär öppnar byggmenyn (solfjäder eller rad).
+// Åtgärdsfältet. Standard: ett rutnät i nedre vänstra hörnet (som AoE2:s kommandorutnät) – Ekonomi/Militär,
+// hållning och samlingsplats byter rutnätets innehåll (en "sida"), med Tillbaka och en växlingsknapp
+// Ekonomi ⇄ Militär i fasta rutor längst ner till höger. Alternativ (inställning): den gamla raden där
+// Ekonomi/Militär öppnar byggmenyn (solfjäder eller rad) och hållning/samlingsplats en rad ovanför.
 
 import { settings, directScheme } from '../settings';
 import {
@@ -8,7 +10,7 @@ import {
   type BuildingCategory, type BuildingKind, type Cost, type Stance, type Tradeable, type ResourceKind,
 } from '../sim/defs';
 import type { ActionMode, Controller } from '../game/controller';
-import { padRect } from '../input/zones';
+import { padRect, joyRect } from '../input/zones';
 
 interface Slot {
   id?: string;
@@ -18,6 +20,32 @@ interface Slot {
   cost?: Cost;
   category?: BuildingCategory;
   action?: () => void;
+  /** Rutnätet: fast plats längst ner till höger (Tillbaka, växla, Avmarkera). */
+  pin?: boolean;
+}
+
+/** En sida i rutnätet som ersätter grundknapparna. */
+type Page = 'eco' | 'mil' | 'stance' | 'rally';
+
+const CATEGORY_LABEL: Record<BuildingCategory, { icon: string; label: string }> = {
+  eco: { icon: '🏠', label: 'Ekonomi' },
+  mil: { icon: '🛡️', label: 'Militär' },
+};
+
+const gridLayout = (): boolean => settings.actionLayout === 'grid';
+
+/**
+ * Rutnätets plats och kolumner. Direkt-läget: nere till vänster. Korshårsläget: nere i mitten mellan
+ * box-ytan och joysticken (så att tryck på box-ytan inte träffar knapparna), med så många kolumner som får plats (minst 3).
+ */
+function gridPlacement(): { cols: number; left: number | null } {
+  if (directScheme()) return { cols: settings.gridCols, left: null };
+  const cell = settings.gridCell + 4;
+  const x0 = padRect().x1 + 6;
+  const x1 = joyRect().x0 - 6;
+  const cols = Math.max(3, Math.min(settings.gridCols, Math.floor((x1 - x0 + 4) / cell)));
+  const width = cols * cell - 4;
+  return { cols, left: Math.max(x0, (x0 + x1) / 2 - width / 2) };
 }
 
 const FAN_SPREAD = (124 * Math.PI) / 180;
@@ -52,6 +80,9 @@ export class ActionBar {
   private rallyOpen = false;
   /** Riv: första trycket gjordes då (två-tryck-skydd). */
   private deleteArmedAt = -1;
+  /** Rutnätets öppna sida (null = grundknapparna för markeringen). */
+  private page: Page | null = null;
+  private baseKey = '';
 
   constructor(host: HTMLElement, private readonly ctrl: Controller) {
     this.bar = document.createElement('div');
@@ -68,7 +99,13 @@ export class ActionBar {
   update(): void {
     const mode = this.ctrl.actionMode();
     const p = mode === 'building' ? this.ctrl.structure() : undefined;
-    const key = `${mode}|${p ? `${p.id}:${p.done}` : ''}|${this.ctrl.peekBuilding !== null}`;
+    const base = `${mode}|${p ? `${p.id}:${p.done}` : ''}|${this.ctrl.peekBuilding !== null}|${settings.actionLayout}|${gridPlacement().cols}`;
+    // Ny markering: tillbaka till grundknapparna.
+    if (base !== this.baseKey) {
+      this.baseKey = base;
+      this.page = null;
+    }
+    const key = `${base}|${this.page}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -76,8 +113,15 @@ export class ActionBar {
       this.closeMenu();
       this.render();
     }
-    this.bar.style.left = `max(12px, env(safe-area-inset-left))`;
-    if (directScheme()) {
+    const grid = gridLayout();
+    const place = gridPlacement();
+    this.bar.style.left = grid && place.left !== null ? `${place.left}px` : `max(12px, env(safe-area-inset-left))`;
+    this.bar.classList.toggle('grid', grid);
+    if (grid) {
+      this.bar.style.setProperty('--cols', String(place.cols));
+      this.bar.style.setProperty('--cell', `${settings.gridCell}px`);
+    }
+    if (directScheme() || grid) {
       this.bar.style.top = 'auto';
       this.bar.style.bottom = `max(12px, env(safe-area-inset-bottom))`;
     } else {
@@ -96,29 +140,35 @@ export class ActionBar {
       const on =
         id === 'follow' ? this.ctrl.following !== null
         : id === 'delete' ? this.deleteArmedAt >= 0
-        : id === 'stance' ? this.stanceOpen
-        : id === 'rally' ? this.rallyOpen
+        : id === 'stance' ? this.stanceOpen || this.page === 'stance'
+        : id === 'rally' ? this.rallyOpen || this.page === 'rally'
         : id === this.ctrl.armed;
       b.classList.toggle(id === 'delete' ? 'confirm' : 'armed', on);
     }
     // Samlingsknappen visar vart nya villagers går.
-    const rallyBtn = this.bar.querySelector<HTMLElement>('[data-id="rally"]');
+    const rallyBtn = this.bar.querySelector<HTMLElement>('[data-id="rally"]') ?? (this.page === 'rally' ? this.bar : null);
     if (rallyBtn && p) {
       const st = this.ctrl.world_().queueOf(p.id);
       const icon = st.rally ? '🚩' : st.autoRally ? RESOURCES[st.autoRally].icon : '📍';
       const label = st.rally ? 'Punkt' : st.autoRally ? RESOURCES[st.autoRally].name : 'Samling';
-      const iconEl = rallyBtn.querySelector('.icon')!;
-      const labelEl = rallyBtn.querySelector('.label')!;
-      if (iconEl.textContent !== icon) iconEl.textContent = icon;
-      if (labelEl.textContent !== label) labelEl.textContent = label;
-      if (this.rallyOpen) {
-        for (const el of this.menu.querySelectorAll<HTMLElement>('[data-res]')) {
+      if (rallyBtn !== this.bar) {
+        const iconEl = rallyBtn.querySelector('.icon')!;
+        const labelEl = rallyBtn.querySelector('.label')!;
+        if (iconEl.textContent !== icon) iconEl.textContent = icon;
+        if (labelEl.textContent !== label) labelEl.textContent = label;
+      }
+      if (this.rallyOpen || this.page === 'rally') {
+        for (const el of document.querySelectorAll<HTMLElement>('[data-res]')) {
           el.classList.toggle('hot', el.dataset.res === (st.autoRally ?? (st.rally ? '' : 'none')));
         }
       }
     }
     // Hållningsknappen visar markeringens hållning.
     const stanceBtn = this.bar.querySelector<HTMLElement>('[data-id="stance"]');
+    if (this.page === 'stance') {
+      const st = this.ctrl.stance();
+      for (const el of this.bar.querySelectorAll<HTMLElement>('[data-stance]')) el.classList.toggle('hot', el.dataset.stance === st);
+    }
     if (stanceBtn) {
       const st = this.ctrl.stance();
       const icon = st ? STANCES[st].icon : '⚖️';
@@ -137,6 +187,10 @@ export class ActionBar {
       const ok = canAfford(stock, BUILDING_TYPES[it.kind].cost) && this.ctrl.world_().hasRequirement(0, it.kind);
       it.el.classList.toggle('poor', !ok);
     }
+    for (const b of this.bar.querySelectorAll<HTMLElement>('[data-build]')) {
+      const kind = b.dataset.build as BuildingKind;
+      b.classList.toggle('poor', !(canAfford(stock, BUILDING_TYPES[kind].cost) && this.ctrl.world_().hasRequirement(0, kind)));
+    }
     if (this.ctrl.ghost) {
       const g = this.ctrl.ghost;
       const name = BUILDING_TYPES[g.kind].name;
@@ -154,22 +208,71 @@ export class ActionBar {
     this.summary.style.display = this.summary.textContent ? 'block' : 'none';
   }
 
+  /** Byter sida i rutnätet (null = grundknapparna). */
+  private setPage(page: Page | null): void {
+    this.page = page;
+    navigator.vibrate?.(6);
+  }
+
+  /** Rutnätets sidor: byggnader (med växling Ekonomi ⇄ Militär), hållning, samlingsplats. Tillbaka sist. */
+  private pageSlots(page: Page): Slot[] {
+    const back: Slot = { icon: '↩️', label: 'Tillbaka', pin: true, action: () => this.setPage(null) };
+    switch (page) {
+      case 'eco':
+      case 'mil': {
+        const other: BuildingCategory = page === 'eco' ? 'mil' : 'eco';
+        const out: Slot[] = BUILDINGS_BY_CATEGORY[page].map((k) => ({
+          id: `build:${k}`, icon: BUILDING_TYPES[k].icon, label: BUILDING_TYPES[k].name, cost: BUILDING_TYPES[k].cost, action: () => this.choose(k),
+        }));
+        out.push({ id: 'toggleCat', icon: CATEGORY_LABEL[other].icon, label: CATEGORY_LABEL[other].label, pin: true, action: () => this.setPage(other) });
+        out.push(back);
+        return out;
+      }
+      case 'stance':
+        return [
+          ...STANCE_LIST.map((st): Slot => ({
+            id: `stance:${st}`, icon: STANCES[st].icon, label: STANCES[st].name,
+            action: () => {
+              this.ctrl.setStance(st);
+              this.setPage(null);
+            },
+          })),
+          back,
+        ];
+      case 'rally':
+        return [
+          ...(['food', 'wood', 'gold', 'stone'] as ResourceKind[]).map((r): Slot => ({
+            id: `res:${r}`, icon: RESOURCES[r].icon, label: RESOURCES[r].name,
+            action: () => {
+              this.ctrl.setAutoRally(r);
+              this.setPage(null);
+            },
+          })),
+          { id: 'res:none', icon: '✕', label: 'Ingen', action: () => { this.ctrl.setAutoRally(null); this.setPage(null); } },
+          back,
+        ];
+    }
+  }
+
   private slots(): Slot[] {
+    const grid = gridLayout();
+    if (grid && this.page) return this.pageSlots(this.page);
+    const deselect: Slot = { icon: '⊘', label: 'Avmarkera', pin: true, action: () => this.ctrl.deselect() };
     switch (this.mode) {
       case 'villager':
         return [
-          { icon: '🏠', label: 'Ekonomi', category: 'eco' },
-          { icon: '🛡️', label: 'Militär', category: 'mil' },
+          grid ? { icon: '🏠', label: 'Ekonomi', action: () => this.setPage('eco') } : { icon: '🏠', label: 'Ekonomi', category: 'eco' },
+          grid ? { icon: '🛡️', label: 'Militär', action: () => this.setPage('mil') } : { icon: '🛡️', label: 'Militär', category: 'mil' },
           { icon: '🛖', label: 'Skydd', action: () => this.ctrl.seekShelter() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
-          { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
+          deselect,
         ];
       case 'soldier':
         return [
-          { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => this.toggleStanceMenu() },
+          { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => (grid ? this.setPage('stance') : this.toggleStanceMenu()) },
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
-          { icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() },
+          deselect,
         ];
       case 'building': {
         const p = this.ctrl.structure();
@@ -190,12 +293,12 @@ export class ActionBar {
         }
         if (p?.kind === 'townCenter') {
           out.push({ id: 'auto', icon: '🔁', label: 'Auto', action: () => this.ctrl.toggleAuto() });
-          out.push({ id: 'rally', icon: '📍', label: 'Samling', action: () => this.toggleRallyMenu() });
+          out.push({ id: 'rally', icon: '📍', label: 'Samling', action: () => (gridLayout() ? this.setPage('rally') : this.toggleRallyMenu()) });
         }
         if (p && p.kind !== 'townCenter') out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
         // Öppnad från TC-kortet med enheter markerade: ⊘ stänger bara panelen.
-        if (this.ctrl.peekBuilding !== null) out.push({ icon: '↩️', label: 'Stäng', action: () => this.ctrl.closePanel() });
-        else out.push({ icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() });
+        if (this.ctrl.peekBuilding !== null) out.push({ icon: '↩️', label: 'Stäng', pin: true, action: () => this.ctrl.closePanel() });
+        else out.push(deselect);
         return out;
       }
       case 'ghost':
@@ -207,10 +310,24 @@ export class ActionBar {
 
   private render(): void {
     this.bar.innerHTML = '';
-    for (const slot of this.slots()) {
+    const slots = this.slots();
+    const cells = gridLayout() ? gridCells(slots, gridPlacement().cols) : null;
+    slots.forEach((slot, i) => {
       const b = document.createElement('button');
       b.className = 'action-btn';
+      if (cells) {
+        b.style.gridRow = String(cells[i].row);
+        b.style.gridColumn = String(cells[i].col);
+      }
       if (slot.id) b.dataset.id = slot.id;
+      if (slot.id?.startsWith('build:')) b.dataset.build = slot.id.slice(6);
+      if (slot.id?.startsWith('stance:')) b.dataset.stance = slot.id.slice(7);
+      if (slot.id?.startsWith('res:')) {
+        const r = slot.id.slice(4);
+        b.dataset.res = r;
+        b.classList.add('rally-item');
+        if (r !== 'none') b.style.setProperty('--res', `#${RESOURCES[r as ResourceKind].color.toString(16).padStart(6, '0')}`);
+      }
       b.innerHTML = `<span class="icon">${slot.icon}</span><span class="label">${slot.label}</span>`;
       if (slot.cost) {
         b.classList.add('has-cost');
@@ -227,7 +344,7 @@ export class ActionBar {
         b.addEventListener('click', act);
       }
       this.bar.appendChild(b);
-    }
+    });
   }
 
   /** Byggnadens knappar och kö: kostnad, antal i kö, klar forskning, marknadspriser. */
@@ -281,7 +398,7 @@ export class ActionBar {
       const r = this.bar.getBoundingClientRect();
       this.queueRow.style.left = `${r.left}px`;
       // Fältet längst ner (direkt-läget): kön ovanför. Korshårsläget: fältet sitter högt, kön under.
-      this.queueRow.style.top = directScheme() ? `${r.top - rowMetrics().queueUp}px` : `${r.bottom + 8}px`;
+      this.queueRow.style.top = directScheme() || gridLayout() ? `${r.top - rowMetrics().queueUp}px` : `${r.bottom + 8}px`;
       const first = queue[0];
       const time = first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time;
       const bar = this.queueRow.querySelector<HTMLElement>('.qbar');
@@ -482,6 +599,24 @@ export class ActionBar {
     this.bar.querySelectorAll('.open').forEach((el) => el.classList.remove('open'));
     this.bar.classList.remove('menu-open');
   }
+}
+
+/**
+ * Rutnätets platser (rad räknad uppifrån i CSS-griden). Allt hålls så lågt som möjligt: nedersta raden
+ * fylls först, fästa knappar (Tillbaka, växla, Avmarkera) sitter alltid längst till höger i nedersta raden,
+ * och fler knappar än som får plats staplas uppåt.
+ */
+function gridCells(slots: Slot[], cols: number): { row: number; col: number }[] {
+  const pinned = slots.filter((s) => s.pin).length;
+  const rows = Math.max(1, Math.ceil(slots.length / cols));
+  const free: { r: number; c: number }[] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!(r === 0 && c >= cols - pinned)) free.push({ r, c });
+  let fi = 0;
+  let pi = 0;
+  return slots.map((s) => {
+    const cell = s.pin ? { r: 0, c: cols - pinned + pi++ } : free[fi++];
+    return { row: rows - cell.r, col: cell.c + 1 };
+  });
 }
 
 /** "40🪵 120🪨" – kompakt så att det får plats i byggmenyns knappar. */

@@ -177,6 +177,15 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 ### Ikoner
 - Stadshuset har ikonen 🏛️. 🏰 är reserverad för borgen (castle) som kommer senare.
 
+### Åtgärdsfältet som rutnät (standard)
+Ägaren ville ha kommandona i ett rutnät längre ner på skärmen, och byggmenyn som i AoE2.
+- **Rutnät** (5 kolumner × 56 px, inställningar *Rutnät: kolumner / rutstorlek*), nedersta raden fylls först så att det håller sig lågt; fler knappar staplas uppåt.
+- **Fasta platser längst ner till höger:** Avmarkera / ↩️ Stäng / ↩️ Tillbaka, och på byggsidorna växlingsknappen.
+- **Ekonomi / Militär** byter rutnätets innehåll till byggnaderna (kostnad under namnet, grå om det inte går). Knappen **🛡️ Militär ⇄ 🏠 Ekonomi** växlar mellan sidorna, ↩️ Tillbaka går till villagerns knappar. Val av byggnad → placering (✕ Avbryt), sedan tillbaka till grundknapparna.
+- **Hållning** och stadshusets **📍 Samling** fungerar likadant: en sida med valen + Tillbaka.
+- **Placering:** direkt-läget nere till vänster. Korshårsläget nere i mitten mellan box-ytan och joysticken (så många kolumner som får plats, minst 3), så att tryck på box-ytan inte träffar knapparna.
+- Kön ligger ovanför rutnätet. Den gamla raden med menyer ovanför finns kvar som val (*Åtgärdsfält*).
+
 ### Knappstorlek
 Ägaren tyckte att soldaternas knappar (hållning, följ …) täckte för mycket av skärmen. **Små knappar** (standard, ⚙ Visning): ikonen liten (12 px) bredvid namnet i ett smalt "piller" (30 px högt), raderna ovanför (hållning, samlingsplats) likadant och tätt packade. Kön och TC-kortet är också mindre. I korshårsläget sitter fältet högt, så raderna och kön öppnas *under* fältet i stället för över (de krockade med TC-kortet och resursraden). Nästa steg om det fortfarande är för mycket: dölj ikonerna helt eller flytta fältet.
 
