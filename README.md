@@ -34,7 +34,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Får, hjortar och vildsvin:** 4 egna får står vid stadshuset; fler vilda får finns ute på kartan och blir dina när en enhet hittar dem – markera dem och för hem dem. Villager + tryck på ett får = 🔪 slakta, på hjort/vildsvin = 🏹 jaga, på ett kadaver = samla mat. Kadaver ruttnar. Rid upp bakom en hjort med spejaren för att driva den till stadshuset. Vildsvinet anfaller den som skjuter – lock hem det till stadshuset.
 - **Minikartan** uppe till höger: tryck eller dra = kameran dit.
 - **💤 Lediga villagers** (bredvid TC-kortet): tryck = nästa villager som står still och kameran dit, håll = alla lediga. Siffran visar hur många.
-- **Kontrollgrupper** (rutorna 1–4 under epok och tid): **håll** på en ruta = spara det som är markerat där (tryck räcker på en tom ruta). **Tryck** = markera gruppen, **dubbeltryck** = hoppa dit med kameran. T.ex. spejaren på 1 och stadshuset på 2. Antal, storlek och sida i ⚙ Kontrollgrupper.
+- **⚔️ Armé** (bredvid 💤): tryck = markera alla soldater, dubbeltryck = hoppa dit med kameran.
 - **⊘ Avmarkera** (stor rund knapp vid vänster kant) syns när något är markerat.
 
 **Korshår**

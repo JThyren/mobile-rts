@@ -26,7 +26,6 @@ import { TcCards } from './ui/tcCards';
 import { Banner } from './ui/banner';
 import { ThumbButtons } from './ui/thumbButtons';
 import { Minimap } from './ui/minimap';
-import { ControlGroups } from './ui/controlGroups';
 import { Waypoints } from './render/waypoints';
 import { FogOfWar } from './render/fogOfWar';
 import { AGE_INFO, TECHS, type GameMode } from './sim/defs';
@@ -145,7 +144,6 @@ const tcCards = new TcCards(overlay, ctrl);
 const banner = new Banner(overlay);
 const thumbButtons = new ThumbButtons(overlay, ctrl);
 const minimap = new Minimap(overlay, rig, ctrl, () => world);
-const controlGroups = new ControlGroups(overlay, ctrl);
 const panel = createControlPanel(overlay, {
   randomMap: () => setSetting('mapSeed', 1 + Math.floor(Math.random() * 99999)),
   newMatch: () => rebuildWorld(),
@@ -351,7 +349,6 @@ function frame(): void {
   banner.update(now);
   thumbButtons.update();
   minimap.update(now);
-  controlGroups.update();
   floating.update(now);
   resourceBar.update(world.stock[0], ctrl.pop());
   const ageRes = world.ageResearch(0);

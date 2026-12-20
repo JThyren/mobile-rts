@@ -54,13 +54,6 @@ export interface Ghost {
   placed: number;
 }
 
-/** En kontrollgrupp (som Ctrl+1 i AoE2): enheter, eller en byggnad/ett stadshus. */
-export interface ControlGroup {
-  units: number[];
-  /** Byggnadens id (stadshus negativt), eller null. */
-  structure: number | null;
-}
-
 export interface Ping {
   x: number;
   z: number;
@@ -96,7 +89,6 @@ export class Controller {
 
   private tcCycle = -1;
   /** Kontrollgrupperna (index 0 = grupp 1). */
-  groups: (ControlGroup | null)[] = [];
 
   constructor(
     private world: World,
@@ -123,68 +115,35 @@ export class Controller {
     this.armed = null;
     this.following = null;
     this.selectedBuilding = null;
-    this.groups = [];
     this.idleCursor = -1;
     this.startWorld();
   }
 
-  // ---------- Kontrollgrupper ----------
+  // ---------- Armén (knappen bredvid lediga villagers) ----------
 
-  /** Gruppens levande enheter (också de i skydd) och om byggnaden finns kvar. */
-  groupMembers(i: number): { units: Unit[]; structure: Producer | undefined } {
-    const g = this.groups[i];
-    if (!g) return { units: [], structure: undefined };
-    const units = g.units
-      .map((id) => this.world.unitById(id))
-      .filter((u): u is Unit => !!u && u.owner === PLAYER && !u.carcass && u.hp > 0);
-    const structure = g.structure !== null ? this.world.producerById(g.structure) : undefined;
-    return { units, structure };
+  /** Alla egna soldater ute på kartan (inte villagers, djur eller dockor). */
+  armyUnits(): Unit[] {
+    return this.world.units.filter((u) => u.owner === PLAYER && isMilitary(u.kind) && u.garrisonedIn === null && u.hp > 0);
   }
 
-  /** Sparar det som är markerat i gruppen. Inget markerat = gruppen töms. Returnerar en text att visa. */
-  assignGroup(i: number): string {
-    const units = this.selectedUnits();
-    const shown = this.shownStructureId();
-    if (units.length > 0 && this.peekBuilding === null) {
-      this.groups[i] = { units: units.map((u) => u.id), structure: null };
-      return `Grupp ${i + 1}: ${describeUnits(units)}`;
-    }
-    if (shown !== null) {
-      this.groups[i] = { units: [], structure: shown };
-      const p = this.world.producerById(shown);
-      return `Grupp ${i + 1}: ${p ? structureLabel(p.kind).name.toLowerCase() : 'byggnad'}`;
-    }
-    this.groups[i] = null;
-    return `Grupp ${i + 1} tömd`;
-  }
-
-  /** Markerar gruppen (som att trycka siffran i AoE2). jump = kameran dit (som två tryck). */
-  recallGroup(i: number, jump: boolean): boolean {
-    const { units, structure } = this.groupMembers(i);
-    const out = units.filter((u) => u.garrisonedIn === null);
-    if (out.length > 0) {
-      this.setSelection(out);
-      if (jump) {
-        // Kameran till gruppens mitt (den enhet som står närmast mitten, så att man inte hamnar mitt emellan).
-        let cx = 0;
-        let cz = 0;
-        for (const u of out) {
-          cx += u.x;
-          cz += u.z;
-        }
-        cx /= out.length;
-        cz /= out.length;
-        const c = out.reduce((a, b) => (Math.hypot(a.x - cx, a.z - cz) <= Math.hypot(b.x - cx, b.z - cz) ? a : b));
-        this.jumpTo(c.x, c.z);
+  /** Markera hela armén. jump = kameran till den soldat som står närmast arméns mitt. Antal markerade. */
+  selectArmy(jump: boolean): number {
+    const army = this.armyUnits();
+    if (army.length === 0) return 0;
+    this.setSelection(army);
+    if (jump) {
+      let cx = 0;
+      let cz = 0;
+      for (const u of army) {
+        cx += u.x;
+        cz += u.z;
       }
-      return true;
+      cx /= army.length;
+      cz /= army.length;
+      const c = army.reduce((a, b) => (Math.hypot(a.x - cx, a.z - cz) <= Math.hypot(b.x - cx, b.z - cz) ? a : b));
+      this.jumpTo(c.x, c.z);
     }
-    if (structure) {
-      this.selectBuilding(structure.id);
-      if (jump) this.jumpTo(structure.tx + structure.size / 2, structure.tz + structure.size / 2);
-      return true;
-    }
-    return false;
+    return army.length;
   }
 
   // ---------- Lediga villagers (som AoE2:s knapp för lediga villagers) ----------

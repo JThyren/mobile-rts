@@ -1,4 +1,4 @@
-// TC-kort vid vänsterkanten: ett kort per eget stadshus, och bredvid det knappen för lediga villagers.
+// TC-kort vid vänsterkanten: ett kort per eget stadshus, och bredvid det knapparna för lediga villagers och armén.
 // Enkeltryck = stadshusets panel (enhetsmarkeringen ligger kvar), dubbeltryck = kameran till stadshuset (cyklar).
 // Korten reagerar när tummen landar (inte när den lyfts), så att trycket inte tappas om tummen glider.
 // Ramen är segmenterad: segmenten tänds när villagern blir klar, i samlingsplatsens färg
@@ -8,8 +8,11 @@
 import { settings } from '../settings';
 import { RESOURCES, UNIT_TYPES, TECHS, MANUAL_RALLY_COLOR, TOWN_CENTER_ICON, canAfford } from '../sim/defs';
 import type { Controller } from '../game/controller';
-import { PLAYER } from '../game/controller';
+import { PLAYER, describeUnits } from '../game/controller';
 import { notify } from '../game/notices';
+
+/** Håll inne så länge på knappen för lediga villagers = alla lediga. */
+const HOLD_MS = 500;
 
 const SEGMENTS = 12;
 /** Ramens längd i SVG-enheter (pathLength), delad i SEGMENTS lika delar med ett glapp i varje. */
@@ -34,6 +37,7 @@ export class TcCards {
   private cards: Card[] = [];
   private lastTap = { id: 0, at: -1e9 };
   private readonly idle: IdleButton;
+  private readonly army: ArmyButton;
 
   constructor(parent: HTMLElement, private readonly ctrl: Controller) {
     this.wrap = document.createElement('div');
@@ -41,13 +45,15 @@ export class TcCards {
     this.host = document.createElement('div');
     this.host.className = 'tc-cards';
     this.idle = new IdleButton(ctrl);
-    this.wrap.append(this.host, this.idle.el);
+    this.army = new ArmyButton(ctrl);
+    this.wrap.append(this.host, this.idle.el, this.army.el);
     parent.appendChild(this.wrap);
   }
 
   update(): void {
     this.wrap.style.setProperty('--tc-size', `${settings.tcCardSize}px`);
     this.idle.update();
+    this.army.update();
     this.host.style.display = settings.tcCards ? 'flex' : 'none';
     if (!settings.tcCards) return;
     const world = this.ctrl.world_();
@@ -164,7 +170,7 @@ class IdleButton {
         const n = this.ctrl.selectAllIdleVillagers();
         if (n > 1) notify(`${n} lediga villagers markerade`);
         navigator.vibrate?.(15);
-      }, settings.groupHoldTime * 1000);
+      }, HOLD_MS);
     });
     this.el.addEventListener('pointerup', cancel);
     this.el.addEventListener('pointercancel', cancel);
@@ -180,5 +186,50 @@ class IdleButton {
     this.key = key;
     this.count.textContent = n > 0 ? String(n) : '';
     this.el.classList.toggle('none', n === 0);
+  }
+}
+
+/**
+ * Arméknapp (ersätter kontrollgrupperna): tryck = markera alla egna soldater, dubbeltryck = markera
+ * och flytta kameran till armén. Siffran visar hur många soldater det finns; blek när det inte finns några.
+ */
+class ArmyButton {
+  readonly el: HTMLButtonElement;
+  private readonly count: HTMLSpanElement;
+  private lastTap = -1e9;
+  private key = '';
+
+  constructor(private readonly ctrl: Controller) {
+    this.el = document.createElement('button');
+    this.el.className = 'idle-btn army-btn';
+    this.el.innerHTML = '<span class="icon">⚔️</span><span class="badge"></span>';
+    this.count = this.el.querySelector<HTMLSpanElement>('.badge')!;
+    this.el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const double = e.timeStamp - this.lastTap <= settings.doubleTapTime * 1000;
+      this.lastTap = double ? -1e9 : e.timeStamp;
+      const army = this.ctrl.armyUnits();
+      if (army.length === 0) {
+        notify('Ingen armé');
+        return;
+      }
+      this.ctrl.selectArmy(double);
+      if (!double) notify(`Armé: ${describeUnits(army)}`);
+      navigator.vibrate?.(8);
+    });
+  }
+
+  update(): void {
+    this.el.style.display = settings.armyButton ? 'block' : 'none';
+    if (!settings.armyButton) return;
+    const army = this.ctrl.armyUnits();
+    const selected = army.length > 0 && army.every((u) => this.ctrl.selection.has(u.id));
+    const key = `${army.length}|${selected}`;
+    if (key === this.key) return;
+    this.key = key;
+    this.count.textContent = army.length > 0 ? String(army.length) : '';
+    this.el.classList.toggle('none', army.length === 0);
+    this.el.classList.toggle('active', selected);
   }
 }

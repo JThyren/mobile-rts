@@ -82,11 +82,11 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 ### Ergonomi och layout
 ```
 ┌────────────────────────────────────────────────┐
-│ [TC-kort][💤 lediga]  resurser          [meny]  │
+│ [TC][💤][⚔️]  resurser                 [meny]  │
 │ (⊘ avmarkera)                      [minikarta] │
 │                                     epok · tid  │
-│                                   [1][2]       │
-│                                   [3][4] grupp │
+│                                                │
+│                                                │
 │                       ┼                        │
 │                                                │
 │   (åtgärdsfält)                    [⚔ kontext] │
@@ -99,13 +99,9 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - **Minikarta** (byggd) uppe till höger under ⚙: terräng efter höjd, träd mörkgröna, bär/guld/sten i resursfärg, byggnader och enheter i lagfärg (markerade vita), kamerans synfält som vit fyrhörning. Dimman som i 3D: svart där man aldrig varit, mörkare där ingen ser. Fiender och djur syns bara där man ser (vilda djur som ljusa små prickar). Tryck eller dra på den = kameran dit. Rakt uppifrån med samma riktning som kameran (inte vriden som i AoE2, eftersom kameran inte vrids). Storlek och genomskinlighet i ⚙ Minikarta. Epok och matchtid står under minikartan.
 - Håll knappar utanför Android/iOS systemgester vid kanterna.
 
-### Kontrollgrupper (byggt)
-Ersätter Ctrl+1–4 i AoE2. Ägaren ville kunna hoppa till spejaren och tillbaka till basen.
-- **4 rutor** (⚙ Kontrollgrupper: 0–6, storlek, kolumner, höger/vänster sida) under epok och tid uppe till höger.
-- **Håll** på en ruta (0,5 s) = spara det som är markerat i gruppen (enheter, eller en byggnad/stadshus). Tryck på en **tom** ruta med något markerat = spara direkt.
-- **Tryck** = markera gruppen. **Dubbeltryck** = markera och flytta kameran dit (till den enhet som står närmast gruppens mitt, eller byggnaden). Val: hoppa redan vid ett tryck.
-- Rutan visar vanligaste enhetens ikon och antal (eller byggnadens ikon). Lyser när gruppen är markerad. Döda enheter faller bort av sig själva. Grupperna nollställs med ny karta.
-- Typiskt: spejaren på 1, stadshuset på 2 → dubbeltryck 1 för att se spejaren, dubbeltryck 2 för att hoppa hem.
+### ~~Kontrollgrupper~~ – borttagna, ersatta av en arméknapp
+Rutorna 1–4 under klockan låg där ägaren har tummen för joysticken, och höger sida ska vara fri. De är borttagna helt.
+- **⚔️ Arméknapp** bredvid 💤 lediga villagers (samma storlek, blå ram och siffra = antal soldater). **Tryck** = markera alla egna soldater (spejare inräknad), **dubbeltryck** = markera och flytta kameran till den soldat som står närmast arméns mitt. Blek när det inte finns några soldater. Av/på i ⚙ Stadshus.
 
 ### Släpp ut ur stadshuset
 - Sitter villagers inne i stadshuset (eller ett torn) visar dess åtgärdsfält **⬆️ Släpp ut**, som släpper ut alla.
@@ -401,7 +397,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2c** | Åkrar, jakt/får, lediga villagers, marknad | 🟡 Åkrar, får, hjortar, vildsvin och jakt byggda |
 | **M2e** | AoE2-starten: slumpad karta och startplats varje match, krigsdimma med utforskning, får att hitta och föra hem, hjortar att driva med spejaren, vildsvin att locka, kadaver som ruttnar | 🟡 Byggd – testas |
 | **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, snäpp vid placering, stor avmarkera-knapp (kö-knappen togs bort igen) | 🟡 Byggd – testas |
-| **M2f** | Större karta (120×120), kontrollgrupper med hopp, Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
+| **M2f** | Större karta (120×120), kontrollgrupper (borttagna igen, ersatta av ⚔️ arméknapp), Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
 | **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | 🟡 Första kartypen (Slätten) byggd, recept och fler kartyper kvar |
@@ -412,6 +408,6 @@ Mål: testa **kontrollkänslan**, inte spelet.
 - Multiplayer som mål, eller singleplayer mot AI först?
 - Android eller iOS först?
 - Varningar som går att trycka på (minikartan är byggd).
-- ~~Kontrollgrupper~~ – byggda (se 2). Kvar: "markera hela armén" med en knapp?
+- ~~Kontrollgrupper~~ – byggda och borttagna; ⚔️ arméknapp markerar hela armén (se 2).
 - Murar på pekskärm.
 - Rättvisa mellan skärmstorlekar (ser en surfplatta mer?).

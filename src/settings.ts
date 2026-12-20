@@ -165,6 +165,7 @@ export const SETTINGS = [
   { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
   { key: 'tcCardSize', section: 'Stadshus', label: 'TC-kortets storlek', type: 'range', min: 44, max: 90, step: 2, default: 62, unit: 'px', help: 'Gäller också knappen för lediga villagers bredvid.' },
   { key: 'idleButton', section: 'Stadshus', label: 'Knapp för lediga villagers', type: 'toggle', default: true, help: 'Bredvid TC-kortet. Tryck = nästa lediga villager och kameran dit, håll inne = alla lediga. Siffran visar hur många som står still.' },
+  { key: 'armyButton', section: 'Stadshus', label: 'Arméknapp', type: 'toggle', default: true, help: 'Bredvid knappen för lediga villagers. Tryck = markera alla soldater, dubbeltryck = markera och flytta kameran dit.' },
   { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck öppnar stadshusets panel utan att släppa markerade enheter, dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
   { key: 'tcDoubleTap', section: 'Stadshus', label: 'TC-kort: dubbeltryck inom', type: 'range', min: 200, max: 700, step: 25, default: 350, unit: 'ms' },
   { key: 'tcCameraOffset', section: 'Stadshus', label: 'TC-kort: kamerans förskjutning', type: 'range', min: -6, max: 6, step: 0.5, default: 0, unit: 'rutor', help: 'Var stadshuset hamnar när kameran hoppar dit. Negativt = stadshuset längre ner på skärmen.' },
@@ -226,20 +227,6 @@ export const SETTINGS = [
   { key: 'ageBannerTime', section: 'Match', label: 'Epok-banderoll', type: 'range', min: 1, max: 8, step: 0.5, default: 4, unit: 's' },
   { key: 'housePop', section: 'Match', label: 'Befolkning per hus', type: 'range', min: 1, max: 15, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: ett hus ger plats för 5 (taket är 200).' },
   { key: 'tcPop', section: 'Match', label: 'Befolkning per stadshus', type: 'range', min: 0, max: 20, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: stadshuset ger plats för 5. Sandlådan ger 10 extra.' },
-
-  // --- Kontrollgrupper ---
-  { key: 'controlGroups', section: 'Kontrollgrupper', label: 'Antal grupper', type: 'range', min: 0, max: 6, step: 1, default: 4, help: 'Som Ctrl+1 i AoE2. Tryck på en tom plats med något markerat = spara (enheter, eller en byggnad/ett stadshus). Tryck = markera gruppen, dubbeltryck = markera och flytta kameran dit. Håll inne = spara om med det som är markerat (inget markerat = töm). 0 = av.' },
-  { key: 'groupSize', section: 'Kontrollgrupper', label: 'Platsernas storlek', type: 'range', min: 34, max: 70, step: 2, default: 44, unit: 'px' },
-  { key: 'groupColumns', section: 'Kontrollgrupper', label: 'Kolumner', type: 'range', min: 1, max: 6, step: 1, default: 2 },
-  {
-    key: 'groupSide', section: 'Kontrollgrupper', label: 'Placering', type: 'select', default: 'right',
-    options: [
-      { value: 'right', label: 'Höger, under minikartan' },
-      { value: 'left', label: 'Vänster, under stadshuskorten' },
-    ],
-  },
-  { key: 'groupHoldTime', section: 'Kontrollgrupper', label: 'Håll inne för att spara om', type: 'range', min: 0.25, max: 1.2, step: 0.05, default: 0.5, unit: 's' },
-  { key: 'groupJumpOnTap', section: 'Kontrollgrupper', label: 'Kameran hoppar redan vid ett tryck', type: 'toggle', default: false, help: 'Av (som AoE2): ett tryck markerar, dubbeltryck hoppar dit. På: varje tryck hoppar.' },
 
   // --- Djur och jakt ---
   { key: 'carcassDecay', section: 'Djur och jakt', label: 'Kadaver ruttnar', type: 'range', min: 0, max: 1, step: 0.05, default: 0.2, unit: 'mat/s', help: 'Ett dödat djur förlorar så här mycket mat per sekund (som i AoE2). Slakta ett får i taget och låt flera villagers dela på det.' },
