@@ -255,13 +255,39 @@ export class Controller {
   }
 
   /** Alla egna enheter av en sort som syns på skärmen. */
-  selectAllVisible(kind: UnitKind): void {
+  selectAllVisible(kind: UnitKind, accept?: (u: Unit) => boolean): void {
     const units = this.world.units.filter((u) => {
       if (u.owner !== PLAYER || u.kind !== kind || u.garrisonedIn !== null || u.carcass) return false;
+      if (accept && !accept(u)) return false;
       const s = this.screenPos(u);
       return s.x >= 0 && s.y >= 0 && s.x <= window.innerWidth && s.y <= window.innerHeight;
     });
     if (units.length) this.setSelection(units);
+  }
+
+  /** Står villagern still utan något i kön (som idle-knappen räknar)? */
+  private isIdleVillager(u: Unit): boolean {
+    return u.kind === 'villager' && u.order.type === 'idle' && u.queue.length === 0 && u.garrisonedIn === null && u.hp > 0;
+  }
+
+  /**
+   * Dubbeltryck på en egen enhet. Villagers (ägarens önskan): på en ledig villager markeras alla lediga
+   * villagers i bild; på en som arbetar händer inget mer – bara den är markerad. Andra enheter: alla av sorten i bild.
+   */
+  private doubleTapSelect(own: Unit, prefix: string): void {
+    this.lastUnitTap = null;
+    if (own.kind === 'villager') {
+      if (this.isIdleVillager(own)) {
+        this.selectAllVisible('villager', (u) => this.isIdleVillager(u));
+        this.lastTap = `${prefix}dubbeltryck → lediga villagers i bild (${this.selection.size})`;
+      } else {
+        this.setSelection([own]);
+        this.lastTap = `${prefix}dubbeltryck på arbetande villager → bara den`;
+      }
+      return;
+    }
+    this.selectAllVisible(own.kind);
+    this.lastTap = `${prefix}dubbeltryck → alla av typen i bild (${this.selection.size})`;
   }
 
   private setSelection(units: Unit[]): void {
@@ -735,9 +761,7 @@ export class Controller {
     const isDouble =
       last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000 && (!samePlace || Math.hypot(sx - last.x, sy - last.y) < 60);
     if (isDouble) {
-      this.selectAllVisible(own.kind);
-      this.lastUnitTap = null;
-      this.lastTap = `${prefix}dubbeltryck → alla av typen i bild (${this.selection.size})`;
+      this.doubleTapSelect(own, prefix);
     } else {
       this.setSelection([own]);
       this.lastUnitTap = { kind: own.kind, at: now, x: sx, y: sy };
@@ -796,9 +820,7 @@ export class Controller {
       const last = this.lastUnitTap;
       const isDouble = last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000 && Math.hypot(sx - last.x, sy - last.y) < 60;
       if (isDouble) {
-        this.selectAllVisible(own.kind);
-        this.lastUnitTap = null;
-        this.lastTap = `dubbeltryck → alla av typen i bild (${this.selection.size})`;
+        this.doubleTapSelect(own, '');
       } else {
         this.setSelection([own]);
         this.lastUnitTap = { kind: own.kind, at: now, x: sx, y: sy };
