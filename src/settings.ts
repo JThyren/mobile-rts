@@ -150,6 +150,7 @@ export const SETTINGS = [
   { key: 'tempoTrain', section: 'Tempo', label: 'Tränings- och forskningstakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.75, unit: '×', help: '0,75 = en villager tar 16 s.' },
 
   // --- Stadshus ---
+  { key: 'farmAutoReseed', section: 'Stadshus', label: 'Så om åkrar automatiskt', type: 'toggle', default: true, help: 'När en åker är slut sås den om för 60 trä och bonden bygger upp den igen (som i AoE2 DE). Räcker inte träet, eller är detta av, försvinner åkern.' },
   { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
   { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck öppnar stadshusets panel utan att släppa markerade enheter, dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
   { key: 'tcDoubleTap', section: 'Stadshus', label: 'TC-kort: dubbeltryck inom', type: 'range', min: 200, max: 700, step: 25, default: 350, unit: 'ms' },

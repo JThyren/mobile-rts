@@ -133,8 +133,7 @@ export class RallyLines {
   private autoTarget(id: number, res: ResourceKind): { x: number; z: number } | null {
     const c = this.autoCache.get(id);
     if (c && c.res === res && Math.abs(this.world.time - c.at) < AUTO_REFRESH) return c.pos;
-    const n = this.world.autoRallyNode(id);
-    const pos = n ? { x: n.tx + 0.5, z: n.tz + 0.5 } : null;
+    const pos = this.world.autoRallyTarget(id) ?? null;
     this.autoCache.set(id, { at: this.world.time, res, pos });
     return pos;
   }

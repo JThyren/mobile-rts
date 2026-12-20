@@ -248,6 +248,7 @@ function frame(): void {
   tu.damage = settings.tempoDamage;
   tu.build = settings.tempoBuild;
   tu.train = settings.tempoTrain;
+  world.autoReseed[0] = settings.farmAutoReseed;
   while (simAcc >= TICK_SECONDS) {
     world.tick(TICK_SECONDS);
     simAcc -= TICK_SECONDS;

@@ -4,6 +4,7 @@
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './pathfinding';
 import {
+  FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
@@ -23,7 +24,9 @@ export type Order =
   | { type: 'build'; buildingId: number }
   | { type: 'shelter'; shelterId: number }
   /** Samla: gå till fyndigheten, samla tills händerna är fulla, lämna vid närmaste avlämning, tillbaka. */
-  | { type: 'gather'; nodeId: number; phase: 'go' | 'work' | 'return' };
+  | { type: 'gather'; nodeId: number; phase: 'go' | 'work' | 'return' }
+  /** Odla: gå ut på åkern, arbeta (gå runt på den) tills händerna är fulla, lämna mat, tillbaka. */
+  | { type: 'farm'; buildingId: number; phase: 'go' | 'work' | 'return' };
 
 export interface Unit {
   id: number;
@@ -73,6 +76,9 @@ export interface ResourceNode {
 export type SimEvent =
   | { type: 'dropoff'; owner: number; kind: ResourceKind; amount: number; x: number; z: number }
   | { type: 'depleted'; nodeId: number }
+  /** En åker tog slut: såddes om (kostade trä) eller försvann (träet räckte inte / omsådd av). */
+  | { type: 'farmReseeded'; owner: number; x: number; z: number }
+  | { type: 'farmExpired'; owner: number; x: number; z: number }
   /** Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står vid stadshuset. */
   | { type: 'autoRallyMiss'; owner: number; resource: ResourceKind; x: number; z: number };
 
@@ -148,6 +154,8 @@ export interface Building {
   size: number;
   /** 0..1, 1 = färdig. */
   progress: number;
+  /** Mat kvar (bara åkrar). */
+  food?: number;
 }
 
 export type Command =
@@ -168,6 +176,7 @@ export type Command =
   | { type: 'setRally'; unitIds: number[]; owner: number; producerId: number; x: number; z: number; nodeId: number | null }
   | { type: 'trade'; unitIds: number[]; owner: number; resource: Tradeable; action: 'buy' | 'sell' }
   | { type: 'setAuto'; unitIds: number[]; owner: number; producerId: number; on: boolean }
+  | { type: 'farm'; unitIds: number[]; buildingId: number }
   | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null };
 
 /**
@@ -222,6 +231,8 @@ export class World {
   projectiles: Projectile[] = [];
   /** Tempo (se Tuning). */
   tuning: Tuning = { ...DEFAULT_TUNING };
+  /** Omsådd av åkrar per spelare (som i AoE2 DE): när en åker tar slut sås den om om träet räcker. */
+  autoReseed: boolean[] = [true, true];
   private nextId = 1;
   private respawns: { at: number; x: number; z: number; owner: number }[] = [];
 
@@ -294,13 +305,15 @@ export class World {
    * Fyndigheten som nästa villager från stadshuset skulle gå till med auto-samlingsplatsen
    * (för rally-linjen). Samma val som när villagern kommer ut.
    */
-  autoRallyNode(producerId: number): ResourceNode | undefined {
+  autoRallyTarget(producerId: number): { x: number; z: number } | undefined {
     const p = this.producerById(producerId);
     const st = this.production.get(producerId);
     if (!p || !st || !st.autoRally || st.rally) return undefined;
     const cx = p.tx + p.size / 2;
     const cz = p.tz + p.size / 2;
-    return this.pickAutoRallyNode({ owner: p.owner, x: cx, z: cz + p.size / 2 + 0.6 }, st.autoRally, cx, cz);
+    const t = this.pickAutoRally({ owner: p.owner, x: cx, z: cz + p.size / 2 + 0.6 }, st.autoRally, cx, cz);
+    if (!t) return undefined;
+    return t.farm ? { x: t.farm.tx + t.farm.size / 2, z: t.farm.tz + t.farm.size / 2 } : { x: t.node!.tx + 0.5, z: t.node!.tz + 0.5 };
   }
 
   /** Befolkning: alla levande egna enheter (också de i skydd). */
@@ -368,10 +381,24 @@ export class World {
     return this.buildings.find((b) => tx >= b.tx && tx < b.tx + b.size && tz >= b.tz && tz < b.tz + b.size);
   }
 
-  canPlace(kind: BuildingKind, tx: number, tz: number): boolean {
+  canPlace(kind: BuildingKind, tx: number, tz: number, owner = 0): boolean {
     const s = BUILDING_TYPES[kind].size;
-    for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (isBlocked(this.grid, x, z)) return false;
+    if (!this.hasRequirement(owner, kind)) return false;
+    // Åkrar blockerar inte rutnätet, så byggnader kollas också för sig.
+    for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (isBlocked(this.grid, x, z) || this.buildingAtTile(x, z)) return false;
     return true;
+  }
+
+  /** Finns byggnaden som krävs (t.ex. kvarn för åker), färdig? */
+  hasRequirement(owner: number, kind: BuildingKind): boolean {
+    const req = BUILDING_TYPES[kind].requires;
+    return !req || this.buildings.some((b) => b.owner === owner && b.kind === req && b.progress >= 1);
+  }
+
+  /** Villagern som odlar åkern (eller är på väg dit / bygger den för att sedan odla), om någon. */
+  farmerOf(b: Building, except?: Unit): Unit | undefined {
+    const isThis = (o: Order | null | undefined) => !!o && o.type === 'farm' && o.buildingId === b.id;
+    return this.units.find((u) => u !== except && u.hp > 0 && u.garrisonedIn === null && (isThis(u.order) || isThis(u.queue[0])));
   }
 
   // ---------- Kommandon ----------
@@ -426,6 +453,7 @@ export class World {
         const b: Building = {
           id: this.nextId++, kind: cmd.kind, owner: 0, tx: cmd.tx, tz: cmd.tz,
           size: BUILDING_TYPES[cmd.kind].size, progress: 0,
+          ...(cmd.kind === 'farm' ? { food: FARM_FOOD } : {}),
         };
         this.buildings.push(b);
         this.blockFootprint(b);
@@ -439,6 +467,24 @@ export class World {
           if (u.kind === 'villager') this.setOrder(u, { type: 'build', buildingId: cmd.buildingId }, cmd.queue);
         }
         break;
+      case 'farm': {
+        // En bonde per åker (som i AoE2): den närmaste tar åkern, resten tar lediga åkrar i närheten.
+        const b = this.buildingById(cmd.buildingId);
+        if (!b || b.kind !== 'farm') return;
+        const vill = units.filter((u) => u.kind === 'villager' && u.owner === b.owner);
+        vill.sort((a, c) => distToRect(a, b) - distToRect(c, b) || a.id - c.id);
+        const taken = this.farmerOf(b);
+        vill.forEach((u, i) => {
+          if (i === 0 && (!taken || vill.includes(taken))) {
+            this.setOrder(u, { type: 'farm', buildingId: b.id, phase: 'go' }, false);
+            return;
+          }
+          const other = this.freeFarm(u.owner, b.tx + b.size / 2, b.tz + b.size / 2, RETASK_RADIUS, u);
+          if (other) this.setOrder(u, { type: 'farm', buildingId: other.id, phase: 'go' }, false);
+          else if (b.progress < 1) this.setOrder(u, { type: 'build', buildingId: b.id }, false);
+        });
+        break;
+      }
       case 'cancelBuilding':
         this.cancelBuilding(cmd.buildingId);
         break;
@@ -632,6 +678,7 @@ export class World {
   }
 
   private blockFootprint(b: Building): void {
+    if (BUILDING_TYPES[b.kind].walkable) return;
     for (let z = b.tz; z < b.tz + b.size; z++) {
       for (let x = b.tx; x < b.tx + b.size; x++) this.grid.blocked[z * this.grid.size + x] = 1;
     }
@@ -759,6 +806,11 @@ export class World {
       case 'build': {
         const b = this.buildingById(o.buildingId);
         if (!b || b.progress >= 1) {
+          // Byggde villagern en åker börjar den odla den (om ingen annan redan gör det), som i AoE2.
+          if (b && b.kind === 'farm' && u.queue.length === 0 && !this.farmerOf(b, u)) {
+            this.startOrder(u, { type: 'farm', buildingId: b.id, phase: 'go' });
+            break;
+          }
           // Byggde villagern en avlämning och har inget mer i kön börjar den samla i närheten (som i AoE2).
           if (b && u.queue.length === 0 && this.autoGatherNear(u, b)) break;
           this.nextOrder(u);
@@ -780,6 +832,9 @@ export class World {
       }
       case 'gather':
         this.updateGather(u, o, dt);
+        break;
+      case 'farm':
+        this.updateFarm(u, o, dt);
         break;
       case 'shelter': {
         let sh = this.shelterById(o.shelterId);
@@ -902,6 +957,137 @@ export class World {
     if (u.carry >= CARRY_CAPACITY - 1e-6) {
       u.carry = CARRY_CAPACITY;
       o.phase = 'return';
+    }
+  }
+
+  // ---------- Åkrar ----------
+
+  /** Ledig egen åker (ingen bonde) närmast (x, z) inom radien. */
+  private freeFarm(owner: number, x: number, z: number, radius: number, except?: Unit, accept?: (b: Building) => boolean): Building | undefined {
+    let best: Building | undefined;
+    let bd = Infinity;
+    for (const b of this.buildings) {
+      if (b.kind !== 'farm' || b.owner !== owner || (accept && !accept(b))) continue;
+      const d = distToRect({ x, z }, b);
+      if (d > radius || d >= bd || this.farmerOf(b, except)) continue;
+      bd = d;
+      best = b;
+    }
+    return best;
+  }
+
+  private updateFarm(u: Unit, o: Extract<Order, { type: 'farm' }>, dt: number): void {
+    const def = UNIT_TYPES[u.kind];
+    const b = this.buildingById(o.buildingId);
+    const lookElsewhere = () => {
+      // Åkern är borta: lämna det som bärs, ta en ledig åker i närheten eller vänta.
+      const other = this.freeFarm(u.owner, u.x, u.z, RETASK_RADIUS, u);
+      if (other) {
+        o.buildingId = other.id;
+        o.phase = 'go';
+        u.path = [];
+      } else {
+        this.nextOrder(u);
+      }
+    };
+
+    if (o.phase === 'return' || (!b && u.carry > 0 && u.carryKind === 'food')) {
+      o.phase = 'return';
+      const drop = this.nearestDropoff(u, 'food');
+      if (!drop || u.carryKind !== 'food') {
+        this.nextOrder(u);
+        return;
+      }
+      if (distToRect(u, drop) <= def.radius + BUILD_REACH) {
+        this.stock[u.owner].food += u.carry;
+        this.events.push({ type: 'dropoff', owner: u.owner, kind: 'food', amount: u.carry, x: u.x, z: u.z });
+        u.carry = 0;
+        u.path = [];
+        o.phase = 'go';
+        if (!this.buildingById(o.buildingId)) lookElsewhere();
+        return;
+      }
+      this.followPath(u, dt);
+      if (u.path.length === 0) {
+        u.path = this.pathToBuilding(u, drop);
+        if (u.path.length === 0) this.nextOrder(u);
+      }
+      return;
+    }
+    if (!b || b.kind !== 'farm') {
+      lookElsewhere();
+      return;
+    }
+    if (b.progress < 1) {
+      // Ny eller omsådd åker: bygg den först, odla sedan.
+      u.queue.unshift({ type: 'farm', buildingId: b.id, phase: 'go' });
+      this.startOrder(u, { type: 'build', buildingId: b.id });
+      return;
+    }
+    const inner = { tx: b.tx + 0.3, tz: b.tz + 0.3, size: b.size - 0.6 };
+    if (o.phase === 'go') {
+      if (distToRect(u, inner) <= 0.05) {
+        o.phase = 'work';
+        u.path = [];
+      } else {
+        this.followPath(u, dt);
+        if (u.path.length === 0) {
+          const cx = b.tx + b.size / 2;
+          const cz = b.tz + b.size / 2;
+          u.path = findPath(this.grid, u.x, u.z, cx, cz) ?? [];
+          if (u.path.length === 0) this.stepToward(u, cx, cz, def.speed * this.tuning.move * dt);
+        }
+        return;
+      }
+    }
+    // Arbetar: går sakta mellan åkerns hörn medan den skördar (som bönderna i AoE2).
+    const corners = [[0.8, 0.8], [b.size - 0.8, 0.8], [b.size - 0.8, b.size - 0.8], [0.8, b.size - 0.8]];
+    const [sx, sz] = corners[Math.floor(this.time / FARM_STEP_SECONDS + u.id * 0.37) % 4];
+    const tx = b.tx + sx;
+    const tz = b.tz + sz;
+    const d = Math.hypot(tx - u.x, tz - u.z);
+    if (d > 0.02) {
+      u.facing = Math.atan2(tx - u.x, tz - u.z);
+      this.stepToward(u, tx, tz, FARM_WALK_SPEED * this.tuning.move * dt);
+    }
+    if (u.carryKind !== 'food') {
+      u.carryKind = 'food';
+      u.carry = 0;
+    }
+    if (this.time - u.lastWorkAt >= WORK_SWING_SECONDS) u.lastWorkAt = this.time;
+    const take = Math.min(FARM_RATE * this.tuning.gather * dt, CARRY_CAPACITY - u.carry, b.food ?? 0);
+    u.carry += take;
+    b.food = (b.food ?? 0) - take;
+    if (b.food <= 1e-6) this.farmEmpty(b);
+    if (u.carry >= CARRY_CAPACITY - 1e-6) {
+      u.carry = CARRY_CAPACITY;
+      o.phase = 'return';
+      u.path = [];
+    }
+  }
+
+  /** Rakt mot en punkt (utan väg), högst step. */
+  private stepToward(u: Unit, x: number, z: number, step: number): void {
+    const d = Math.hypot(x - u.x, z - u.z);
+    if (d < 1e-6) return;
+    const k = Math.min(1, step / d);
+    u.x += (x - u.x) * k;
+    u.z += (z - u.z) * k;
+  }
+
+  /** Åkern är slut: sås om (bonden bygger upp den igen) om träet räcker, annars försvinner den. */
+  private farmEmpty(b: Building): void {
+    const stock = this.stock[b.owner];
+    const at = { owner: b.owner, x: b.tx + b.size / 2, z: b.tz + b.size / 2 };
+    if (this.autoReseed[b.owner] && canAfford(stock, FARM_RESEED_COST)) {
+      for (const k of RESOURCE_KINDS) stock[k] -= FARM_RESEED_COST[k] ?? 0;
+      b.progress = 0;
+      b.food = FARM_FOOD;
+      this.events.push({ type: 'farmReseeded', ...at });
+    } else {
+      b.food = 0;
+      this.buildings = this.buildings.filter((o) => o !== b);
+      this.events.push({ type: 'farmExpired', ...at });
     }
   }
 
@@ -1115,8 +1301,9 @@ export class World {
     u.facing = Math.atan2(ax, az);
     if (!r && kind === 'villager' && st.autoRally) {
       // Smart auto-samlingsplats: närmaste säkra fyndighet av vald sort, nära en avlämning.
-      const n = this.pickAutoRallyNode(u, st.autoRally, cx, cz);
-      if (n) this.startOrder(u, { type: 'gather', nodeId: n.id, phase: 'go' });
+      const t = this.pickAutoRally(u, st.autoRally, cx, cz);
+      if (t?.farm) this.startOrder(u, { type: 'farm', buildingId: t.farm.id, phase: 'go' });
+      else if (t?.node) this.startOrder(u, { type: 'gather', nodeId: t.node.id, phase: 'go' });
       else this.events.push({ type: 'autoRallyMiss', owner: p.owner, resource: st.autoRally, x: u.x, z: u.z });
       return;
     }
@@ -1136,7 +1323,12 @@ export class World {
    * Bästa fyndigheten av en resurs inom AUTO_RALLY_RADIUS från stadshuset, utan synliga fiendesoldater
    * inom AUTO_RALLY_DANGER rutor ("säker radie").
    */
-  private pickAutoRallyNode(u: { owner: number; x: number; z: number }, res: ResourceKind, cx: number, cz: number): ResourceNode | undefined {
+  private pickAutoRally(
+    u: { owner: number; x: number; z: number },
+    res: ResourceKind,
+    cx: number,
+    cz: number,
+  ): { farm?: Building; node?: ResourceNode } | undefined {
     const threats = this.units.filter(
       (e) => e.owner !== u.owner && e.kind !== 'dummy' && isMilitary(e.kind) && e.garrisonedIn === null && e.hp > 0 && this.visibleTo(u.owner, e.x, e.z),
     );
@@ -1144,6 +1336,14 @@ export class World {
       const p = { x: n.tx + 0.5, z: n.tz + 0.5 };
       return !threats.some((e) => dist(e, p) <= AUTO_RALLY_DANGER);
     };
+    // Mat: en ledig åker går före bärbuskar (de tar slut, åkrarna sås om).
+    if (res === 'food') {
+      const farm = this.freeFarm(u.owner, cx, cz, AUTO_RALLY_RADIUS, undefined, (b) => {
+        const p = { x: b.tx + b.size / 2, z: b.tz + b.size / 2 };
+        return !threats.some((e) => dist(e, p) <= AUTO_RALLY_DANGER);
+      });
+      if (farm) return { farm };
+    }
     let best: ResourceNode | undefined;
     let bd = Infinity;
     for (const nk of Object.keys(NODE_TYPES) as NodeKind[]) {
@@ -1156,7 +1356,7 @@ export class World {
         best = n;
       }
     }
-    return best;
+    return best ? { node: best } : undefined;
   }
 
   // ---------- Marknaden ----------
@@ -1287,6 +1487,7 @@ export class World {
 
   /** Rutorna under en borttagen byggnad blir fria (byggnader kan bara stå på fria rutor). */
   private freeFootprint(b: Building): void {
+    if (BUILDING_TYPES[b.kind].walkable) return;
     for (let z = b.tz; z < b.tz + b.size; z++) {
       for (let x = b.tx; x < b.tx + b.size; x++) this.grid.blocked[z * this.grid.size + x] = 0;
     }

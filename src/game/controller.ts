@@ -8,7 +8,7 @@ import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
 import {
-  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, canAfford, isMilitary,
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, canAfford, isMilitary,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind,
 } from '../sim/defs';
@@ -16,7 +16,7 @@ import type { Building, Command, Producer, ResourceNode, Unit, World } from '../
 
 export const PLAYER = 0;
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm';
 
 /** Ikon och verb för att samla från en fyndighet. */
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
@@ -46,6 +46,8 @@ export interface Ghost {
   valid: boolean;
   /** Har råd (röd spökbyggnad och "saknar …" annars). */
   affordable: boolean;
+  /** Byggnad som krävs men saknas (t.ex. kvarn för åker), annars null. */
+  missingReq: BuildingKind | null;
   placed: number;
 }
 
@@ -389,6 +391,7 @@ export class Controller {
       // Vad villagers gör: t.ex. "5 villagers – 🪵 2 · 🍖 2 · 🪙 1".
       const jobs = new Map<string, number>();
       for (const u of units) {
+        if (u.kind === 'villager' && u.order.type === 'farm') jobs.set(RESOURCES.food.icon, (jobs.get(RESOURCES.food.icon) ?? 0) + 1);
         if (u.kind !== 'villager' || u.order.type !== 'gather') continue;
         const n = this.world.nodes[u.order.nodeId];
         if (n) jobs.set(RESOURCES[n.resource].icon, (jobs.get(RESOURCES[n.resource].icon) ?? 0) + 1);
@@ -405,7 +408,11 @@ export class Controller {
     if (!p) return '';
     const { icon, name } = structureLabel(p.kind);
     const b = this.building();
-    if (b && b.progress < 1) return `${icon} ${name} – byggs ${Math.floor(b.progress * 100)} %`;
+    if (b && b.progress < 1) return `${icon} ${name} – ${b.kind === 'farm' && b.food! < FARM_FOOD ? 'sås om' : 'byggs'} ${Math.floor(b.progress * 100)} %`;
+    if (b && b.kind === 'farm') {
+      const farmer = this.world.farmerOf(b);
+      return `${icon} ${name} – ${RESOURCES.food.icon} ${Math.ceil(b.food ?? 0)}/${FARM_FOOD} · ${farmer ? 'odlas' : 'ledig, tryck med en villager markerad'}`;
+    }
     const st = this.world.queueOf(p.id);
     const first = st.queue[0];
     // Stadshuset: auto-läge och vart nya villagers går.
@@ -453,6 +460,9 @@ export class Controller {
     const b = this.world.buildingAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z));
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
       return { kind: 'build', icon: '🔨', label: 'Bygg', buildingId: b.id };
+    }
+    if (b && b.owner === PLAYER && b.kind === 'farm' && units.some((u) => u.kind === 'villager')) {
+      return { kind: 'farm', icon: '🌾', label: 'Odla', buildingId: b.id };
     }
     if (units.some((u) => u.kind === 'villager')) {
       const n = this.nodeNearScreen(cx, cy, settings.aimAssist);
@@ -537,7 +547,9 @@ export class Controller {
     }
     const units0 = this.selectedUnits();
     const tapped = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
-    if (tapped && tapped.owner === PLAYER && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
+    // Åkrar går att gå över: med enheter markerade gäller trycket enheterna (odla / gå dit), inte markering.
+    const farmForUnits = tapped?.kind === 'farm' && units0.length > 0;
+    if (tapped && tapped.owner === PLAYER && !farmForUnits && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
       // Tryck på egen byggnad markerar den (utom när villagers ska bygga på den).
       this.selectBuilding(tapped.id);
       this.lastTap = `markera ${BUILDING_TYPES[tapped.kind].name.toLowerCase()}`;
@@ -576,6 +588,11 @@ export class Controller {
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
       this.executeAt({ kind: 'build', icon: '', label: '', buildingId: b.id }, ground.x, ground.z);
       this.lastTap = 'bygg';
+      return;
+    }
+    if (b && b.owner === PLAYER && b.kind === 'farm' && units.some((u) => u.kind === 'villager')) {
+      this.executeAt({ kind: 'farm', icon: '', label: '', buildingId: b.id }, ground.x, ground.z);
+      this.lastTap = 'odla';
       return;
     }
     if (units.some((u) => u.kind === 'villager')) {
@@ -684,7 +701,7 @@ export class Controller {
   }
 
   startGhost(kind: BuildingKind): void {
-    this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, placed: 0 };
+    this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, missingReq: null, placed: 0 };
     this.armed = null;
     // Börjar mitt på skärmen. I direkt-läget flyttas den sedan med fingret.
     this.rig.crosshairGroundPoint(this.hit);
@@ -729,6 +746,7 @@ export class Controller {
     const g = this.ghost;
     if (!g) return;
     g.affordable = canAfford(this.world.stock[PLAYER], BUILDING_TYPES[g.kind].cost);
+    g.missingReq = this.world.hasRequirement(PLAYER, g.kind) ? null : BUILDING_TYPES[g.kind].requires ?? null;
     g.valid = g.affordable && this.world.canPlace(g.kind, g.tx, g.tz);
   }
 
@@ -768,6 +786,16 @@ export class Controller {
         if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false });
         const n = this.world.nodes[ctx.nodeId!];
         this.ping(n ? n.tx + 0.5 : x, n ? n.tz + 0.5 : z, n ? RESOURCES[n.resource].color : 0xffffff);
+        return;
+      }
+      case 'farm': {
+        // Villagers odlar (en per åker, resten tar lediga åkrar intill), andra går dit.
+        const units = this.selectedUnits();
+        const vill = units.filter((u) => u.kind === 'villager').map((u) => u.id);
+        const others = units.filter((u) => u.kind !== 'villager').map((u) => u.id);
+        this.issue({ type: 'farm', unitIds: vill, buildingId: ctx.buildingId! });
+        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false });
+        this.ping(x, z, RESOURCES.food.color);
         return;
       }
       case 'build':

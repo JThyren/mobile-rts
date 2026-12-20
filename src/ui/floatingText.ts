@@ -2,7 +2,8 @@
 
 import type { CameraRig } from '../render/cameraRig';
 import type { World } from '../sim/world';
-import { RESOURCES } from '../sim/defs';
+import { RESOURCES, FARM_RESEED_COST } from '../sim/defs';
+import { settings } from '../settings';
 import { heightAt } from '../sim/testMap';
 
 const LIFE_MS = 1100;
@@ -24,11 +25,15 @@ export class FloatingText {
   /** Läser simuleringens händelser och tömmer listan. */
   consume(world: World, now: number): void {
     for (const e of world.events) {
-      if ((e.type !== 'dropoff' && e.type !== 'autoRallyMiss') || e.owner !== PLAYER) continue;
+      if (e.type === 'depleted' || e.owner !== PLAYER) continue;
       const el = document.createElement('div');
       el.className = 'floater';
       if (e.type === 'dropoff') el.textContent = `+${Math.round(e.amount)} ${RESOURCES[e.kind].icon}`;
-      else {
+      else if (e.type === 'farmReseeded') el.textContent = `🌱 Omsådd −${FARM_RESEED_COST.wood}${RESOURCES.wood.icon}`;
+      else if (e.type === 'farmExpired') {
+        el.textContent = settings.farmAutoReseed ? `Åkern är slut – ${FARM_RESEED_COST.wood}${RESOURCES.wood.icon} för omsådd saknas` : 'Åkern är slut';
+        el.classList.add('warn');
+      } else {
         // Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står kvar vid stadshuset.
         el.textContent = `Inget säkert ${RESOURCES[e.resource].icon} nära`;
         el.classList.add('warn');

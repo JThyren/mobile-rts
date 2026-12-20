@@ -143,13 +143,22 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - **M2b – produktion:** villagers tränas i stadshuset (förslag 50 mat, 12 s). **Befolkning:** stadshuset +15, hus +5, tak 100 – då får husen sin funktion.
   - ✅ Auto-produktion, smart auto-rally, TC-kort och färgkodning – byggt, se *Stadshuset: auto-produktion, smart samlingsplats och TC-kort* nedan.
 - **M2c – mat och överblick:**
-  - åkrar med automatisk omsådd (rader av åkrar på pekskärm),
+  - ✅ åkrar med automatisk omsådd (se *Åkrar* nedan) · kvar: rader av åkrar med ett drag på pekskärmen,
   - jakt och får,
   - indikator för lediga villagers (tryck = hoppa dit),
   - marknad (handel),
   - skydd som skjuter pilar.
 - **Lagfärger** får inte krocka med resursfärgerna. Prototypen använder blå och lila.
 - Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
+
+### Åkrar (byggt – som i AoE2)
+Bärbuskarna tar slut, så åkrar är den hållbara maten.
+- **Åker** 🌱 (Ekonomi): 3×3 rutor, **60 trä**, **kräver en färdig kvarn** (som i AoE2; grå i menyn och "Åker: kräver kvarn först" annars). Byggtid 6 s × byggtakten (15 s med standardtempot).
+- **Går att gå över** – blockerar inte rutnätet (andra byggnader kan inte placeras på den). Med enheter markerade gäller ett tryck på åkern enheterna (villagers odlar, soldater går dit); med inget markerat markeras åkern (mat kvar, odlas/ledig, Riv).
+- **175 mat**, **en bonde per åker**. Bonden går sakta runt mellan åkerns hörn och skördar 0,7 mat/s × insamlingstakten (ungefär som bärplockning), bär 10 till närmaste kvarn/stadshus och kommer tillbaka. Den som bygger åkern börjar odla den. Flera villagers på en åker: den närmaste tar den, resten tar lediga åkrar i närheten.
+- **Omsådd** (som i AoE2 DE, inställning *Så om åkrar automatiskt*, standard på): när maten är slut kostar det 60 trä, åkern blir en grund igen och bonden bygger upp den och fortsätter. Räcker inte träet (eller omsådd är av) försvinner åkern och bonden tar en ledig åker i närheten eller blir ledig. Text stiger upp i båda fallen.
+- **Smart samlingsplats 🍖** väljer en ledig åker före bärbuskar.
+- Modell: plöjd jord med fåror, fem rader vete som sjunker när åkern skördas, låga slanor i kanten. Under bygget ljus oplöjd jord.
 
 ### Tempo (inställningar under ⚙ Tempo)
 Ägaren tyckte att allt gick för fort: insamling, gång, död och bygge. Alla fem är nu egna multiplikatorer på värdena i defs (simuleringen läser dem från `world.tuning`; samma värden ger samma förlopp):

@@ -212,7 +212,7 @@ export const HEIGHT_BONUS_FACTOR = 1.25;
 
 export type BuildingCategory = 'eco' | 'mil';
 export type BuildingKind =
-  | 'house' | 'mill' | 'lumber' | 'mine' | 'market'
+  | 'house' | 'mill' | 'farm' | 'lumber' | 'mine' | 'market'
   | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower';
 
 export interface BuildingDef {
@@ -231,6 +231,10 @@ export interface BuildingDef {
   dropoff?: ResourceKind[];
   /** Synvidd (annars BUILDING_SIGHT). */
   sight?: number;
+  /** Byggnad som måste finnas (färdig) innan den här kan placeras. */
+  requires?: BuildingKind;
+  /** Enheter kan gå över den (åkrar): blockerar inte rutnätet. */
+  walkable?: boolean;
 }
 
 /** Stadshusets (TC) skyddsplatser. */
@@ -239,6 +243,7 @@ export const TOWN_CENTER_GARRISON = 15;
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   house: { name: 'Hus', category: 'eco', size: 2, buildTime: 8, icon: '🏠', cost: { wood: 30 } },
   mill: { name: 'Kvarn', category: 'eco', size: 2, buildTime: 12, icon: '🌾', cost: { wood: 80 }, dropoff: ['food'] },
+  farm: { name: 'Åker', category: 'eco', size: 3, buildTime: 6, icon: '🌱', cost: { wood: 60 }, requires: 'mill', walkable: true },
   lumber: { name: 'Sågverk', category: 'eco', size: 2, buildTime: 12, icon: '🪵', cost: { wood: 80 }, dropoff: ['wood'] },
   mine: { name: 'Gruvläger', category: 'eco', size: 2, buildTime: 12, icon: '⛏️', cost: { wood: 80 }, dropoff: ['gold', 'stone'] },
   market: { name: 'Marknad', category: 'eco', size: 3, buildTime: 20, icon: '⚖️', cost: { wood: 150 } },
@@ -250,7 +255,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
 };
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
-  eco: ['house', 'mill', 'lumber', 'mine', 'market'],
+  eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'market'],
   mil: ['barracks', 'archery', 'stable', 'blacksmith', 'tower'],
 };
 
@@ -285,6 +290,17 @@ export const START_STOCK: Stock = { food: 200, wood: 200, gold: 100, stone: 150 
 
 /** Hur mycket en villager bär innan den går och lämnar. */
 export const CARRY_CAPACITY = 10;
+
+// ---------- Åkrar (som i AoE2) ----------
+/** Mat i en ny åker. */
+export const FARM_FOOD = 175;
+/** Bondens takt (mat/s, före tempot) – ungefär som bärplockning. */
+export const FARM_RATE = 0.7;
+/** Omsådd när åkern är slut (automatiskt om inställningen är på och träet räcker). */
+export const FARM_RESEED_COST: Cost = { wood: 60 };
+/** Bonden flyttar sig till nästa hörn av åkern så här ofta (sekunder), och går så här fort när den arbetar. */
+export const FARM_STEP_SECONDS = 3;
+export const FARM_WALK_SPEED = 0.45;
 
 /** Insamlingsfart i enheter per sekund när villagern står vid fyndigheten. */
 export const GATHER_RATE: Record<ResourceKind, number> = { food: 0.75, wood: 0.85, gold: 0.75, stone: 0.7 };

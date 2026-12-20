@@ -2,7 +2,8 @@
 // Läser simuleringens tillstånd varje bildruta och interpolerar mellan tickar.
 
 import * as THREE from 'three';
-import { UNIT_TYPES, BUILDING_TYPES, RESOURCES, CARRY_CAPACITY, type BuildingKind, type UnitKind, type ResourceKind } from '../sim/defs';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { UNIT_TYPES, BUILDING_TYPES, RESOURCES, CARRY_CAPACITY, FARM_FOOD, type BuildingKind, type UnitKind, type ResourceKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
 import type { Building, World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
@@ -130,6 +131,9 @@ interface BuildingObj {
   bar: HealthBar;
   /** Markeringsram på marken runt grunden (skapas när byggnaden markeras första gången). */
   sel?: THREE.Mesh;
+  /** Åker: grödan (växer när den är klar, krymper när den skördas) och jorden. */
+  crops?: THREE.Object3D;
+  soil?: THREE.Mesh;
 }
 
 class HealthBar {
@@ -250,8 +254,15 @@ export class UnitsView {
         this.root.add(o.root);
       }
       const p = b.progress;
-      // Under bygge: väggarna växer, taket kommer först mot slutet.
-      o.body.scale.y = 0.15 + 0.85 * easeOut(Math.min(1, p / 0.75));
+      if (o.crops && o.soil) {
+        // Åker: jorden plöjs under bygget, grödan står när den är klar och sjunker när den skördas.
+        o.soil.material = p < 1 ? FARM_MAT.unplowed : FARM_MAT.soil;
+        o.crops.visible = p >= 1;
+        o.crops.scale.y = 0.25 + 0.75 * Math.max(0, Math.min(1, (b.food ?? 0) / FARM_FOOD));
+      } else {
+        // Under bygge: väggarna växer, taket kommer först mot slutet.
+        o.body.scale.y = 0.15 + 0.85 * easeOut(Math.min(1, p / 0.75));
+      }
       for (const r of o.roofs) r.visible = p >= 0.75;
       if (p >= 1) for (const sp of o.spinners) sp.rotation.z = time * 0.9;
       o.body.traverse((c) => {
@@ -492,7 +503,61 @@ function createBuildingObj(b: Building): BuildingObj {
     if (c.userData.roof) roofs.push(c);
     if (c.userData.spin) spinners.push(c);
   });
-  return { root, body, roofs, spinners, bar };
+  const crops = body.getObjectByName('crops') ?? undefined;
+  const soil = (body.getObjectByName('soil') as THREE.Mesh | undefined) ?? undefined;
+  return { root, body, roofs, spinners, bar, crops, soil };
+}
+
+const FARM_MAT = {
+  soil: lambert(0x8d6a44),
+  unplowed: lambert(0xb79c74),
+  furrow: lambert(0x6c4f33),
+  wheat: lambert(0xdcb54e),
+  stalk: lambert(0xa8b25a),
+  rail: lambert(PALETTE.woodDark),
+};
+
+/** Åker: plöjd jord med fåror, låga staketslanor i kanten och rader av vete. Mitt i rutorna, platt på marken. */
+function buildFarmModel(size: number): THREE.Group {
+  const g = new THREE.Group();
+  const w = size - 0.1;
+  const soil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, w).translate(0, 0.04, 0), FARM_MAT.soil);
+  soil.name = 'soil';
+  soil.receiveShadow = true;
+  g.add(soil);
+  const rows = 5;
+  const furrows: THREE.BufferGeometry[] = [];
+  const wheat: THREE.BufferGeometry[] = [];
+  const stalks: THREE.BufferGeometry[] = [];
+  for (let r = 0; r < rows; r++) {
+    const x = -w / 2 + 0.35 + (r * (w - 0.7)) / (rows - 1);
+    furrows.push(new THREE.BoxGeometry(0.12, 0.02, w - 0.3).translate(x, 0.085, 0));
+    for (let i = 0; i < 7; i++) {
+      const z = -w / 2 + 0.35 + (i * (w - 0.7)) / 6 + (r % 2 ? 0.12 : 0);
+      stalks.push(new THREE.CylinderGeometry(0.02, 0.03, 0.3, 4).translate(x, 0.15, z));
+      wheat.push(new THREE.ConeGeometry(0.09, 0.26, 5).translate(x, 0.38, z));
+    }
+  }
+  const fur = new THREE.Mesh(mergeGeometries(furrows), FARM_MAT.furrow);
+  fur.receiveShadow = true;
+  g.add(fur);
+  const crops = new THREE.Group();
+  crops.name = 'crops';
+  const st = new THREE.Mesh(mergeGeometries(stalks), FARM_MAT.stalk);
+  const wh = new THREE.Mesh(mergeGeometries(wheat), FARM_MAT.wheat);
+  st.castShadow = wh.castShadow = true;
+  crops.add(st, wh);
+  crops.position.y = 0.08;
+  g.add(crops);
+  // Låga slanor längs två sidor (hörnstolpar) – visar åkerns kant utan att blockera synen.
+  const rails: THREE.BufferGeometry[] = [];
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rails.push(new THREE.BoxGeometry(0.08, 0.28, 0.08).translate((x * w) / 2, 0.14, (z * w) / 2));
+  rails.push(new THREE.BoxGeometry(w, 0.05, 0.05).translate(0, 0.2, -w / 2));
+  rails.push(new THREE.BoxGeometry(0.05, 0.05, w).translate(-w / 2, 0.2, 0));
+  const rail = new THREE.Mesh(mergeGeometries(rails), FARM_MAT.rail);
+  rail.castShadow = true;
+  g.add(rail);
+  return g;
 }
 
 // ---------- Byggnadsmodeller ----------
@@ -590,7 +655,7 @@ const MODEL_SCALE: Partial<Record<BuildingKind, number>> = { house: 1.3, mill: 1
 
 /** Höjd över marken för byggets förloppsmätare (och avbryt-knappen bredvid). */
 export function buildBarY(kind: BuildingKind): number {
-  return kind === 'tower' ? 2.7 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
+  return kind === 'tower' ? 2.7 : kind === 'farm' ? 0.9 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
 }
 
 /** Förloppsmätarens skala (bredd = 0.6 × skala). */
@@ -601,6 +666,7 @@ export function buildBarScale(kind: BuildingKind): number {
 function buildBuildingModel(kind: BuildingKind, owner: number): THREE.Group {
   const team = TEAM_COLORS[owner] ?? TEAM_COLORS[0];
   const s = BUILDING_TYPES[kind].size;
+  if (kind === 'farm') return buildFarmModel(s);
   const base = new Kit();
   foundation(base, s);
   const k = new Kit(base.g);

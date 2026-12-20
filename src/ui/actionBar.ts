@@ -133,11 +133,15 @@ export class ActionBar {
     const direct = directScheme();
     // Byggmenyn: gråa byggnader som inte går att betala just nu.
     const stock = this.ctrl.stock();
-    for (const it of this.items) it.el.classList.toggle('poor', !canAfford(stock, BUILDING_TYPES[it.kind].cost));
+    for (const it of this.items) {
+      const ok = canAfford(stock, BUILDING_TYPES[it.kind].cost) && this.ctrl.world_().hasRequirement(0, it.kind);
+      it.el.classList.toggle('poor', !ok);
+    }
     if (this.ctrl.ghost) {
       const g = this.ctrl.ghost;
       const name = BUILDING_TYPES[g.kind].name;
-      if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
+      if (g.missingReq) this.summary.textContent = `${name}: kräver ${BUILDING_TYPES[g.missingReq].name.toLowerCase()} först`;
+      else if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
       else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
     } else if (this.deleteArmedAt >= 0) {
       this.summary.textContent = 'Tryck 🗑️ igen för att riva';
