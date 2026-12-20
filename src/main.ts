@@ -338,6 +338,8 @@ function frame(): void {
   world.reveal[0] = settings.revealMap as RevealMode;
   world.animalTuning.carcassDecay = settings.carcassDecay;
   world.animalTuning.deerScare = settings.deerScareRadius;
+  world.treeTuning.fellHits = settings.treeFellHits;
+  world.treeTuning.chopSeconds = settings.treeChopTime;
   world.popTuning.house = settings.housePop;
   world.popTuning.townCenter = settings.tcPop;
   while (simAcc >= TICK_SECONDS) {
@@ -397,7 +399,7 @@ function frame(): void {
     ageRes ? { name: TECHS[ageRes.tech].name, progress: ageRes.progress } : undefined,
     settings.minimap,
   );
-  worldView.updateNodes(world.nodeAmount);
+  worldView.updateNodes(world.nodeAmount, world.nodeFelled);
   shelterButtons.update();
 
   // Solen och skuggkameran följer det man tittar på.

@@ -169,6 +169,13 @@ export const DEER_SCARE_RADIUS = 2.6;
 export const DEER_FLEE_SECONDS = 1.6;
 /** Kadaver ruttnar: mat som försvinner per sekund. */
 export const CARCASS_DECAY = 0.2;
+
+// ---------- Fälla träd ----------
+/** Ett träd måste fällas innan det går att hugga trä: så här många hugg, så här lång tid per hugg (före tempot). */
+export const TREE_FELL_HITS = 2;
+export const TREE_CHOP_SECONDS = 0.9;
+/** Valet av nästa träd föredrar redan fällda träd (poängtillägg för stående). */
+export const TREE_STANDING_PENALTY = 2;
 /** Vildsvinet släpper jakten om det är så här långt från där det blev anfallet. */
 export const BOAR_LEASH = 30;
 

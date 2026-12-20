@@ -217,6 +217,14 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 - Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), motståndar-AI.
 
+### Fälla träd (byggt – som i AoE2)
+Ägarens önskan: ett träd måste fällas innan det går att hugga trä, och fällda träd ska gå att bygga över (det finns ensamma träd utanför skogsbrynen som står i vägen).
+- **Två hugg** (⚙ Tempo → *Fälla träd: antal hugg*, 1–6, och *tid per hugg*, standard 0,9 s × insamlingstempot): villagern hugger trädet stående och får inget trä förrän det fallit. Flera villagers på samma träd fäller det fortare.
+- **Ny modell:** stammen ligger på marken med kronan i ena änden (åt trädets eget slumpade håll) och stubben står kvar. Det liggande trädet krymper när träet tas; när det är slut syns bara stubben.
+- **Fällt träd blockerar inte:** enheter går över det och **en byggnad kan placeras över det** – då försvinner trädet och träet som låg kvar (åkrar också). Stående träd blockerar som förut.
+- Villagers väljer helst ett redan fällt träd när de letar nästa (poängtillägg 2 för stående träd), så de hugger färdigt innan de fäller nytt.
+- Uppmätt: 3 villagers i 3 minuter ger 310 trä mot 330 utan fällning (fällningen kostar ca 6 %).
+
 ### Krigsdimma och utforskning (byggt – som i AoE2)
 - **Tre lägen per ruta:** *outforskad* = svart, *utforskad* = mörk och nästan grå (terräng, träd, fyndigheter och byggnader syns som man såg dem), *synlig* = full färg. Kanterna tonas mjukt. Synligt är det någon egen enhet (också egna får), byggnad eller stadshus ser just nu; räknas om 5 gånger per sekund.
 - Fiender, vilda djur, kadaver och pilar syns bara där man ser. De går inte att trycka på eller anfalla i dimman (en tryckning där blir en vanlig gå-order).

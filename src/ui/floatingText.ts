@@ -26,7 +26,7 @@ export class FloatingText {
   consume(world: World, now: number): void {
     for (const e of world.events) {
       // Epoker och uppgraderingar visas av Banner (läser listan före denna).
-      if (e.type === 'depleted' || e.type === 'ageUp' || e.type === 'researched' || e.owner !== PLAYER) continue;
+      if (e.type === 'depleted' || e.type === 'felled' || e.type === 'ageUp' || e.type === 'researched' || e.owner !== PLAYER) continue;
       const el = document.createElement('div');
       el.className = 'floater';
       if (e.type === 'dropoff') el.textContent = `+${Math.round(e.amount)} ${RESOURCES[e.kind].icon}`;

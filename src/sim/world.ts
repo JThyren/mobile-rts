@@ -13,7 +13,7 @@ import {
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats, upgradedKind, baseKind,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
   type Age, type GameMode,
-  isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH,
+  isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH, TREE_FELL_HITS, TREE_CHOP_SECONDS, TREE_STANDING_PENALTY,
   TRADE_AMOUNT, MARKET_START_PRICE, MARKET_PRICE_STEP, MARKET_PRICE_MIN, MARKET_PRICE_MAX, marketBuyPrice, marketSellPrice,
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
   type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
@@ -87,12 +87,19 @@ export interface ResourceNode {
   tx: number;
   tz: number;
   amount: number;
+  /** Träd: fällt (ligger på marken, blockerar inte och kan byggas över). Stående träd måste fällas först. */
+  felled?: boolean;
+  /** Träd: hugg hittills och tid mot nästa hugg. */
+  chops?: number;
+  chopTime?: number;
 }
 
 /** Händelser som gränssnittet kan visa (t.ex. "+10" vid avlämning). Töms av den som läser. */
 export type SimEvent =
   | { type: 'dropoff'; owner: number; kind: ResourceKind; amount: number; x: number; z: number }
   | { type: 'depleted'; nodeId: number }
+  /** Ett träd föll (efter TREE_FELL_HITS hugg). */
+  | { type: 'felled'; owner: number; nodeId: number; x: number; z: number }
   /** En åker tog slut: såddes om (kostade trä) eller försvann (träet räckte inte / omsådd av). */
   | { type: 'farmReseeded'; owner: number; x: number; z: number }
   | { type: 'farmExpired'; owner: number; x: number; z: number }
@@ -281,6 +288,8 @@ export class World {
   readonly nodes: (ResourceNode | null)[];
   /** Hur mycket varje fyndighet innehåller just nu (samma index). Läses av renderingen. */
   readonly nodeAmount: Float32Array;
+  /** 1 = trädet är fällt (renderingen visar det liggande). */
+  readonly nodeFelled: Uint8Array;
   /** Rutan -> fyndighetens id, -1 = ingen. */
   private readonly nodeAtTile: Int32Array;
   events: SimEvent[] = [];
@@ -304,6 +313,8 @@ export class World {
   farmSpread: boolean[] = [true, true];
   /** Djurens inställningar (se AnimalTuning). */
   animalTuning: AnimalTuning = { deerScare: DEER_SCARE_RADIUS, carcassDecay: CARCASS_DECAY };
+  /** Fälla träd: hugg som behövs och sekunder per hugg (inställningar). */
+  treeTuning = { fellHits: TREE_FELL_HITS, chopSeconds: TREE_CHOP_SECONDS };
   /** Avslöja karta per spelare (sätts från inställningarna). */
   reveal: RevealMode[] = ['normal', 'normal'];
   /** Fog of war per spelare: 1 = rutan har setts någon gång / syns just nu. */
@@ -330,6 +341,7 @@ export class World {
       return { id: i, kind: o.kind, resource: t.resource, tx: o.tx, tz: o.tz, amount: t.amount };
     });
     this.nodeAmount = new Float32Array(this.nodes.map((n) => n?.amount ?? 0));
+    this.nodeFelled = new Uint8Array(this.nodes.length);
     this.nodeAtTile = new Int32Array(this.map.size * this.map.size).fill(-1);
     for (const n of this.nodes) if (n) this.nodeAtTile[n.tz * this.map.size + n.tx] = n.id;
     const cells = this.map.size * this.map.size;
@@ -740,6 +752,7 @@ export class World {
           size: BUILDING_TYPES[cmd.kind].size, progress: 0,
           ...(cmd.kind === 'farm' ? { food: this.farmFood(0), foodMax: this.farmFood(0) } : {}),
         };
+        this.clearFelledUnder(b.tx, b.tz, b.size);
         this.buildings.push(b);
         this.blockFootprint(b);
         for (const u of units) {
@@ -1300,6 +1313,16 @@ export class World {
       u.carry = 0;
     }
     if (this.time - u.lastWorkAt >= WORK_SWING_SECONDS) u.lastWorkAt = this.time;
+    if (n.kind === 'tree' && !n.felled) {
+      // Stående träd: hugg tills det faller (som i AoE2), först sedan går det att ta trä.
+      n.chopTime = (n.chopTime ?? 0) + dt * this.tuning.gather;
+      if (n.chopTime >= this.treeTuning.chopSeconds) {
+        n.chopTime = 0;
+        n.chops = (n.chops ?? 0) + 1;
+        if (n.chops >= this.treeTuning.fellHits) this.fell(n, u.owner);
+      }
+      return;
+    }
     const cap = this.carryCap(u.owner);
     const take = Math.min(GATHER_RATE[n.resource] * this.gatherMult(u.owner, n.resource) * this.tuning.gather * dt, cap - u.carry, n.amount);
     u.carry += take;
@@ -1744,6 +1767,24 @@ export class World {
     }
   }
 
+  /** Trädet faller: ligger kvar på marken med sitt trä, men blockerar inte längre (går att gå och bygga över). */
+  private fell(n: ResourceNode, owner: number): void {
+    n.felled = true;
+    this.nodeFelled[n.id] = 1;
+    if (!this.buildingAtTile(n.tx, n.tz)) this.grid.blocked[n.tz * this.grid.size + n.tx] = 0;
+    this.events.push({ type: 'felled', owner, nodeId: n.id, x: n.tx + 0.5, z: n.tz + 0.5 });
+  }
+
+  /** En byggnad placeras: fällda träd under den försvinner (träet som låg kvar går förlorat). */
+  private clearFelledUnder(tx: number, tz: number, size: number): void {
+    for (let z = tz; z < tz + size; z++) {
+      for (let x = tx; x < tx + size; x++) {
+        const n = this.nodeAt(x, z);
+        if (n && n.kind === 'tree' && n.felled && n.amount > 0) this.deplete(n);
+      }
+    }
+  }
+
   /** En fyndighet är slut: den försvinner och rutan blir fri. */
   private deplete(n: ResourceNode): void {
     n.amount = 0;
@@ -1790,7 +1831,9 @@ export class World {
         if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius * radius) continue;
         let dDrop = drops.length ? Infinity : 0;
         for (const d of drops) dDrop = Math.min(dDrop, distToRect(p, d));
-        const score = dDrop + GATHER_TRAVEL_WEIGHT * dist(u, p) + GATHER_CROWD_PENALTY * (crowd.get(n.id) ?? 0);
+        // Redan fällda träd först (som i AoE2 hugger man färdigt det som ligger innan man fäller nästa).
+        const standing = n.kind === 'tree' && !n.felled ? TREE_STANDING_PENALTY : 0;
+        const score = dDrop + GATHER_TRAVEL_WEIGHT * dist(u, p) + GATHER_CROWD_PENALTY * (crowd.get(n.id) ?? 0) + standing;
         // Tie-break på id så att valet är deterministiskt.
         if ((score < bs - 1e-9 || (Math.abs(score - bs) <= 1e-9 && best && n.id < best.id)) && this.hasFreeSide(tx, tz)) {
           bs = score;

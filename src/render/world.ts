@@ -13,7 +13,7 @@ export interface WorldView {
   root: THREE.Group;
   grid: THREE.LineSegments;
   /** Uppdaterar fyndigheterna (krymper, försvinner, stubbar) efter hur mycket som finns kvar. */
-  updateNodes(amounts: Float32Array): void;
+  updateNodes(amounts: Float32Array, felled?: Uint8Array): void;
   /** Stadshusen byter utseende när ägaren avancerar (som i AoE2). */
   updateAges(ages: readonly Age[]): void;
   dispose(): void;
@@ -26,8 +26,11 @@ interface NodePart {
   pos: THREE.Vector3;
   quat: THREE.Quaternion;
   scale: number;
-  /** body = krymper med mängden, detail = försvinner först (bär, guldklimpar), stump = syns när slut. */
-  role: 'body' | 'detail' | 'stump';
+  /**
+   * body = krymper med mängden, detail = försvinner först (bär, guldklimpar), stump = syns när trädet är fällt
+   * eller slut, fallen = det fällda trädet som ligger på marken (krymper med träet som är kvar).
+   */
+  role: 'body' | 'detail' | 'stump' | 'fallen';
 }
 
 const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -77,7 +80,7 @@ export function buildWorld(map: GameMap): WorldView {
       const z = o.tz + 0.5 + jz;
       const q = new THREE.Quaternion().setFromAxisAngle(up, o.rot);
       const pos = new THREE.Vector3(x, heightAt(map, x, z) + yOffset * o.scale, z);
-      const sc = role === 'stump' ? 0 : o.scale;
+      const sc = role === 'stump' || role === 'fallen' ? 0 : o.scale;
       m.compose(pos, q, tmpScale.setScalar(sc));
       mesh.setMatrixAt(i, m);
       const id = indexOf.get(o)!;
@@ -102,8 +105,16 @@ export function buildWorld(map: GameMap): WorldView {
     if (light.length) addInstanced(canopy.clone(), lambert(PALETTE.treeLeaf), light);
     if (dark.length) addInstanced(canopy, lambert(PALETTE.treeLeafDark), dark);
     addInstanced(new THREE.CylinderGeometry(0.1, 0.14, 0.45, 5).translate(0, 0.22, 0), lambert(PALETTE.treeTrunk), trees);
-    // Stubbe som syns när trädet är nerhugget.
+    // Stubbe som syns när trädet är fällt eller slut.
     addInstanced(new THREE.CylinderGeometry(0.12, 0.15, 0.14, 6).translate(0, 0.07, 0), lambert(PALETTE.treeTrunk), trees, 0, 0.18, 'stump');
+    // Fällt träd: stammen ligger på marken med kronan i ena änden (åt trädets slumpade håll).
+    addInstanced(new THREE.CylinderGeometry(0.1, 0.13, 0.75, 6).rotateZ(Math.PI / 2).translate(0.42, 0.12, 0), lambert(PALETTE.treeTrunk), trees, 0, 0.18, 'fallen');
+    const fallenCrown = mergeGeometries([
+      new THREE.ConeGeometry(0.42, 0.7, 6).rotateZ(-Math.PI / 2).translate(1.05, 0.3, 0),
+      new THREE.ConeGeometry(0.32, 0.55, 6).rotateZ(-Math.PI / 2).translate(1.45, 0.26, 0),
+    ]).scale(0.85, 0.7, 0.85);
+    if (light.length) addInstanced(fallenCrown.clone(), lambert(PALETTE.treeLeaf), light, 0, 0.18, 'fallen');
+    if (dark.length) addInstanced(fallenCrown, lambert(PALETTE.treeLeafDark), dark, 0, 0.18, 'fallen');
   }
 
   const gold = byKind.get('gold') ?? [];
@@ -152,19 +163,23 @@ export function buildWorld(map: GameMap): WorldView {
   // --- Fyndigheter som minskar ---
   const kindOf = map.objects.map((o) => o.kind);
   const last = new Float32Array(map.objects.length).fill(-1);
-  const updateNodes = (amounts: Float32Array) => {
+  const lastFelled = new Uint8Array(map.objects.length);
+  const updateNodes = (amounts: Float32Array, felled?: Uint8Array) => {
     const dirty = new Set<THREE.InstancedMesh>();
     for (const [id, ps] of parts) {
       const a = amounts[id];
-      if (a === last[id]) continue;
+      const f = felled?.[id] ?? 0;
+      if (a === last[id] && f === lastFelled[id]) continue;
       last[id] = a;
+      lastFelled[id] = f;
       const full = NODE_TYPES[kindOf[id] as NodeKind].amount;
       const frac = Math.max(0, Math.min(1, a / full));
       const gone = a <= 0;
       for (const p of ps) {
         let k: number;
-        if (p.role === 'stump') k = gone ? 1 : 0;
-        else if (gone) k = 0;
+        if (p.role === 'stump') k = gone || f ? 1 : 0;
+        else if (p.role === 'fallen') k = f && !gone ? 0.55 + 0.45 * frac : 0;
+        else if (gone || f) k = 0;
         // Träd står kvar i full storlek tills de fällts; berg och buskar krymper.
         else if (p.role === 'detail') k = 0.35 + 0.65 * frac;
         else k = kindOf[id] === 'tree' ? 1 : 0.6 + 0.4 * frac;
