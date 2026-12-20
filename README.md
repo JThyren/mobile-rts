@@ -33,12 +33,14 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Ny karta och startplats varje match** (120×120 rutor, ⚙ Karta → *Kartstorlek*), och **krigsdimma** som i AoE2: svart tills du utforskat, mörkt där ingen ser. Fiender och djur syns bara där du ser, och du bygger bara på mark du sett (⚙ Match → *Avslöja karta* för att slå av).
 - **Får, hjortar och vildsvin:** 4 egna får står vid stadshuset; fler vilda får finns ute på kartan och blir dina när en enhet hittar dem – markera dem och för hem dem. Villager + tryck på ett får = 🔪 slakta, på hjort/vildsvin = 🏹 jaga, på ett kadaver = samla mat. Kadaver ruttnar. Rid upp bakom en hjort med spejaren för att driva den till stadshuset. Vildsvinet anfaller den som skjuter – lock hem det till stadshuset.
 - **Minikartan** uppe till höger: tryck eller dra = kameran dit.
+- **💤 Lediga villagers** (bredvid TC-kortet): tryck = nästa villager som står still och kameran dit, håll = alla lediga. Siffran visar hur många.
 - **Kontrollgrupper** (rutorna 1–4 under epok och tid): **håll** på en ruta = spara det som är markerat där (tryck räcker på en tom ruta). **Tryck** = markera gruppen, **dubbeltryck** = hoppa dit med kameran. T.ex. spejaren på 1 och stadshuset på 2. Antal, storlek och sida i ⚙ Kontrollgrupper.
 - **⊘ Avmarkera** (stor rund knapp vid vänster kant) syns när något är markerat.
 
 **Korshår**
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.
-- **Vänster tumme:** dra på box-ytan så ritas en box vid korshåret. Snabbt tryck = som joysticken: order (gå, anfall, samla …) till korshåret när något är markerat, annars markera det under korshåret. Dubbeltryck på en egen enhet = alla av sorten på skärmen.
+- **Åtgärdsfältet** (bygg, produktion, stadshusets knappar) ligger nere till vänster, ovanpå box-ytans nedre del (⚙ Visning → *Åtgärdsfältets plats* för den gamla platsen i mitten).
+- **Vänster tumme:** dra på box-ytan (ovanför knapparna) så ritas en box vid korshåret. Snabbt tryck = som joysticken: order (gå, anfall, samla …) till korshåret när något är markerat, annars markera det under korshåret. Dubbeltryck på en egen enhet = alla av sorten på skärmen.
 - **Båda tummarna:** ett snabbt tryck rakt på en egen enhet markerar den (dubbeltryck = alla av sorten).
 - **Kontextknappen:** tryck = order, håll inne = cirkelmeny med reträtt, anfall-gå och stopp.
 

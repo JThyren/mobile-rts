@@ -313,6 +313,8 @@ function frame(): void {
   world.reveal[0] = settings.revealMap as RevealMode;
   world.animalTuning.carcassDecay = settings.carcassDecay;
   world.animalTuning.deerScare = settings.deerScareRadius;
+  world.popTuning.house = settings.housePop;
+  world.popTuning.townCenter = settings.tcPop;
   while (simAcc >= TICK_SECONDS) {
     world.tick(TICK_SECONDS);
     simAcc -= TICK_SECONDS;

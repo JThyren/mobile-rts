@@ -277,6 +277,8 @@ export class World {
   projectiles: Projectile[] = [];
   /** Tempo (se Tuning). */
   tuning: Tuning = { ...DEFAULT_TUNING };
+  /** Befolkningsplats per stadshus och per hus (från inställningarna). */
+  popTuning = { townCenter: POP_TOWN_CENTER, house: POP_HOUSE };
   /** Omsådd av åkrar per spelare (som i AoE2 DE): när en åker tar slut sås den om om träet räcker. */
   autoReseed: boolean[] = [true, true];
   /** Djurens inställningar (se AnimalTuning). */
@@ -454,9 +456,9 @@ export class World {
 
   popCap(owner: number): number {
     let cap = 0;
-    const perTc = POP_TOWN_CENTER + (this.mode === 'sandbox' ? SANDBOX_POP_BONUS : 0);
+    const perTc = this.popTuning.townCenter + (this.mode === 'sandbox' ? SANDBOX_POP_BONUS : 0);
     for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === owner) cap += perTc;
-    for (const b of this.buildings) if (b.owner === owner && b.kind === 'house' && b.progress >= 1) cap += POP_HOUSE;
+    for (const b of this.buildings) if (b.owner === owner && b.kind === 'house' && b.progress >= 1) cap += this.popTuning.house;
     return Math.min(POP_MAX, cap);
   }
 

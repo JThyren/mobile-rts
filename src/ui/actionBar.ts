@@ -86,11 +86,12 @@ function lockLabel(world: World, what: { building?: BuildingKind; unit?: UnitKin
 }
 
 /**
- * Rutnätets plats och kolumner. Direkt-läget: nere till vänster. Korshårsläget: nere i mitten mellan
- * box-ytan och joysticken (så att tryck på box-ytan inte träffar knapparna), med så många kolumner som får plats (minst 3).
+ * Rutnätets plats och kolumner. Nere till vänster (standard, i alla styrsystem – all produktion på ett ställe).
+ * Korshårsläget kan i stället ha det nere i mitten mellan box-ytan och joysticken, med så många kolumner
+ * som får plats (minst 3).
  */
 function gridPlacement(): { cols: number; left: number | null } {
-  if (directScheme()) return { cols: settings.gridCols, left: null };
+  if (directScheme() || settings.crossBarPlace !== 'middle') return { cols: settings.gridCols, left: null };
   const cell = settings.gridCell + 4;
   const x0 = padRect().x1 + 6;
   const x1 = joyRect().x0 - 6;
@@ -253,7 +254,8 @@ export class ActionBar {
     }
     if (this.ctrl.ghost) {
       const g = this.ctrl.ghost;
-      const name = BUILDING_TYPES[g.kind].name;
+      // Huset visar hur mycket befolkningsplats det ger.
+      const name = BUILDING_TYPES[g.kind].name + (g.kind === 'house' ? ` (+${settings.housePop} 👥)` : '');
       if (g.missingReq) this.summary.textContent = `${name}: ${g.missingReq.toLowerCase()}`;
       else if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
       else if (g.unexplored) this.summary.textContent = `${name}: outforskad mark – spana dit först`;

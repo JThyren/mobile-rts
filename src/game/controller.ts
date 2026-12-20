@@ -128,6 +128,7 @@ export class Controller {
     this.following = null;
     this.selectedBuilding = null;
     this.groups = [];
+    this.idleCursor = -1;
     this.startWorld();
   }
 
@@ -188,6 +189,38 @@ export class Controller {
       return true;
     }
     return false;
+  }
+
+  // ---------- Lediga villagers (som AoE2:s knapp för lediga villagers) ----------
+
+  /** Egna villagers utan något att göra (inte inne i en byggnad), i id-ordning så att knappen cyklar stabilt. */
+  idleVillagers(): Unit[] {
+    return this.world.units.filter(
+      (u) => u.owner === PLAYER && u.kind === 'villager' && u.order.type === 'idle' && u.queue.length === 0 && u.garrisonedIn === null && u.hp > 0,
+    );
+  }
+
+  /** Senast valda lediga villager, så att nästa tryck tar nästa. */
+  private idleCursor = -1;
+
+  /** Markera nästa lediga villager och flytta kameran dit. False = inga lediga. */
+  nextIdleVillager(): boolean {
+    const idle = this.idleVillagers();
+    if (idle.length === 0) return false;
+    const next = idle.find((u) => u.id > this.idleCursor) ?? idle[0];
+    this.idleCursor = next.id;
+    this.setSelection([next]);
+    this.jumpTo(next.x, next.z);
+    return true;
+  }
+
+  /** Markera alla lediga villagers (kameran till den första). Antal markerade. */
+  selectAllIdleVillagers(): number {
+    const idle = this.idleVillagers();
+    if (idle.length === 0) return 0;
+    this.setSelection(idle);
+    this.jumpTo(idle[0].x, idle[0].z);
+    return idle.length;
   }
 
   private jumpTo(x: number, z: number): void {

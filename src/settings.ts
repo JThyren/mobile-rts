@@ -164,6 +164,8 @@ export const SETTINGS = [
   { key: 'farmAutoReseed', section: 'Stadshus', label: 'Så om åkrar automatiskt', type: 'toggle', default: true, help: 'När en åker är slut sås den om för 60 trä och bonden bygger upp den igen (som i AoE2 DE). Räcker inte träet, eller är detta av, försvinner åkern.' },
   { key: 'tcStartFood', section: 'Stadshus', label: 'Nya villagers till fåren från start', type: 'toggle', default: true, help: 'Matchen: stadshusets smarta samlingsplats står på 🍖 från start, så nya villagers slaktar fåren vid stadshuset (som i AoE2:s öppning) och sedan tar bär eller åkrar. Gäller nästa nya spel.' },
   { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
+  { key: 'tcCardSize', section: 'Stadshus', label: 'TC-kortets storlek', type: 'range', min: 44, max: 90, step: 2, default: 62, unit: 'px', help: 'Gäller också knappen för lediga villagers bredvid.' },
+  { key: 'idleButton', section: 'Stadshus', label: 'Knapp för lediga villagers', type: 'toggle', default: true, help: 'Bredvid TC-kortet. Tryck = nästa lediga villager och kameran dit, håll inne = alla lediga. Siffran visar hur många som står still.' },
   { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck öppnar stadshusets panel utan att släppa markerade enheter, dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
   { key: 'tcDoubleTap', section: 'Stadshus', label: 'TC-kort: dubbeltryck inom', type: 'range', min: 200, max: 700, step: 25, default: 350, unit: 'ms' },
   { key: 'tcCameraOffset', section: 'Stadshus', label: 'TC-kort: kamerans förskjutning', type: 'range', min: -6, max: 6, step: 0.5, default: 0, unit: 'rutor', help: 'Var stadshuset hamnar när kameran hoppar dit. Negativt = stadshuset längre ner på skärmen.' },
@@ -185,6 +187,14 @@ export const SETTINGS = [
       { value: 'row', label: 'Rad med menyer ovanför (gamla)' },
     ],
     help: 'Rutnät: Ekonomi/Militär, hållning och samlingsplats byter innehållet i rutnätet. Tillbaka och växla Ekonomi ⇄ Militär sitter längst ner till höger.',
+  },
+  {
+    key: 'crossBarPlace', section: 'Visning', label: 'Åtgärdsfältets plats (korshårsläget)', type: 'select', default: 'left',
+    options: [
+      { value: 'left', label: 'Nere till vänster (som i direkt-läget)' },
+      { value: 'middle', label: 'I mitten mellan box-ytan och joysticken (gamla)' },
+    ],
+    help: 'Nere till vänster: all produktion och alla byggval på samma ställe vid vänster kant. Knapparna ligger ovanpå box-ytan; dra boxen eller tryck ovanför dem.',
   },
   { key: 'gridCols', section: 'Visning', label: 'Rutnät: kolumner', type: 'range', min: 3, max: 7, step: 1, default: 5 },
   { key: 'gridCell', section: 'Visning', label: 'Rutnät: rutstorlek', type: 'range', min: 40, max: 76, step: 2, default: 56, unit: 'px' },
@@ -215,6 +225,8 @@ export const SETTINGS = [
     help: 'Byggnader kan bara placeras på mark du har utforskat. Fiender och djur syns bara där någon av dina enheter eller byggnader ser.',
   },
   { key: 'ageBannerTime', section: 'Match', label: 'Epok-banderoll', type: 'range', min: 1, max: 8, step: 0.5, default: 4, unit: 's' },
+  { key: 'housePop', section: 'Match', label: 'Befolkning per hus', type: 'range', min: 1, max: 15, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: ett hus ger plats för 5 (taket är 200).' },
+  { key: 'tcPop', section: 'Match', label: 'Befolkning per stadshus', type: 'range', min: 0, max: 20, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: stadshuset ger plats för 5. Sandlådan ger 10 extra.' },
 
   // --- Kontrollgrupper ---
   { key: 'controlGroups', section: 'Kontrollgrupper', label: 'Antal grupper', type: 'range', min: 0, max: 6, step: 1, default: 4, help: 'Som Ctrl+1 i AoE2. Tryck på en tom plats med något markerat = spara (enheter, eller en byggnad/ett stadshus). Tryck = markera gruppen, dubbeltryck = markera och flytta kameran dit. Håll inne = spara om med det som är markerat (inget markerat = töm). 0 = av.' },

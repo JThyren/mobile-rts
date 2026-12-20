@@ -82,7 +82,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 ### Ergonomi och layout
 ```
 ┌────────────────────────────────────────────────┐
-│ [TC-kort]          resurser            [meny]  │
+│ [TC-kort][💤 lediga]  resurser          [meny]  │
 │ (⊘ avmarkera)                      [minikarta] │
 │                                     epok · tid  │
 │                                   [1][2]       │
@@ -153,7 +153,9 @@ Ersätter Ctrl+1–4 i AoE2. Ägaren ville kunna hoppa till spejaren och tillbak
 | Bärkapacitet | 10 |
 | Insamlingsfart vid fyndigheten (per s) | trä 0,85 · mat 0,75 · guld 0,75 · sten 0,7 |
 | Fyndigheter | träd 80 · bärbuske 100 · guld 450 · sten 350 |
-| Byggnadskostnader (som AoE2) | Hus 25 trä · Kvarn/Sågverk/Gruvläger 100 trä · Åker 60 trä · Kasern/Skyttebana/Stall/Marknad 175 trä · Smedja 150 trä · Torn 25 trä + 125 sten |
+| Byggnadskostnader (som AoE2) | Hus 25 trä · Kvarn/Sågverk/Gruvläger 100 trä · Åker 60 trä · Kasern/Skyttebana/Stall/Marknad 175 trä · Smedja 150 trä · Torn 35 trä + 125 sten |
+
+**Kostnader stämda mot AoE2** (ägaren pekade på AoE2-teknikträdet; jämfört mot teknikträdets öppna data): alla byggnader, enheter, uppgraderingar och epoker kostar som i AoE2 DE. Rättat: svärdsman 50 mat · 20 guld (var 60 mat), guld-/stenschakt 175 mat · 75 trä (var 200 · 100), torn 35 trä + 125 sten (var 25 trä). **Tiderna** är medvetet kortare än i AoE2 (ungefär hälften, och ⚙ Tempo skalar dem), eftersom matcherna ska vara 10–15 minuter.
 
 Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 0,5 trä/s (gångtiden inräknad), alltså ungefär 1,5× AoE2. Ett sågverk vid skogen höjer det. Målet "2–3× AoE2" nås troligen med kortare avstånd och snabbare villager-produktion – testas när produktionen finns.
 
@@ -171,7 +173,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 ### Matchen och epokerna (byggt – som i AoE2)
 ⚙ Match → *Spelläge*: **Match** (standard) eller **Sandlåda** (den gamla starten med armé och träningsdockor, i borgtiden så att allt går att prova, på den gamla testkartan utan dimma och djur). Byter man läge eller trycker 🏁 Ny match börjar en ny match. Med ⚙ Karta → *Ny karta varje match* (standard) får varje match en ny slumpad karta och startplats (se avsnitt 6). Ingen motståndar-AI än: fiendens bas finns med stadshus, 3 villagers och spejare, men de står still (defensiva).
-- **Start som i AoE2:** stadshus, 3 villagers, 1 spejare, 4 egna får bredvid stadshuset, 200 mat · 200 trä · 100 guld · 200 sten, mörka tiden. Kameran börjar över stadshuset. Allt utom det stadshuset och enheterna ser är svart. **Befolkning:** stadshuset +5, hus +5, tak 200 (sandlådan: stadshuset +15). Djur räknas inte. Stadshusets smarta samlingsplats står på 🍖 från start (⚙ Stadshus, går att slå av), så nya villagers slaktar fåren vid stadshuset.
+- **Start som i AoE2:** stadshus, 3 villagers, 1 spejare, 4 egna får bredvid stadshuset, 200 mat · 200 trä · 100 guld · 200 sten, mörka tiden. Kameran börjar över stadshuset. Allt utom det stadshuset och enheterna ser är svart. **Befolkning:** stadshuset +5, hus +5, tak 200 (sandlådan: stadshuset +15). Ägaren bad om 5 per hus som standard – båda är nu inställningar (⚙ Match → *Befolkning per hus / stadshus*), och placeringen av ett hus visar "Hus (+5 👥)". Djur räknas inte. Stadshusets smarta samlingsplats står på 🍖 från start (⚙ Stadshus, går att slå av), så nya villagers slaktar fåren vid stadshuset.
 - **Epokerna** forskas i stadshuset som en sak i kön (stoppar villager-produktionen så länge, som i AoE2). Stadshuset visar bara nästa epok. Kostnader som AoE2, tider ungefär halva AoE2:s (som enheterna) × tränings-tempot:
 
 | Epok | Kostnad | Tid (före tempot) | Krav (två valfria färdiga byggnader, samma sort räknas) |
@@ -196,7 +198,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Kvarn | 🐴 Bogträ | feodal | 75 mat · 75 trä | 10 s | +75 mat per åker (nya och omsådda) |
 | Kvarn | 🪝 Tung plog | borg | 125 mat · 125 trä | 20 s | +125 mat per åker |
 | Gruvläger | 🪙 Guldbrytning / 🪨 Stenbrytning | feodal | 100 mat · 75 trä | 15 s | +15 % guld / sten |
-| Gruvläger | ⛏️ Guldschakt / 🧱 Stenschakt | borg | 200 mat · 100 trä | 38 s | +15 % guld / sten |
+| Gruvläger | ⛏️ Guldschakt / 🧱 Stenschakt | borg | 175 mat · 75 trä | 38 s | +15 % guld / sten |
 
 - Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), motståndar-AI.
 
@@ -249,11 +251,12 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 - **Fasta platser längst ner till höger:** Avmarkera / ↩️ Stäng / ↩️ Tillbaka, och på byggsidorna växlingsknappen.
 - **Ekonomi / Militär** byter rutnätets innehåll till byggnaderna (kostnad under namnet, grå om det inte går). Knappen **🛡️ Militär ⇄ 🏠 Ekonomi** växlar mellan sidorna, ↩️ Tillbaka går till villagerns knappar. Val av byggnad → placering (✕ Avbryt), sedan tillbaka till grundknapparna.
 - **Hållning** och stadshusets **📍 Samling** fungerar likadant: en sida med valen + Tillbaka.
-- **Placering:** direkt-läget nere till vänster. Korshårsläget nere i mitten mellan box-ytan och joysticken (så många kolumner som får plats, minst 3), så att tryck på box-ytan inte träffar knapparna.
+- **Placering: nere till vänster i alla styrsystem** (ändrat: ägaren ville ha bygg- och produktionsvalen vid nedre vänstra kanten i stället för i mitten – all produktion på ett ställe, oavsett om det är en villager, stadshuset eller en annan byggnad som är markerad). I korshårsläget ligger knapparna ovanpå box-ytans nedre del; boxen dras och tryck görs ovanför dem. Den gamla platsen i mitten mellan box-ytan och joysticken finns kvar som val (⚙ Visning → *Åtgärdsfältets plats*).
+- Stora ⊘ Avmarkera placeras mellan TC-korten och fältet. Får den inte plats (högt fält) göms den – rutnätet har en egen Avmarkera.
 - Kön ligger ovanför rutnätet. Den gamla raden med menyer ovanför finns kvar som val (*Åtgärdsfält*).
 
 ### Knappstorlek
-Ägaren tyckte att soldaternas knappar (hållning, följ …) täckte för mycket av skärmen. **Små knappar** (standard, ⚙ Visning): ikonen liten (12 px) bredvid namnet i ett smalt "piller" (30 px högt), raderna ovanför (hållning, samlingsplats) likadant och tätt packade. Kön och TC-kortet är också mindre. I korshårsläget sitter fältet högt, så raderna och kön öppnas *under* fältet i stället för över (de krockade med TC-kortet och resursraden). Nästa steg om det fortfarande är för mycket: dölj ikonerna helt eller flytta fältet.
+Ägaren tyckte att soldaternas knappar (hållning, följ …) täckte för mycket av skärmen. **Små knappar** (standard, ⚙ Visning): ikonen liten (12 px) bredvid namnet i ett smalt "piller" (30 px högt), raderna ovanför (hållning, samlingsplats) likadant och tätt packade. Kön är också mindre (TC-kortet har sin egen storlek, se Stadshuset). I den gamla rad-layouten i korshårsläget sitter fältet högt, så raderna och kön öppnas *under* fältet i stället för över (de krockade med TC-kortet och resursraden). Nästa steg om det fortfarande är för mycket: dölj ikonerna helt eller flytta fältet.
 
 ### Stadshuset: auto-produktion, smart samlingsplats och TC-kort (byggt – M2b del 2)
 Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är upptagna med armén.
@@ -261,6 +264,8 @@ Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är
 - **📍 Smart samlingsplats:** knappen öppnar en rad: 🍖 Mat · 🪵 Trä · 🪙 Guld · 🪨 Sten · ✕ Ingen. Nya villagers går till den bästa fyndigheten av sorten (samma poäng som insamlingen: nära avlämning, kort väg, ingen trängsel) inom **14 rutor** från stadshuset, och hoppar över fyndigheter med en **synlig fiendesoldat inom 6 rutor** ("säker radie"). Hittas inget står villagern kvar vid stadshuset och texten "Inget säkert 🪵 nära" stiger upp. Knappen visar valet (ikon + namn).
 - **Manuell samlingsplats skriver över:** stadshuset markerat + tryck på marken/en fyndighet = manuell punkt (🚩). Väljer man en resurs i raden försvinner den manuella punkten; ✕ Ingen tar bort båda.
 - **TC-kort** vid vänsterkanten, ett per stadshus: 🏛️ med 🔁 i hörnet när auto är på, resursikonen (eller 🚩) nere till höger, siffra = antal i kö när det är fler än en. **Enkeltryck** öppnar stadshusets fält *utan att släppa markerade enheter* (⊘ blir ↩️ Stäng; ett tryck på kartan stänger panelen och går till enheterna som vanligt). Utan markering blir det en vanlig markering. **Dubbeltryck** flyttar kameran till stadshuset och cyklar mellan dem om det finns flera. Blinkande 👥 = auto står still för att befolkningen är full, 🍖 = maten räcker inte.
+- **Större TC-kort** (ägaren: för litet att träffa): 62 px som standard även med små knappar (⚙ Stadshus → *TC-kortets storlek*, 44–90). Kortet reagerar när tummen landar i stället för när den lyfts, så att tryck inte tappas när tummen glider.
+- **💤 Lediga villagers** (som AoE2:s knapp), bredvid TC-kortet i samma storlek. Röd siffra = antal villagers som står still; blek när ingen gör det. **Tryck** = nästa lediga villager och kameran dit (cyklar). **Håll** = alla lediga markeras. Av/på i ⚙ Stadshus.
 - **Färgkodning** (rally-linje + kortets ram): trä grön · sten grå · guld gul · mat pastellröd · manuell punkt isblå. Ramen är **segmenterad** (12 delar) och delarna tänds när villagern tränas. Färgen är aldrig enda kännetecknet: kortet har resursikonen, linjen har en ikonbricka över fyndigheten, och manuell punkt är **streckad** med flagga. När auto är av dämpas linje och ram (inställning, standard 0,35×).
 - **Rally-linjer** ritas som ett band på marken från byggnadens kant. Stadshusens syns alltid, andra byggnaders när de är markerade (inställning *Rally-linjer*).
 
@@ -274,7 +279,7 @@ Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är
 | Enhet (egna namn) | Klass | Liv | Skada | Räckvidd | Rustning (närstrid/pil) | Fart | Kostnad | Tid | Epok |
 |---|---|---|---|---|---|---|---|---|---|
 | Villager | – | 25 | 3 | – | 0/0 | 2,3 | 50 mat | 12 s | mörk |
-| Svärdsman | fotfolk | 50 | 6 | närstrid | 0/1 | 2,4 | 60 mat · 20 guld | 14 s | mörk |
+| Svärdsman | fotfolk | 50 | 6 | närstrid | 0/1 | 2,4 | 50 mat · 20 guld | 14 s | mörk |
 | Spjutbärare | fotfolk | 45 | 3, **+14 mot ryttare** | 0,45 | 0/0 | 2,5 | 35 mat · 25 trä | 12 s | feodal |
 | Bågskytt | skytt | 30 | 4 (pil) | 4 | 0/0 | 2,3 | 25 trä · 45 guld | 15 s | feodal |
 | Kastare (mot-skytt) | skytt | 30 | 2 (spjut), **+3 mot skyttar** | 4 | 0/**3** | 2,4 | 25 mat · 35 trä (inget guld) | 14 s | feodal |
@@ -396,6 +401,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2e** | AoE2-starten: slumpad karta och startplats varje match, krigsdimma med utforskning, får att hitta och föra hem, hjortar att driva med spejaren, vildsvin att locka, kadaver som ruttnar | 🟡 Byggd – testas |
 | **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, snäpp vid placering, stor avmarkera-knapp (kö-knappen togs bort igen) | 🟡 Byggd – testas |
 | **M2f** | Större karta (120×120), kontrollgrupper med hopp, Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
+| **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | 🟡 Första kartypen (Slätten) byggd, recept och fler kartyper kvar |
 

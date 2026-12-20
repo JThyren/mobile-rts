@@ -115,7 +115,7 @@ export class ControlGroups {
     this.host.style.gridTemplateColumns = `repeat(${Math.min(n, settings.groupColumns)}, ${size}px)`;
     // Höger: under klockan (som står under minikartan). Vänster: under stadshuskorten.
     const left = settings.groupSide === 'left';
-    const anchor = document.querySelector<HTMLElement>(left ? '.tc-cards' : '.age-clock');
+    const anchor = document.querySelector<HTMLElement>(left ? '.tc-wrap' : '.age-clock');
     const r = anchor && anchor.offsetParent ? anchor.getBoundingClientRect() : null;
     const top = r && r.height > 0 ? r.bottom + 8 : 70;
     this.host.style.top = `${top}px`;

@@ -1,5 +1,6 @@
-// TC-kort vid vänsterkanten: ett kort per eget stadshus.
+// TC-kort vid vänsterkanten: ett kort per eget stadshus, och bredvid det knappen för lediga villagers.
 // Enkeltryck = stadshusets panel (enhetsmarkeringen ligger kvar), dubbeltryck = kameran till stadshuset (cyklar).
+// Korten reagerar när tummen landar (inte när den lyfts), så att trycket inte tappas om tummen glider.
 // Ramen är segmenterad: segmenten tänds när villagern blir klar, i samlingsplatsens färg
 // (trä grön, sten grå, guld gul, mat röd, manuell punkt isblå). Dämpad när auto-produktionen är av.
 // Färgen är aldrig enda kännetecknet: ikonen i hörnet visar resursen (🚩 för manuell punkt).
@@ -8,6 +9,7 @@ import { settings } from '../settings';
 import { RESOURCES, UNIT_TYPES, TECHS, MANUAL_RALLY_COLOR, TOWN_CENTER_ICON, canAfford } from '../sim/defs';
 import type { Controller } from '../game/controller';
 import { PLAYER } from '../game/controller';
+import { notify } from '../game/notices';
 
 const SEGMENTS = 12;
 /** Ramens längd i SVG-enheter (pathLength), delad i SEGMENTS lika delar med ett glapp i varje. */
@@ -27,17 +29,25 @@ interface Card {
 }
 
 export class TcCards {
+  private readonly wrap: HTMLDivElement;
   private readonly host: HTMLDivElement;
   private cards: Card[] = [];
   private lastTap = { id: 0, at: -1e9 };
+  private readonly idle: IdleButton;
 
   constructor(parent: HTMLElement, private readonly ctrl: Controller) {
+    this.wrap = document.createElement('div');
+    this.wrap.className = 'tc-wrap';
     this.host = document.createElement('div');
     this.host.className = 'tc-cards';
-    parent.appendChild(this.host);
+    this.idle = new IdleButton(ctrl);
+    this.wrap.append(this.host, this.idle.el);
+    parent.appendChild(this.wrap);
   }
 
   update(): void {
+    this.wrap.style.setProperty('--tc-size', `${settings.tcCardSize}px`);
+    this.idle.update();
     this.host.style.display = settings.tcCards ? 'flex' : 'none';
     if (!settings.tcCards) return;
     const world = this.ctrl.world_();
@@ -89,7 +99,11 @@ export class TcCards {
         <span class="tc-rally"></span>
         <span class="tc-warn"></span>
         <span class="badge"></span>`;
-      el.addEventListener('click', (e) => this.onTap(id, e.timeStamp));
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.onTap(id, e.timeStamp);
+      });
       this.host.appendChild(el);
       return {
         id,
@@ -114,5 +128,57 @@ export class TcCards {
     }
     this.lastTap = { id, at: now };
     this.ctrl.openTownCenter(id);
+  }
+}
+
+/**
+ * Knapp för lediga villagers (som i AoE2). Tryck = nästa lediga villager och kameran dit (cyklar),
+ * håll inne = alla lediga. Siffran visar hur många som står still; knappen är blek när ingen gör det.
+ */
+class IdleButton {
+  readonly el: HTMLButtonElement;
+  private readonly count: HTMLSpanElement;
+  private holdTimer: number | null = null;
+  private key = '';
+
+  constructor(private readonly ctrl: Controller) {
+    this.el = document.createElement('button');
+    this.el.className = 'idle-btn';
+    this.el.innerHTML = `<span class="icon">${UNIT_TYPES.villager.icon}</span><span class="zzz">💤</span><span class="badge"></span>`;
+    this.count = this.el.querySelector<HTMLSpanElement>('.badge')!;
+    const cancel = () => {
+      if (this.holdTimer !== null) clearTimeout(this.holdTimer);
+      this.holdTimer = null;
+    };
+    this.el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!this.ctrl.nextIdleVillager()) {
+        notify('Inga lediga villagers');
+        return;
+      }
+      navigator.vibrate?.(8);
+      cancel();
+      this.holdTimer = window.setTimeout(() => {
+        this.holdTimer = null;
+        const n = this.ctrl.selectAllIdleVillagers();
+        if (n > 1) notify(`${n} lediga villagers markerade`);
+        navigator.vibrate?.(15);
+      }, settings.groupHoldTime * 1000);
+    });
+    this.el.addEventListener('pointerup', cancel);
+    this.el.addEventListener('pointercancel', cancel);
+    this.el.addEventListener('pointerleave', cancel);
+  }
+
+  update(): void {
+    this.el.style.display = settings.idleButton ? 'block' : 'none';
+    if (!settings.idleButton) return;
+    const n = this.ctrl.idleVillagers().length;
+    const key = String(n);
+    if (key === this.key) return;
+    this.key = key;
+    this.count.textContent = n > 0 ? String(n) : '';
+    this.el.classList.toggle('none', n === 0);
   }
 }

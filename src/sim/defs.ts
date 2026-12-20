@@ -57,7 +57,7 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   swordsman: {
     name: 'Svärdsman', plural: 'svärdsmän', icon: '🗡️', class: 'infantry', hp: 50, speed: 2.4, radius: 0.3,
     damage: 6, attackType: 'melee', range: 0.3, cooldown: 1.3, armor: { melee: 0, pierce: 1 },
-    aggro: 6, sight: 6, cost: { food: 60, gold: 20 }, trainTime: 14, age: 'dark',
+    aggro: 6, sight: 6, cost: { food: 50, gold: 20 }, trainTime: 14, age: 'dark',
   },
   // Spjutlinjen: billig och svag, men stor bonus mot ryttare.
   spearman: {
@@ -157,7 +157,10 @@ export const TRAINS: Partial<Record<ProducerKind, UnitKind[]>> = {
 
 /** Högst så många saker i en byggnads kö. */
 export const QUEUE_MAX = 10;
-/** Befolkning: stadshuset och hus höjer taket, upp till POP_MAX (som i AoE2: 5 + 5 per hus, högst 200). */
+/**
+ * Befolkning: stadshuset och hus höjer taket, upp till POP_MAX (som i AoE2: 5 + 5 per hus, högst 200).
+ * Standardvärden – spelet läser dem från inställningarna via world.popTuning.
+ */
 export const POP_TOWN_CENTER = 5;
 export const POP_HOUSE = 5;
 export const POP_MAX = 200;
@@ -252,9 +255,9 @@ export const TECHS: Record<TechId, TechDef> = {
   heavyPlow: { name: 'Tung plog', icon: '🪝', help: 'Åkrar ger 125 mat mer', cost: { food: 125, wood: 125 }, time: 20, age: 'castle', requiresTech: 'horseCollar', farmFood: 125 },
   // Gruvlägret
   goldMining: { name: 'Guldbrytning', icon: '🪙', help: 'Villagers bryter guld 15 % fortare', cost: { food: 100, wood: 75 }, time: 15, age: 'feudal', gather: { gold: 0.15 } },
-  goldShaft: { name: 'Guldschakt', icon: '⛏️', help: 'Villagers bryter guld 15 % fortare', cost: { food: 200, wood: 100 }, time: 38, age: 'castle', requiresTech: 'goldMining', gather: { gold: 0.15 } },
+  goldShaft: { name: 'Guldschakt', icon: '⛏️', help: 'Villagers bryter guld 15 % fortare', cost: { food: 175, wood: 75 }, time: 38, age: 'castle', requiresTech: 'goldMining', gather: { gold: 0.15 } },
   stoneMining: { name: 'Stenbrytning', icon: '🪨', help: 'Villagers bryter sten 15 % fortare', cost: { food: 100, wood: 75 }, time: 15, age: 'feudal', gather: { stone: 0.15 } },
-  stoneShaft: { name: 'Stenschakt', icon: '🧱', help: 'Villagers bryter sten 15 % fortare', cost: { food: 200, wood: 100 }, time: 38, age: 'castle', requiresTech: 'stoneMining', gather: { stone: 0.15 } },
+  stoneShaft: { name: 'Stenschakt', icon: '🧱', help: 'Villagers bryter sten 15 % fortare', cost: { food: 175, wood: 75 }, time: 38, age: 'castle', requiresTech: 'stoneMining', gather: { stone: 0.15 } },
   // Smedjan (feodaltiden)
   forging: { name: 'Härdat stål', icon: '⚒️', help: '+1 närstridsskada för fotfolk och ryttare', cost: { food: 150 }, time: 25, age: 'feudal', classes: ['infantry', 'cavalry'], attack: 1, meleeOnly: true },
   scaleMail: { name: 'Fjällbrynja', icon: '🥋', help: '+1/+1 rustning för fotfolk', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
@@ -385,7 +388,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 175 }, age: 'feudal' },
   stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 175 }, age: 'feudal' },
   blacksmith: { name: 'Smedja', category: 'mil', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 }, age: 'feudal' },
-  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 25, stone: 125 }, sight: 8, age: 'feudal' },
+  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 35, stone: 125 }, sight: 8, age: 'feudal' },
 };
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
