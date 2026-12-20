@@ -269,6 +269,7 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 
 ### Ikoner
 - Stadshuset har ikonen 🏛️. 🏰 är reserverad för borgen (castle) som kommer senare.
+- **Guld = guldtacka** (ägarens önskan: 🪙 ser ut som ett silvermynt på iPhone). Koden skriver fortfarande 🪙 överallt; `src/ui/goldIcon.ts` byter varje 🪙 i gränssnittet mot en egen ritad guldtacka (SVG) och behåller tecknet dolt, så att texterna är oförändrade. Gäller resursraden, kostnader, flytande +10, marknaden och uppgraderingsknappar.
 
 ### Åtgärdsfältet som rutnät (standard)
 Ägaren ville ha kommandona i ett rutnät längre ner på skärmen, och byggmenyn som i AoE2.

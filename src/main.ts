@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
+import { installGoldIcon } from './ui/goldIcon';
 import { settings, setSetting, onSettingChange, directScheme, joystickScheme, crossPanScheme } from './settings';
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS, type RevealMode } from './sim/world';
@@ -31,6 +32,8 @@ import { FogOfWar } from './render/fogOfWar';
 import { AGE_INFO, TECHS, type GameMode } from './sim/defs';
 
 const app = document.getElementById('app')!;
+// Guldikonen: 🪙 (silvermynt på iPhone) ritas som en guldtacka i hela gränssnittet.
+installGoldIcon(document.body);
 
 // --- Renderare ---
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
