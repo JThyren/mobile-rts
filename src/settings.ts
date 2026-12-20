@@ -15,9 +15,10 @@ export const SETTINGS = [
     options: [
       { value: 'direct', label: 'Två fingrar: två fingrar panorerar, ett finger boxar' },
       { value: 'edge', label: 'Kantscroll (som AoE2): håll vid kanten, ett finger boxar' },
-      { value: 'crosshair', label: 'Korshår: joystick + box vid korshåret' },
+      { value: 'crosshair', label: 'Joystick med korshår: box och ordrar vid korshåret i mitten' },
+      { value: 'joystick', label: 'Joystick med fri box: boxa och tryck exakt där tummen är' },
     ],
-    help: 'Två fingrar och Kantscroll har samma tryck, box och ordrar – bara kameran skiljer. I Kantscroll panorerar två fingrar inte.',
+    help: 'Två fingrar, Kantscroll och Joystick med fri box har samma tryck, box och ordrar som direkt på kartan – bara kameran skiljer. I Kantscroll och fri box panorerar två fingrar inte; i fri box styr joysticken nere till höger kameran.',
   },
   { key: 'panGain', section: 'Styrsystem', label: 'Panorering: förstärkning', type: 'range', min: 1, max: 6, step: 0.1, default: 2.5, unit: '×', help: 'Kameran flyttas så här många gånger längre än fingret. 1 = kartan följer fingret exakt.' },
   { key: 'panInertia', section: 'Styrsystem', label: 'Kartan glider efter panorering', type: 'toggle', default: true, help: 'Direkt-läget. Ett tryck när kartan glider bromsar bara.' },
@@ -252,18 +253,19 @@ export type SettingKey = keyof Settings;
  * (direct = två fingrar, edge = kantscroll, crosshair = joystick + korshår). Saknas = gäller alla.
  */
 const D = ['direct'];
-const DE = ['direct', 'edge'];
 const E = ['edge'];
 const C = ['crosshair'];
+const J = ['crosshair', 'joystick'];
+const DEJ = ['direct', 'edge', 'joystick'];
 export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
   panGain: D, panInertia: D, glideMinSpeed: D, glideStrength: D, glideMaxSpeed: D, panFriction: D, panAnchorSlop: D,
-  ghostOffset: DE, edgeGhost: DE, holdAttack: DE, holdAttackTime: DE, holdStyle: DE,
+  ghostOffset: DEJ, edgeGhost: DEJ, holdAttack: DEJ, holdAttackTime: DEJ, holdStyle: DEJ,
   edgeWidth: E, edgeDelay: E, edgeSpeed: E, edgeRamp: E, edgeDir: E, edgeCorner: E,
-  camMode: C, camMaxSpeed: C, camCurve: C, camSmoothing: C,
-  joyPlacement: C, joyRadius: C, joyDeadzone: C, joyZoneWidth: C, joyHaptics: C, joyTapOrder: C,
-  zoneHeight: C, padWidth: C,
+  camMode: J, camMaxSpeed: J, camCurve: J, camSmoothing: J,
+  joyPlacement: J, joyRadius: J, joyDeadzone: J, joyZoneWidth: J, joyHaptics: J, joyTapOrder: J,
+  zoneHeight: J, padWidth: C,
   boxMode: C, boxGain: C, boxWorldAnchor: C, padTapAction: C, thumbTapSelect: C, padBoxMin: C,
-  aimAssist: C, directTaps: C, crossBarPlace: C, showZones: C,
+  aimAssist: C, directTaps: C, crossBarPlace: C, showZones: J,
 };
 
 /** Ska inställningen synas med det valda styrsystemet? */
@@ -338,7 +340,11 @@ export function onSettingChange(l: Listener): () => void {
   return () => listeners.delete(l);
 }
 
-/** Styrsystemen med direkta tryck på kartan (Två fingrar och Kantscroll). */
+/** Styrsystemen med direkta tryck på kartan (Två fingrar, Kantscroll och Joystick med fri box). */
 export const directScheme = (): boolean => settings.controlScheme !== 'crosshair';
+/** Joystick med fri box: direkta tryck och box där tummen är, kameran med joysticken nere till höger. */
+export const joystickScheme = (): boolean => settings.controlScheme === 'joystick';
+/** Bara Två fingrar panorerar med två fingrar. */
+export const twoFingerPan = (): boolean => settings.controlScheme === 'direct';
 /** Kantscroll-styrsystemet: kameran styrs vid kanten, två fingrar panorerar inte. */
 export const edgeScheme = (): boolean => settings.controlScheme === 'edge';

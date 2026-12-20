@@ -41,6 +41,13 @@ Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard seda
 - **Åtgärdsfältet sitter i nedre vänstra hörnet** (det satt mitt på vänsterkanten och skymde synen). Byggmenyn öppnas som en rad precis ovanför fältet; håll på Ekonomi/Militär och dra till byggnaden fungerar som förut. 🔨 (bekräfta placering) sitter nere till höger. Korshårsläget behåller den gamla placeringen.
 - **Bygga:** spökbyggnaden börjar mitt på skärmen. Tryck där den ska stå, eller dra den med ett finger (den ritas en bit ovanför fingret) och bekräfta med 🔨.
 
+### Joystick med fri box (alternativ)
+Ägaren ville ha två varianter av joystickmodellen: den med korshår i mitten (nedan) och en där man boxar fritt med tummen exakt där den sätts ner.
+- ⚙ Styrsystem → **Joystick med fri box**. Joysticken nere till höger (samma zon och inställningar som i korshårsläget) styr kameran. Inget korshår.
+- Resten av skärmen fungerar som direkt på kartan: dra ett finger = box exakt där fingret är, tryck på egen enhet/byggnad = markera, tryck på mark/fiende/fyndighet = order dit, håll = anfall-gå, spökbyggnaden dras och placeras med fingret. Två fingrar panorerar inte.
+- Ett snabbt tryck på joystickytan gäller också precis där tummen är (markera eller order dit).
+- En box kan inte börja i joystickytan; gör ytan smalare (⚙ Joystick → *Joystickytans bredd*) om den tar för mycket plats.
+
 ### Korshår (alternativ)
 Nedan beskrivs korshårsmodellen, som finns kvar som val.
 

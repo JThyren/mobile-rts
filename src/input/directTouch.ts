@@ -8,7 +8,7 @@
 // - ett tryck när kartan glider bromsar bara
 
 import * as THREE from 'three';
-import { settings, edgeScheme } from '../settings';
+import { settings, edgeScheme, twoFingerPan } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect } from './zones';
@@ -97,11 +97,11 @@ export class DirectTouch {
     }
     // Ett finger till sätts ner: kartan slutar glida (t.ex. styrtummen tas om medan ankaret vilar).
     this.rig.stopGlide();
-    if (edgeScheme()) {
-      // Kantscroll-läget: två fingrar panorerar inte. Det första fingrets box/drag avbryts.
+    if (!twoFingerPan()) {
+      // Kantscroll och Joystick med fri box: två fingrar panorerar inte. Det första fingrets box/drag avbryts.
       this.mode = 'consumed';
       this.el.style.display = 'none';
-      this.lastGesture = 'två fingrar (ingen panorering i Kantscroll)';
+      this.lastGesture = 'två fingrar (ingen panorering i det här styrsystemet)';
       return;
     }
     if (this.mode !== 'pan') {

@@ -552,7 +552,7 @@ body {
 
 /* Direkt-läget: inget korshår, ingen joystick, inga tumzoner */
 .scheme-direct .crosshair,
-.scheme-direct .joy-base,
+.scheme-direct:not(.scheme-joystick) .joy-base,
 .scheme-direct .zones {
   display: none !important;
 }

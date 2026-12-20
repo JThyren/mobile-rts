@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { settings, setSetting, onSettingChange, directScheme } from './settings';
+import { settings, setSetting, onSettingChange, directScheme, joystickScheme } from './settings';
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS, type RevealMode } from './sim/world';
 import { buildWorld, type WorldView } from './render/world';
@@ -124,7 +124,9 @@ overlay.appendChild(touchLayer);
 const hud = new Hud(overlay);
 // Snabbt tryck på joystickytan: rakt på en egen enhet = markera den (båda tummarna kan markera), annars order.
 const joystick = new Joystick(touchLayer, (x, y, t) => {
-  if (!ctrl.selectUnderThumb(x, y, t)) ctrl.executeContext();
+  // Joystick med fri box: trycket gäller precis där tummen är (som ett tryck på kartan).
+  if (joystickScheme()) ctrl.directTap(x, y, t);
+  else if (!ctrl.selectUnderThumb(x, y, t)) ctrl.executeContext();
 });
 const box = new BoxSelect(touchLayer, rig);
 const direct = new DirectTouch(touchLayer, rig, ctrl);
@@ -157,6 +159,13 @@ let lastPadTap = 0;
 
 touchLayer.addEventListener('pointerdown', (e) => {
   if (panel.isOpen()) return;
+  if (joystickScheme() && zoneAt(e.clientX, e.clientY) === 'joy' && !joystick.active) {
+    // Fri box: joystickytan nere till höger styr kameran, resten av skärmen är direkt.
+    touchLayer.setPointerCapture(e.pointerId);
+    owners.set(e.pointerId, 'joy');
+    joystick.down(e);
+    return;
+  }
   if (isDirect()) {
     touchLayer.setPointerCapture(e.pointerId);
     owners.set(e.pointerId, 'direct');
@@ -319,11 +328,17 @@ function frame(): void {
 
   const directMode = isDirect();
   overlay.classList.toggle('scheme-direct', directMode);
+  overlay.classList.toggle('scheme-joystick', joystickScheme());
   overlay.classList.toggle('ui-compact', settings.compactButtons);
   const kb = readKeyboard();
   if (kb.magnitude > 0) ctrl.stopFollow();
   if (directMode) {
-    if (kb.magnitude > 0) rig.update(dt, kb);
+    if (joystickScheme()) {
+      // Fri box: kameran styrs av joysticken som i korshårsläget (ingen glidning från två fingrar).
+      const joy = panel.isOpen() ? { dirX: 0, dirY: 0, magnitude: 0 } : joystick.read();
+      if (joy.magnitude > 0) ctrl.stopFollow();
+      rig.update(dt, joy.magnitude > 0 ? joy : kb);
+    } else if (kb.magnitude > 0) rig.update(dt, kb);
     else rig.glide(dt, settings.panFriction);
     direct.frame(dt, now);
   } else {

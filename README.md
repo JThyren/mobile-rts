@@ -37,7 +37,11 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **⚔️ Armé** (bredvid 💤): tryck = markera alla soldater, dubbeltryck = hoppa dit med kameran.
 - **⊘ Avmarkera** (stor rund knapp vid vänster kant) syns när något är markerat.
 
-**Korshår**
+**Joystick med fri box** (⚙ → Styrsystem)
+- **Höger tumme:** joysticken nere till höger flyttar kameran. Ett snabbt tryck där = markera/order precis där tummen är.
+- **Resten av skärmen:** som direkt på kartan – dra ett finger = box där fingret är, tryck = markera eller ge order dit. Inget korshår.
+
+**Joystick med korshår**
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.
 - **Åtgärdsfältet** (bygg, produktion, stadshusets knappar) ligger nere till vänster, ovanpå box-ytans nedre del (⚙ Visning → *Åtgärdsfältets plats* för den gamla platsen i mitten).
 - **Vänster tumme:** dra på box-ytan (ovanför knapparna) så ritas en box vid korshåret. Snabbt tryck = som joysticken: order (gå, anfall, samla …) till korshåret när något är markerat, annars markera det under korshåret. Dubbeltryck på en egen enhet = alla av sorten på skärmen.
