@@ -228,9 +228,9 @@ export class Controller {
     return crosshairScheme();
   }
 
-  /** Korshårsläget med inställningen på: enheter markeras bara med korshåret, aldrig med ett tryck på dem. */
-  private get onlyCrosshairUnits(): boolean {
-    return this.crosshairMode && settings.crosshairOnlyUnits;
+  /** Korshårsläget med inställningen på: enheter och byggnader markeras bara med korshåret, aldrig med ett tryck på dem. */
+  private get onlyCrosshairSelect(): boolean {
+    return this.crosshairMode && settings.crosshairOnlySelect;
   }
 
   // ---------- Markering ----------
@@ -792,8 +792,9 @@ export class Controller {
     // Markerad produktionsbyggnad: tummens tryck sätter samlingsplatsen vid korshåret. Det som råkar
     // ligga under tummen (stadshuset, ett får) ska inte stjäla trycket.
     if (this.crosshairMode && this.rallyProducer()) return false;
-    // Enheter markeras bara med korshåret (ägarens önskan): tummen träffar bara byggnader.
-    if (!this.onlyCrosshairUnits && this.tapSelectUnit(sx, sy, this.unitTapRadius(sx, sy, 30), now, true, 'tumme: ')) return true;
+    // Enheter och byggnader markeras bara med korshåret (ägarens önskan): tummen markerar inget.
+    if (this.onlyCrosshairSelect) return false;
+    if (this.tapSelectUnit(sx, sy, this.unitTapRadius(sx, sy, 30), now, true, 'tumme: ')) return true;
     return this.tapSelectBuilding(sx, sy, 'tumme: ');
   }
 
@@ -888,8 +889,8 @@ export class Controller {
         return;
       }
     }
-    // Korshårsläget: egna enheter markeras bara med korshåret, inte med ett tryck på kartan (ägarens önskan).
-    const own = this.onlyCrosshairUnits ? undefined : this.unitNearScreen(sx, sy, this.unitTapRadius(sx, sy, 30), (u) => u.owner === PLAYER && !u.carcass);
+    // Korshårsläget: egna enheter och byggnader markeras bara med korshåret, inte med ett tryck på kartan (ägarens önskan).
+    const own = this.onlyCrosshairSelect ? undefined : this.unitNearScreen(sx, sy, this.unitTapRadius(sx, sy, 30), (u) => u.owner === PLAYER && !u.carcass);
     if (own) {
       const last = this.lastUnitTap;
       const isDouble = last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000 && Math.hypot(sx - last.x, sy - last.y) < 60;
@@ -927,14 +928,16 @@ export class Controller {
     // Åkrar går att gå över: med enheter markerade gäller trycket enheterna (odla / gå dit), inte markering.
     // Åkrar går också att rallya till från en markerad byggnad.
     const farmForUnits = tapped?.kind === 'farm' && (units0.length > 0 || this.rallyProducer() !== undefined);
-    if (tapped && tapped.owner === PLAYER && !farmForUnits && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
+    // Korshårsläget (inställning): byggnader markeras bara med korshåret, trycket gäller då marken.
+    const pick = !this.onlyCrosshairSelect;
+    if (pick && tapped && tapped.owner === PLAYER && !farmForUnits && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
       // Tryck på egen byggnad markerar den (utom när villagers ska bygga på den).
       this.selectBuilding(tapped.id);
       this.lastTap = `markera ${BUILDING_TYPES[tapped.kind].name.toLowerCase()}`;
       return;
     }
     const tc = this.world.townCenterAtTile(tile.tx, tile.tz);
-    if (tc && tc.owner === PLAYER) {
+    if (pick && tc && tc.owner === PLAYER) {
       this.selectBuilding(tc.id);
       this.lastTap = 'markera stadshus';
       return;
