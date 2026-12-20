@@ -25,6 +25,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **🎥 Följ** = kameran följer de markerade soldaterna. Panorera själv för att släppa.
 - **Tryck på en egen byggnad** = markera den. **🗑️ Riv** två gånger river den (ofärdiga byggen ger tillbaka resurserna).
 - **Producera:** tryck på stadshuset, kasernen, skyttebanan eller stallet och tryck på en enhet (smedjan: uppgraderingar, marknaden: köp och sälj). Kön syns ovanför fältet – tryck på en sak i kön för att ta bort den. Tryck på marken (eller en fyndighet) = samlingsplats. 👥 visar befolkningen; bygg hus när det är fullt.
+- **Stadshuset:** 🔁 Auto tränar villagers av sig själv (en i taget). 📍 Samling → välj 🍖 🪵 🪙 🪨 så går nya villagers till närmaste säkra fyndighet. **TC-kortet** uppe till vänster: ett tryck = stadshusets knappar utan att släppa markerade soldater, dubbeltryck = kameran till stadshuset. Linjen och kortets ram har resursens färg.
 - **🛖 Skydd** (villagers): de springer in i stadshuset eller ett torn. Tryck på "🛖 n ⬆" ovanför byggnaden för att släppa ut dem.
 - **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨).
 

@@ -142,6 +142,21 @@ export const SETTINGS = [
   { key: 'deleteConfirm', section: 'Byggande', label: 'Riv kräver två tryck', type: 'toggle', default: true, help: 'Markera en egen byggnad och tryck 🗑️ Riv. Första trycket gör knappen röd, andra (inom 2 s) river.' },
   { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
 
+  // --- Stadshus ---
+  { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
+  { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck öppnar stadshusets panel utan att släppa markerade enheter, dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
+  { key: 'tcDoubleTap', section: 'Stadshus', label: 'TC-kort: dubbeltryck inom', type: 'range', min: 200, max: 700, step: 25, default: 350, unit: 'ms' },
+  { key: 'tcCameraOffset', section: 'Stadshus', label: 'TC-kort: kamerans förskjutning', type: 'range', min: -6, max: 6, step: 0.5, default: 0, unit: 'rutor', help: 'Var stadshuset hamnar när kameran hoppar dit. Negativt = stadshuset längre ner på skärmen.' },
+  {
+    key: 'rallyLines', section: 'Stadshus', label: 'Rally-linjer', type: 'select', default: 'always',
+    options: [
+      { value: 'always', label: 'Stadshus alltid, andra när markerade' },
+      { value: 'selected', label: 'Bara markerad byggnad' },
+    ],
+    help: 'Linje från byggnaden till samlingsplatsen. Färg efter resurs: trä grön, sten grå, guld gul, mat röd, manuell punkt isblå (streckad). Ikon i slutet.',
+  },
+  { key: 'rallyDim', section: 'Stadshus', label: 'Rally-linje när auto är av', type: 'range', min: 0.1, max: 1, step: 0.05, default: 0.35, unit: '×', help: 'Linjen och kortets ram dämpas så här mycket när auto-produktionen är av.' },
+
   // --- Visning ---
   { key: 'showFps', section: 'Visning', label: 'Visa FPS', type: 'toggle', default: true },
   { key: 'showZones', section: 'Visning', label: 'Visa tumzoner', type: 'toggle', default: false },

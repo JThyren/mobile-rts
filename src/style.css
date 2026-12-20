@@ -712,3 +712,100 @@ canvas {
 .context-btn.disabled {
   opacity: 0.45;
 }
+
+/* --- Stadshusets knappar: Auto på, resursraden --- */
+.action-btn.on {
+  background: #dff3d4;
+  box-shadow: 0 0 0 3px #6fae5a;
+}
+.rally-item[data-res]:not([data-res='none']) {
+  box-shadow: inset 0 -4px 0 var(--res), 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.floater.warn {
+  color: #ffd9cc;
+  font-size: 12px;
+}
+
+/* --- TC-kort vid vänsterkanten --- */
+.tc-cards {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  top: calc(max(8px, env(safe-area-inset-top)) + 30px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none !important;
+}
+.tc-card {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  background: rgba(255, 250, 240, 0.9);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  font-family: inherit;
+  color: #3a3226;
+  touch-action: none;
+  pointer-events: auto;
+}
+.tc-card.open {
+  background: #fff3cf;
+  box-shadow: 0 0 0 2px #3a3226, 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.tc-card svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.tc-card rect {
+  fill: none;
+  stroke: var(--tc);
+  stroke-width: 5;
+  stroke-linecap: butt;
+}
+.tc-card .tc-track {
+  opacity: calc(0.22 * var(--dim, 1));
+}
+.tc-card .tc-lit {
+  opacity: var(--dim, 1);
+  stroke-width: 7;
+}
+.tc-card .icon {
+  font-size: 26px;
+  line-height: 58px;
+}
+.tc-card.off .icon {
+  filter: grayscale(0.7);
+  opacity: 0.75;
+}
+.tc-card .tc-auto,
+.tc-card .tc-rally,
+.tc-card .tc-warn {
+  position: absolute;
+  font-size: 13px;
+  line-height: 1;
+}
+.tc-card .tc-auto { left: 4px; top: 4px; }
+.tc-card.off .tc-auto { display: none; }
+.tc-card .tc-rally { right: 3px; bottom: 3px; font-size: 15px; }
+.tc-card .tc-warn { left: 3px; bottom: 3px; animation: tc-warn 1s ease-in-out infinite alternate; }
+@keyframes tc-warn { from { opacity: 0.35; } to { opacity: 1; } }
+.tc-card .badge:empty { display: none; }
+.tc-card .badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #3a3226;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}

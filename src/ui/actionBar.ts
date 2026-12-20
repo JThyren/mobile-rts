@@ -5,7 +5,7 @@ import { settings, directScheme } from '../settings';
 import {
   BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, STANCES, STANCE_LIST, canAfford, missing,
   UNIT_TYPES, TECHS, TRAINS, RESEARCHES, TRADEABLES, TRADE_AMOUNT, marketBuyPrice, marketSellPrice,
-  type BuildingCategory, type BuildingKind, type Cost, type Stance, type Tradeable,
+  type BuildingCategory, type BuildingKind, type Cost, type Stance, type Tradeable, type ResourceKind,
 } from '../sim/defs';
 import type { ActionMode, Controller } from '../game/controller';
 import { padRect } from '../input/zones';
@@ -43,6 +43,8 @@ export class ActionBar {
   private highlighted: BuildingKind | null = null;
   /** Hållningsraden är öppen. */
   private stanceOpen = false;
+  /** Stadshusets resursrad (smart samlingsplats) är öppen. */
+  private rallyOpen = false;
   /** Riv: första trycket gjordes då (två-tryck-skydd). */
   private deleteArmedAt = -1;
 
@@ -61,7 +63,7 @@ export class ActionBar {
   update(): void {
     const mode = this.ctrl.actionMode();
     const p = mode === 'building' ? this.ctrl.structure() : undefined;
-    const key = `${mode}|${p ? `${p.id}:${p.done}` : ''}`;
+    const key = `${mode}|${p ? `${p.id}:${p.done}` : ''}|${this.ctrl.peekBuilding !== null}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -82,8 +84,33 @@ export class ActionBar {
     if (this.deleteArmedAt >= 0 && now - this.deleteArmedAt > 2000) this.deleteArmedAt = -1;
     for (const b of this.bar.querySelectorAll<HTMLElement>('[data-id]')) {
       const id = b.dataset.id;
-      const on = id === 'follow' ? this.ctrl.following !== null : id === 'delete' ? this.deleteArmedAt >= 0 : id === 'stance' ? this.stanceOpen : id === this.ctrl.armed;
+      if (id === 'auto') {
+        b.classList.toggle('on', !!p && this.ctrl.world_().queueOf(p.id).auto);
+        continue;
+      }
+      const on =
+        id === 'follow' ? this.ctrl.following !== null
+        : id === 'delete' ? this.deleteArmedAt >= 0
+        : id === 'stance' ? this.stanceOpen
+        : id === 'rally' ? this.rallyOpen
+        : id === this.ctrl.armed;
       b.classList.toggle(id === 'delete' ? 'confirm' : 'armed', on);
+    }
+    // Samlingsknappen visar vart nya villagers går.
+    const rallyBtn = this.bar.querySelector<HTMLElement>('[data-id="rally"]');
+    if (rallyBtn && p) {
+      const st = this.ctrl.world_().queueOf(p.id);
+      const icon = st.rally ? '🚩' : st.autoRally ? RESOURCES[st.autoRally].icon : '📍';
+      const label = st.rally ? 'Punkt' : st.autoRally ? RESOURCES[st.autoRally].name : 'Samling';
+      const iconEl = rallyBtn.querySelector('.icon')!;
+      const labelEl = rallyBtn.querySelector('.label')!;
+      if (iconEl.textContent !== icon) iconEl.textContent = icon;
+      if (labelEl.textContent !== label) labelEl.textContent = label;
+      if (this.rallyOpen) {
+        for (const el of this.menu.querySelectorAll<HTMLElement>('[data-res]')) {
+          el.classList.toggle('hot', el.dataset.res === (st.autoRally ?? (st.rally ? '' : 'none')));
+        }
+      }
     }
     // Hållningsknappen visar markeringens hållning.
     const stanceBtn = this.bar.querySelector<HTMLElement>('[data-id="stance"]');
@@ -152,8 +179,14 @@ export class ActionBar {
             for (const r of TRADEABLES) out.push({ id: `buy:${r}`, icon: RESOURCES[r].icon, label: 'Köp', cost: {}, action: () => this.ctrl.trade(r, 'buy') });
           }
         }
+        if (p?.kind === 'townCenter') {
+          out.push({ id: 'auto', icon: '🔁', label: 'Auto', action: () => this.ctrl.toggleAuto() });
+          out.push({ id: 'rally', icon: '📍', label: 'Samling', action: () => this.toggleRallyMenu() });
+        }
         if (p && p.kind !== 'townCenter') out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
-        out.push({ icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() });
+        // Öppnad från TC-kortet med enheter markerade: ⊘ stänger bara panelen.
+        if (this.ctrl.peekBuilding !== null) out.push({ icon: '↩️', label: 'Stäng', action: () => this.ctrl.closePanel() });
+        else out.push({ icon: '⊘', label: 'Avmarkera', action: () => this.ctrl.deselect() });
         return out;
       }
       case 'ghost':
@@ -284,6 +317,39 @@ export class ActionBar {
     this.menu.style.display = 'block';
   }
 
+  // --- Stadshusets samlingsplats: en rad med resurserna (smart auto-samlingsplats) ---
+
+  private toggleRallyMenu(): void {
+    if (this.rallyOpen) {
+      this.closeMenu();
+      return;
+    }
+    this.closeMenu();
+    this.rallyOpen = true;
+    const barRect = this.bar.getBoundingClientRect();
+    // Över kön om den syns.
+    const top = barRect.top - 48 - (this.queueRow.style.display === 'flex' ? 52 : 0);
+    const choices: { res: ResourceKind | null; icon: string; label: string }[] = [
+      ...(['food', 'wood', 'gold', 'stone'] as ResourceKind[]).map((r) => ({ res: r, icon: RESOURCES[r].icon, label: RESOURCES[r].name })),
+      { res: null, icon: '✕', label: 'Ingen' },
+    ];
+    choices.forEach((c, i) => {
+      const el = document.createElement('button');
+      el.className = 'build-item stance-item rally-item';
+      el.dataset.res = c.res ?? 'none';
+      if (c.res) el.style.setProperty('--res', `#${RESOURCES[c.res].color.toString(16).padStart(6, '0')}`);
+      el.innerHTML = `<span class="icon">${c.icon}</span><span class="label">${c.label}</span>`;
+      el.style.left = `${barRect.left + 31 + i * ROW_SPACING}px`;
+      el.style.top = `${top}px`;
+      el.addEventListener('click', () => {
+        this.ctrl.setAutoRally(c.res);
+        this.closeMenu();
+      });
+      this.menu.appendChild(el);
+    });
+    this.menu.style.display = 'block';
+  }
+
   // --- Byggmeny: tryck för att öppna, eller håll och dra till en byggnad och släpp ---
 
   private onCategoryDown(e: PointerEvent, btn: HTMLButtonElement, cat: BuildingCategory): void {
@@ -381,6 +447,7 @@ export class ActionBar {
   private closeMenu(): void {
     this.openCategory = null;
     this.stanceOpen = false;
+    this.rallyOpen = false;
     this.highlighted = null;
     this.items = [];
     this.menu.innerHTML = '';

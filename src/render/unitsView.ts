@@ -69,8 +69,6 @@ const GEO = {
   javelin: new THREE.CylinderGeometry(0.018, 0.018, 0.6, 4).rotateX(Math.PI / 2),
   /** Pil i luften. */
   arrow: new THREE.BoxGeometry(0.025, 0.025, 0.42),
-  flagPole: new THREE.CylinderGeometry(0.025, 0.025, 0.9, 4).translate(0, 0.45, 0),
-  flag: new THREE.BoxGeometry(0.02, 0.22, 0.32).translate(0, 0.75, 0.16),
   dPost: new THREE.CylinderGeometry(0.05, 0.05, 0.75, 5).translate(0, 0.37, 0),
   dBody: new THREE.CylinderGeometry(0.17, 0.2, 0.36, 6).translate(0, 0.45, 0),
   dHead: new THREE.IcosahedronGeometry(0.12, 0).translate(0, 0.74, 0),
@@ -95,7 +93,6 @@ const MAT = {
   mane: lambert(0x3b2a1e),
   leather: lambert(0x7a5634),
   arrow: lambert(0x5a4632),
-  flagWhite: new THREE.MeshBasicMaterial({ color: 0xffffff }),
   team: TEAM_COLORS.map((c) => lambert(c)),
   ring: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }),
   hoverRing: new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.7, depthWrite: false }),
@@ -160,14 +157,11 @@ export class UnitsView {
   private buildings = new Map<number, BuildingObj>();
   private arrowMeshes: THREE.Mesh[] = [];
   private tcSel: THREE.Mesh | null = null;
-  private readonly rallyFlag = createRallyFlag();
   private ghostObj: THREE.Group | null = null;
   private ghostKind: BuildingKind | null = null;
   private pingMeshes: THREE.Mesh[] = [];
 
-  constructor(private world: World) {
-    this.root.add(this.rallyFlag);
-  }
+  constructor(private world: World) {}
 
   setWorld(world: World): void {
     this.world = world;
@@ -320,7 +314,7 @@ export class UnitsView {
       m.rotateX(-Math.cos(f * Math.PI) * 0.6); // näsan upp i början, ner på slutet
     });
 
-    // --- Markerat stadshus och samlingsplats ---
+    // --- Markerat stadshus (samlingsplatsen ritas av RallyLines) ---
     const tc = selectedBuilding !== null && selectedBuilding < 0 ? this.world.producerById(selectedBuilding) : undefined;
     if (tc) {
       if (!this.tcSel) {
@@ -331,12 +325,6 @@ export class UnitsView {
       this.tcSel.position.set(tc.tx + tc.size / 2, footprintHeight(this.world, tc.tx, tc.tz, tc.size) + 0.04, tc.tz + tc.size / 2);
     } else if (this.tcSel) {
       this.tcSel.visible = false;
-    }
-    const rally = selectedBuilding !== null ? this.world.queueOf(selectedBuilding).rally : null;
-    this.rallyFlag.visible = !!rally;
-    if (rally) {
-      this.rallyFlag.position.set(rally.x, heightAt(map, rally.x, rally.z), rally.z);
-      this.rallyFlag.rotation.y = Math.sin(time * 2) * 0.25;
     }
 
     // --- Order-markeringar ---
@@ -820,14 +808,3 @@ function createBuildingSelection(size: number): THREE.Mesh {
   return m;
 }
 
-/** Flagga vid samlingsplatsen för markerad byggnad. */
-function createRallyFlag(): THREE.Group {
-  const g = new THREE.Group();
-  const pole = new THREE.Mesh(GEO.flagPole, MAT.post);
-  const flag = new THREE.Mesh(GEO.flag, MAT.flagWhite);
-  pole.castShadow = true;
-  flag.castShadow = true;
-  g.add(pole, flag);
-  g.visible = false;
-  return g;
-}

@@ -24,10 +24,15 @@ export class FloatingText {
   /** Läser simuleringens händelser och tömmer listan. */
   consume(world: World, now: number): void {
     for (const e of world.events) {
-      if (e.type !== 'dropoff' || e.owner !== PLAYER) continue;
+      if ((e.type !== 'dropoff' && e.type !== 'autoRallyMiss') || e.owner !== PLAYER) continue;
       const el = document.createElement('div');
       el.className = 'floater';
-      el.textContent = `+${Math.round(e.amount)} ${RESOURCES[e.kind].icon}`;
+      if (e.type === 'dropoff') el.textContent = `+${Math.round(e.amount)} ${RESOURCES[e.kind].icon}`;
+      else {
+        // Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står kvar vid stadshuset.
+        el.textContent = `Inget säkert ${RESOURCES[e.resource].icon} nära`;
+        el.classList.add('warn');
+      }
       this.host.appendChild(el);
       this.items.push({ el, x: e.x, y: heightAt(world.map, e.x, e.z) + 0.9, z: e.z, born: now });
     }

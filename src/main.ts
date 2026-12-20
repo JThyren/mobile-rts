@@ -5,6 +5,7 @@ import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS } from './sim/world';
 import { buildWorld, type WorldView } from './render/world';
 import { UnitsView } from './render/unitsView';
+import { RallyLines } from './render/rallyLines';
 import { CameraRig } from './render/cameraRig';
 import { PALETTE } from './render/palette';
 import { Joystick } from './input/joystick';
@@ -21,6 +22,7 @@ import { ResourceBar } from './ui/resourceBar';
 import { FloatingText } from './ui/floatingText';
 import { ContextButton } from './ui/contextButton';
 import { Hud } from './ui/hud';
+import { TcCards } from './ui/tcCards';
 
 const app = document.getElementById('app')!;
 
@@ -50,6 +52,8 @@ let worldView: WorldView = buildWorld(world.map);
 scene.add(worldView.root);
 const unitsView = new UnitsView(world);
 scene.add(unitsView.root);
+const rallyLines = new RallyLines(world);
+scene.add(rallyLines.root);
 
 const rig = new CameraRig(world.map);
 rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
@@ -63,6 +67,7 @@ function rebuildWorld(): void {
   worldView.grid.visible = settings.showGrid;
   scene.add(worldView.root);
   unitsView.setWorld(world);
+  rallyLines.setWorld(world);
   ctrl.setWorld(world);
   rig.setMap(world.map);
   rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
@@ -100,6 +105,7 @@ const floating = new FloatingText(cancelLayer, rig);
 const resourceBar = new ResourceBar(overlay);
 const actionBar = new ActionBar(overlay, ctrl);
 const contextButton = new ContextButton(overlay, ctrl);
+const tcCards = new TcCards(overlay, ctrl);
 const panel = createControlPanel(overlay, {
   randomMap: () => setSetting('mapSeed', 1 + Math.floor(Math.random() * 99999)),
 });
@@ -263,6 +269,7 @@ function frame(): void {
   }
   ctrl.setHover(directMode ? direct.draw() : box.draw());
   actionBar.update();
+  tcCards.update();
   buildingCancel.update(now);
   floating.consume(world, now);
   floating.update(now);
@@ -288,7 +295,8 @@ function frame(): void {
   tileMarker.visible = !ctrl.ghost && !directMode;
   updateTileMarker(tx, tz);
 
-  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.selectedBuilding);
+  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureId());
+  rallyLines.sync(ctrl.shownStructureId());
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');
   renderer.render(scene, rig.camera);
   requestAnimationFrame(frame);

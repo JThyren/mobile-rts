@@ -10,6 +10,7 @@ import { heightAt } from '../sim/testMap';
 import {
   BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, canAfford, isMilitary,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
+  type ResourceKind,
 } from '../sim/defs';
 import type { Building, Command, Producer, ResourceNode, Unit, World } from '../sim/world';
 
@@ -69,18 +70,36 @@ export class Controller {
   following: number[] | null = null;
   /** Markerad egen byggnad (för rivning m.m.). Utesluter enhetsmarkering. */
   selectedBuilding: number | null = null;
+  /**
+   * Stadshuspanel öppnad från TC-kortet medan enheter är markerade: visar stadshusets åtgärdsfält
+   * utan att röra enhetsmarkeringen. Stängs av ⊘, av ett tryck på kartan eller av en ny markering.
+   */
+  peekBuilding: number | null = null;
   /** Tryckdiagnos: vad senaste direkta trycket gjorde. */
   lastTap = '';
   private hit = new THREE.Vector3();
   private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
+  private tcCycle = -1;
+
   constructor(
     private world: World,
     private readonly rig: CameraRig,
-  ) {}
+  ) {
+    this.startWorld();
+  }
+
+  /** Inställningar som gäller från spelstart: auto-produktion i stadshusen. */
+  private startWorld(): void {
+    for (const tc of this.world.townCenters(PLAYER)) {
+      if (settings.tcAutoStart) this.issue({ type: 'setAuto', unitIds: [], owner: PLAYER, producerId: tc.id, on: true });
+    }
+  }
 
   setWorld(world: World): void {
     this.world = world;
+    this.peekBuilding = null;
+    this.tcCycle = -1;
     this.selection.clear();
     this.hover.clear();
     this.ghost = null;
@@ -88,6 +107,7 @@ export class Controller {
     this.armed = null;
     this.following = null;
     this.selectedBuilding = null;
+    this.startWorld();
   }
 
   private get crosshairMode(): boolean {
@@ -145,6 +165,7 @@ export class Controller {
     this.ghost = null;
     this.armed = null;
     this.selectedBuilding = null;
+    this.peekBuilding = null;
     buzz(6);
   }
 
@@ -153,6 +174,13 @@ export class Controller {
     this.ghost = null;
     this.armed = null;
     this.selectedBuilding = null;
+    this.peekBuilding = null;
+  }
+
+  /** ⊘ i byggnadsfältet: stänger stadshuspanelen (enheterna är kvar markerade) eller avmarkerar. */
+  closePanel(): void {
+    if (this.peekBuilding !== null) this.peekBuilding = null;
+    else this.deselect();
   }
 
   // ---------- Byggnader ----------
@@ -163,6 +191,7 @@ export class Controller {
     this.ghost = null;
     this.armed = null;
     this.selectedBuilding = id;
+    this.peekBuilding = null;
     buzz(6);
   }
 
@@ -173,7 +202,63 @@ export class Controller {
 
   /** Den markerade byggnaden eller stadshuset, som producent (byggnader som inte producerar ger också svar). */
   structure(): Producer | undefined {
-    return this.selectedBuilding === null ? undefined : this.world.producerById(this.selectedBuilding);
+    const id = this.peekBuilding ?? this.selectedBuilding;
+    return id === null ? undefined : this.world.producerById(id);
+  }
+
+  /** Producenten vars panel visas (TC-kortets panel eller markerad byggnad). */
+  shownStructureId(): number | null {
+    return this.peekBuilding ?? this.selectedBuilding;
+  }
+
+  // ---------- TC-kortet ----------
+
+  /**
+   * Enkeltryck på TC-kortet: öppnar stadshusets panel. Med enheter markerade blir de kvar markerade
+   * (panelen läggs ovanpå). Tryck igen = stäng.
+   */
+  openTownCenter(id: number): void {
+    if (this.shownStructureId() === id) {
+      this.closePanel();
+      return;
+    }
+    this.ghost = null;
+    this.armed = null;
+    if (this.selection.size > 0) {
+      this.peekBuilding = id;
+      buzz(6);
+    } else {
+      this.selectBuilding(id);
+    }
+  }
+
+  /** Dubbeltryck på TC-kortet: kameran hoppar till nästa stadshus (cyklar om det finns flera). */
+  cycleTownCenter(fromId: number): void {
+    const tcs = this.world.townCenters(PLAYER);
+    if (!tcs.length) return;
+    const at = tcs.findIndex((t) => t.id === fromId);
+    this.tcCycle = this.tcCycle >= 0 && tcs.length > 1 ? (this.tcCycle + 1) % tcs.length : Math.max(0, at);
+    const tc = tcs[this.tcCycle];
+    this.stopFollow();
+    this.rig.stopGlide();
+    this.rig.lookAt(tc.tx + tc.size / 2, tc.tz + tc.size / 2 + settings.tcCameraOffset);
+    buzz(8);
+  }
+
+  /** Auto-produktion av/på för det visade stadshuset. */
+  toggleAuto(): void {
+    const p = this.structure();
+    if (!p || p.kind !== 'townCenter') return;
+    this.issue({ type: 'setAuto', unitIds: [], owner: PLAYER, producerId: p.id, on: !this.world.queueOf(p.id).auto });
+    buzz(6);
+  }
+
+  /** Smart auto-samlingsplats för det visade stadshuset (null = ingen, och tar bort en manuell). */
+  setAutoRally(resource: ResourceKind | null): void {
+    const p = this.structure();
+    if (!p || p.kind !== 'townCenter') return;
+    this.issue({ type: 'setAutoRally', unitIds: [], owner: PLAYER, producerId: p.id, resource });
+    buzz(6);
   }
 
   // ---------- Produktion ----------
@@ -284,6 +369,7 @@ export class Controller {
 
   actionMode(): ActionMode {
     if (this.ghost) return 'ghost';
+    if (this.peekBuilding !== null && this.structure()) return 'building';
     const units = this.selectedUnits();
     if (units.length === 0) return this.structure() ? 'building' : 'none';
     return units.some((u) => u.kind === 'villager') && !units.some((u) => isMilitary(u.kind)) ? 'villager' : 'soldier';
@@ -291,7 +377,7 @@ export class Controller {
 
   selectionSummary(): string {
     const units = this.selectedUnits();
-    if (units.length === 0) return this.structureSummary();
+    if (units.length === 0 || this.peekBuilding !== null) return this.structureSummary();
     const parts: string[] = [];
     for (const kind of Object.keys(UNIT_TYPES) as UnitKind[]) {
       if (!isMilitary(kind)) continue;
@@ -322,15 +408,28 @@ export class Controller {
     if (b && b.progress < 1) return `${icon} ${name} – byggs ${Math.floor(b.progress * 100)} %`;
     const st = this.world.queueOf(p.id);
     const first = st.queue[0];
-    if (!first) return `${icon} ${name}${TRAINS[p.kind] ? ' – tryck på marken för samlingsplats' : ''}`;
+    // Stadshuset: auto-läge och vart nya villagers går.
+    const tcInfo =
+      p.kind !== 'townCenter'
+        ? ''
+        : (st.auto ? ' · 🔁 auto' : '') + (st.rally ? ' · → 🚩' : st.autoRally ? ` · → ${RESOURCES[st.autoRally].icon}` : '');
+    if (!first) {
+      if (p.kind === 'townCenter' && st.auto) {
+        const pop = this.pop();
+        const why = pop.used >= pop.cap ? `👥 fullt (${pop.used}/${pop.cap}), bygg hus` : 'väntar på mat';
+        return `${icon} ${name} – ${why}${tcInfo}`;
+      }
+      const hint = this.peekBuilding !== null ? '' : TRAINS[p.kind] ? ' – tryck på marken för samlingsplats' : '';
+      return `${icon} ${name}${hint}${tcInfo}`;
+    }
     const what = first.unit ? UNIT_TYPES[first.unit].name : TECHS[first.tech!].name;
     const time = first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time;
     const pop = this.pop();
     const housed = first.unit && pop.used >= pop.cap;
     const more = st.queue.length > 1 ? ` · ${st.queue.length - 1} till i kö` : '';
     return housed
-      ? `${icon} ${name} – 👥 fullt (${pop.used}/${pop.cap}), bygg hus${more}`
-      : `${icon} ${name} – ${what} ${Math.floor((st.progress / time) * 100)} %${more}`;
+      ? `${icon} ${name} – 👥 fullt (${pop.used}/${pop.cap}), bygg hus${more}${tcInfo}`
+      : `${icon} ${name} – ${what} ${Math.floor((st.progress / time) * 100)} %${more}${tcInfo}`;
   }
 
 
@@ -397,6 +496,8 @@ export class Controller {
   directTap(sx: number, sy: number, now = performance.now()): void {
     this.lastTap = 'inget';
     if (this.crosshairMode && !settings.directTaps) return;
+    // Ett tryck på kartan stänger stadshuspanelen från TC-kortet; trycket gäller sedan enheterna som vanligt.
+    this.peekBuilding = null;
     const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
     if (this.ghost) {
       if (ground) {
@@ -698,7 +799,13 @@ export class Controller {
   update(): void {
     // Döda enheter och enheter som gått in i ett skydd tas bort ur markeringen.
     for (const id of this.selection) if (!(this.world.unitById(id)?.garrisonedIn === null)) this.selection.delete(id);
-    if (this.selectedBuilding !== null && !this.structure()) this.selectedBuilding = null;
+    if (this.peekBuilding !== null && !this.world.producerById(this.peekBuilding)) this.peekBuilding = null;
+    if (this.peekBuilding !== null && this.selection.size === 0) {
+      // Enheterna dog eller gick in i skydd: panelen blir en vanlig markering.
+      this.selectedBuilding = this.peekBuilding;
+      this.peekBuilding = null;
+    }
+    if (this.selectedBuilding !== null && !this.world.producerById(this.selectedBuilding)) this.selectedBuilding = null;
     this.updateGhost();
     const now = performance.now();
     this.pings = this.pings.filter((p) => now - p.at < 700);

@@ -275,6 +275,9 @@ export const RESOURCES: Record<ResourceKind, ResourceDef> = {
   stone: { name: 'Sten', icon: '🪨', color: 0xa9a59c },
 };
 
+/** Manuell samlingsplats (rally-linje, TC-kortets ram): isblå. */
+export const MANUAL_RALLY_COLOR = 0xbfe3ff;
+
 export const START_STOCK: Stock = { food: 200, wood: 200, gold: 100, stone: 150 };
 
 /** Hur mycket en villager bär innan den går och lämnar. */
@@ -294,6 +297,12 @@ export const NODE_TYPES: Record<NodeKind, { resource: ResourceKind; amount: numb
 
 /** Tar en fyndighet slut letar villagern efter en likadan inom så här många rutor. */
 export const RETASK_RADIUS = 7;
+/**
+ * Smart auto-samlingsplats (stadshus): nya villagers letar fyndigheter av vald resurs inom så här
+ * många rutor från stadshuset, och hoppar över fyndigheter med en synlig fiendesoldat inom AUTO_RALLY_DANGER.
+ */
+export const AUTO_RALLY_RADIUS = 14;
+export const AUTO_RALLY_DANGER = 6;
 /**
  * Val av nästa fyndighet (när en tar slut, när flera får samma order, efter bygge av avlämning):
  * poäng = avstånd fyndighet→närmaste avlämning + vikt × avstånd villager→fyndighet

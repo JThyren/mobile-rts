@@ -5,7 +5,7 @@ import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './pathfinding';
 import {
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
-  NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, START_STOCK, RESOURCE_KINDS, canAfford,
+  NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats,
@@ -72,7 +72,9 @@ export interface ResourceNode {
 /** Händelser som gränssnittet kan visa (t.ex. "+10" vid avlämning). Töms av den som läser. */
 export type SimEvent =
   | { type: 'dropoff'; owner: number; kind: ResourceKind; amount: number; x: number; z: number }
-  | { type: 'depleted'; nodeId: number };
+  | { type: 'depleted'; nodeId: number }
+  /** Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står vid stadshuset. */
+  | { type: 'autoRallyMiss'; owner: number; resource: ResourceKind; x: number; z: number };
 
 /** En byggnad man kan söka skydd i: stadshuset (negativt id) eller ett färdigt torn (byggnadens id). */
 export interface Shelter {
@@ -99,7 +101,12 @@ export interface ProducerState {
   queue: QueueItem[];
   /** Sekunder som gått på det första i kön. */
   progress: number;
+  /** Manuell samlingsplats (punkt eller fyndighet). Skriver över auto-samlingsplatsen. */
   rally: Rally | null;
+  /** Auto-produktion (stadshus): en villager i taget så länge det finns mat och plats. */
+  auto: boolean;
+  /** Smart auto-samlingsplats (stadshus): nya villagers samlar närmaste säkra fyndighet av sorten. */
+  autoRally: ResourceKind | null;
 }
 
 /** En byggnad eller ett stadshus som kan producera. */
@@ -159,7 +166,9 @@ export type Command =
   | { type: 'research'; unitIds: number[]; owner: number; producerId: number; tech: TechId }
   | { type: 'cancelQueue'; unitIds: number[]; owner: number; producerId: number; index: number }
   | { type: 'setRally'; unitIds: number[]; owner: number; producerId: number; x: number; z: number; nodeId: number | null }
-  | { type: 'trade'; unitIds: number[]; owner: number; resource: Tradeable; action: 'buy' | 'sell' };
+  | { type: 'trade'; unitIds: number[]; owner: number; resource: Tradeable; action: 'buy' | 'sell' }
+  | { type: 'setAuto'; unitIds: number[]; owner: number; producerId: number; on: boolean }
+  | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null };
 
 const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
@@ -252,7 +261,25 @@ export class World {
 
   /** Kö och samlingsplats (tom om inget beställts). */
   queueOf(id: number): ProducerState {
-    return this.production.get(id) ?? { queue: [], progress: 0, rally: null };
+    return this.production.get(id) ?? { queue: [], progress: 0, rally: null, auto: false, autoRally: null };
+  }
+
+  /** Spelarens stadshus (som producenter). */
+  townCenters(owner: number): Producer[] {
+    return this.producers().filter((p) => p.kind === 'townCenter' && p.owner === owner);
+  }
+
+  /**
+   * Fyndigheten som nästa villager från stadshuset skulle gå till med auto-samlingsplatsen
+   * (för rally-linjen). Samma val som när villagern kommer ut.
+   */
+  autoRallyNode(producerId: number): ResourceNode | undefined {
+    const p = this.producerById(producerId);
+    const st = this.production.get(producerId);
+    if (!p || !st || !st.autoRally || st.rally) return undefined;
+    const cx = p.tx + p.size / 2;
+    const cz = p.tz + p.size / 2;
+    return this.pickAutoRallyNode({ owner: p.owner, x: cx, z: cz + p.size / 2 + 0.6 }, st.autoRally, cx, cz);
   }
 
   /** Befolkning: alla levande egna enheter (också de i skydd). */
@@ -334,7 +361,8 @@ export class World {
       .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null);
     const unitless =
       cmd.type === 'place' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' ||
-      cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade';
+      cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade' ||
+      cmd.type === 'setAuto' || cmd.type === 'setAutoRally';
     if (units.length === 0 && !unitless) return;
 
     switch (cmd.type) {
@@ -433,7 +461,24 @@ export class World {
       case 'setRally': {
         const p = this.producerById(cmd.producerId);
         if (!p || p.owner !== cmd.owner) return;
-        this.stateOf(p.id).rally = { x: cmd.x, z: cmd.z, nodeId: cmd.nodeId };
+        const st = this.stateOf(p.id);
+        st.rally = { x: cmd.x, z: cmd.z, nodeId: cmd.nodeId };
+        st.autoRally = null;
+        break;
+      }
+      case 'setAuto': {
+        const p = this.producerById(cmd.producerId);
+        if (!p || p.owner !== cmd.owner || p.kind !== 'townCenter') return;
+        this.stateOf(p.id).auto = cmd.on;
+        break;
+      }
+      case 'setAutoRally': {
+        const p = this.producerById(cmd.producerId);
+        if (!p || p.owner !== cmd.owner || p.kind !== 'townCenter') return;
+        const st = this.stateOf(p.id);
+        st.autoRally = cmd.resource;
+        // Ett resursval tar bort den manuella samlingsplatsen (och "ingen" tar bort båda).
+        st.rally = null;
         break;
       }
       case 'trade':
@@ -852,7 +897,15 @@ export class World {
    * Bästa fyndigheten av en sort inom radien från (x, z), för villager u: nära en avlämning,
    * inte för långt att gå och utan trängsel (se GATHER_* i defs). Bara fyndigheter med en fri sida.
    */
-  private pickNode(u: Unit, kind: NodeKind, x: number, z: number, radius: number, exclude = -1): ResourceNode | undefined {
+  private pickNode(
+    u: { owner: number; x: number; z: number },
+    kind: NodeKind,
+    x: number,
+    z: number,
+    radius: number,
+    exclude = -1,
+    accept?: (n: ResourceNode) => boolean,
+  ): ResourceNode | undefined {
     const resource = NODE_TYPES[kind].resource;
     const drops: FootprintRect[] = [];
     for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === u.owner) drops.push(o);
@@ -872,7 +925,7 @@ export class World {
     for (let tz = cz - r; tz <= cz + r; tz++) {
       for (let tx = cx - r; tx <= cx + r; tx++) {
         const n = this.nodeAt(tx, tz);
-        if (!n || n.kind !== kind || n.id === exclude) continue;
+        if (!n || n.kind !== kind || n.id === exclude || (accept && !accept(n))) continue;
         const p = { x: tx + 0.5, z: tz + 0.5 };
         if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius * radius) continue;
         let dDrop = drops.length ? Infinity : 0;
@@ -977,7 +1030,7 @@ export class World {
   private stateOf(id: number): ProducerState {
     let st = this.production.get(id);
     if (!st) {
-      st = { queue: [], progress: 0, rally: null };
+      st = { queue: [], progress: 0, rally: null, auto: false, autoRally: null };
       this.production.set(id, st);
     }
     return st;
@@ -999,10 +1052,15 @@ export class World {
 
   private updateProduction(dt: number): void {
     for (const [id, st] of this.production) {
-      const item = st.queue[0];
-      if (!item) continue;
       const p = this.producerById(id);
       if (!p || !p.done) continue;
+      // Auto-produktion: en villager i taget när kön är tom, det finns plats och maten räcker.
+      // (Bara en åt gången så att resurserna inte låses i kön.)
+      if (st.auto && st.queue.length === 0 && p.kind === 'townCenter' && this.popUsed(p.owner) < this.popCap(p.owner)) {
+        this.enqueue(p, { unit: 'villager' }, UNIT_TYPES.villager.cost);
+      }
+      const item = st.queue[0];
+      if (!item) continue;
       // Fullt i befolkningen: enheten väntar (forskning går ändå).
       if (item.unit && this.popUsed(p.owner) >= this.popCap(p.owner)) continue;
       st.progress += dt;
@@ -1034,6 +1092,13 @@ export class World {
     if (!t) return;
     const u = this.spawnUnit(kind, p.owner, t.x + 0.5, t.z + 0.5);
     u.facing = Math.atan2(ax, az);
+    if (!r && kind === 'villager' && st.autoRally) {
+      // Smart auto-samlingsplats: närmaste säkra fyndighet av vald sort, nära en avlämning.
+      const n = this.pickAutoRallyNode(u, st.autoRally, cx, cz);
+      if (n) this.startOrder(u, { type: 'gather', nodeId: n.id, phase: 'go' });
+      else this.events.push({ type: 'autoRallyMiss', owner: p.owner, resource: st.autoRally, x: u.x, z: u.z });
+      return;
+    }
     if (!r) return;
     const n = r.nodeId !== null ? this.nodes[r.nodeId] : null;
     if (kind === 'villager' && n) {
@@ -1044,6 +1109,33 @@ export class World {
       }
     }
     this.startOrder(u, { type: 'move', x: r.x, z: r.z, attackMove: false });
+  }
+
+  /**
+   * Bästa fyndigheten av en resurs inom AUTO_RALLY_RADIUS från stadshuset, utan synliga fiendesoldater
+   * inom AUTO_RALLY_DANGER rutor ("säker radie").
+   */
+  private pickAutoRallyNode(u: { owner: number; x: number; z: number }, res: ResourceKind, cx: number, cz: number): ResourceNode | undefined {
+    const threats = this.units.filter(
+      (e) => e.owner !== u.owner && e.kind !== 'dummy' && isMilitary(e.kind) && e.garrisonedIn === null && e.hp > 0 && this.visibleTo(u.owner, e.x, e.z),
+    );
+    const safe = (n: ResourceNode) => {
+      const p = { x: n.tx + 0.5, z: n.tz + 0.5 };
+      return !threats.some((e) => dist(e, p) <= AUTO_RALLY_DANGER);
+    };
+    let best: ResourceNode | undefined;
+    let bd = Infinity;
+    for (const nk of Object.keys(NODE_TYPES) as NodeKind[]) {
+      if (NODE_TYPES[nk].resource !== res) continue;
+      const n = this.pickNode(u, nk, cx, cz, AUTO_RALLY_RADIUS, -1, safe);
+      if (!n) continue;
+      const d = (n.tx + 0.5 - cx) ** 2 + (n.tz + 0.5 - cz) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = n;
+      }
+    }
+    return best;
   }
 
   // ---------- Marknaden ----------
