@@ -462,8 +462,9 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   mine: { name: 'Gruvläger', category: 'eco', size: 2, buildTime: 12, icon: '⛏️', cost: { wood: 100 }, dropoff: ['gold', 'stone'] },
   market: { name: 'Marknad', category: 'eco', size: 3, buildTime: 20, icon: '⚖️', cost: { wood: 175 }, age: 'feudal' },
   barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: '⚔️', cost: { wood: 175 } },
-  archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 175 }, age: 'feudal' },
-  stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 175 }, age: 'feudal' },
+  // Som i AoE2: skyttebana och stall kräver en färdig kasern.
+  archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
+  stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
   blacksmith: { name: 'Smedja', category: 'mil', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 }, age: 'feudal' },
   tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 35, stone: 125 }, sight: 8, age: 'feudal' },
 };

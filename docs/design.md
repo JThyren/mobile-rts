@@ -198,7 +198,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Borgtiden (III) | 800 mat · 200 guld | 80 s | 2 av: skyttebana, stall, smedja, marknad |
 | Imperietiden (IV) | 1000 mat · 800 guld | 95 s | 2 av borgtidens byggnader (borg, kloster, universitet, belägringsverkstad) – **finns inte än**, så låst ("kommer senare") |
 
-- **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana, stall, smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare, linjeuppgraderingarna i kasern/skyttebana/stall och smedjans andra nivå (se *Borgtiden* nedan).
+- **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana och stall (**kräver en färdig kasern**, som i AoE2 – ägarens önskan; knappen visar "🔒 Kasern" och placeringen vägras), smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare, linjeuppgraderingarna i kasern/skyttebana/stall och smedjans andra nivå (se *Borgtiden* nedan).
 - **Låsta knappar** är grå med 🔒 och vad som saknas under namnet ("🔒 Feodaltiden", "🔒 Kvarn", "🔒 1/2 byggn."). Ett tryck visar en rad överst, t.ex. "Skyttebana: kräver feodaltiden".
 - **Texter:** "Du har avancerat till feodaltiden!" som stor banderoll (tid i ⚙ Match). Under minikartan: "Mörka tiden · 3:12", och medan nästa epok forskas "Mörka tiden → Feodaltiden 45 % · 3:12" med en stapel. Klar uppgradering: "🛒 Skottkärra klar".
 - **Ekonomiuppgraderingar** (kostnader och effekter som AoE2):
