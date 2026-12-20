@@ -1,6 +1,6 @@
 // Enhets- och byggnadsdata. Egna namn och siffror – bara platshållare för prototypen.
 
-export type UnitKind = 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'dummy';
+export type UnitKind = 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'knight' | 'dummy';
 
 /** Klass styr bonusskada och vilka uppgraderingar som gäller. */
 export type UnitClass = 'villager' | 'infantry' | 'archer' | 'cavalry' | 'dummy';
@@ -79,6 +79,12 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 3, attackType: 'melee', range: 0.3, cooldown: 2, armor: { melee: 0, pierce: 2 },
     aggro: 6, sight: 8, cost: { food: 80 }, trainTime: 15, age: 'dark',
   },
+  // Tunga ryttarlinjen: dyr, tålig och slår hårt. Kontras av spjutbärare (+14 mot ryttare).
+  knight: {
+    name: 'Pansarryttare', plural: 'pansarryttare', icon: '🏇', class: 'cavalry', hp: 100, speed: 3.3, radius: 0.4,
+    damage: 10, attackType: 'melee', range: 0.3, cooldown: 1.8, armor: { melee: 2, pierce: 2 },
+    aggro: 6, sight: 5, cost: { food: 60, gold: 75 }, trainTime: 24, age: 'castle',
+  },
   dummy: {
     name: 'Träningsdocka', plural: 'träningsdockor', icon: '🪆', class: 'dummy', hp: 120, speed: 0, radius: 0.32,
     damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
@@ -99,7 +105,7 @@ export const TRAINS: Partial<Record<ProducerKind, UnitKind[]>> = {
   townCenter: ['villager'],
   barracks: ['swordsman', 'spearman'],
   archery: ['archer', 'skirmisher'],
-  stable: ['scout'],
+  stable: ['scout', 'knight'],
 };
 
 /** Högst så många saker i en byggnads kö. */

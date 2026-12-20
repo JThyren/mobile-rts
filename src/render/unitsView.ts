@@ -55,6 +55,16 @@ const GEO = {
   javelinHand: new THREE.CylinderGeometry(0.014, 0.014, 0.62, 4).rotateX(-0.5).translate(0.2, 0.55, 0.1),
   javelinBack: new THREE.CylinderGeometry(0.012, 0.012, 0.55, 4).rotateZ(0.3).translate(0.05, 0.5, -0.17),
   buckler: new THREE.CylinderGeometry(0.13, 0.13, 0.035, 8).rotateZ(Math.PI / 2).translate(-0.2, 0.32, 0.06),
+  // Pansarryttare.
+  caparison: new THREE.BoxGeometry(0.33, 0.2, 0.7).translate(0, 0.36, 0),
+  chanfron: new THREE.BoxGeometry(0.15, 0.1, 0.2).translate(0, 0.84, 0.47),
+  kRider: new THREE.CylinderGeometry(0.12, 0.15, 0.32, 6).translate(0, 0.73, -0.04),
+  kTabard: new THREE.BoxGeometry(0.2, 0.2, 0.26).translate(0, 0.68, -0.04),
+  greatHelm: new THREE.CylinderGeometry(0.105, 0.11, 0.17, 6).translate(0, 0.98, -0.04),
+  plume: new THREE.ConeGeometry(0.05, 0.16, 4).translate(0, 1.14, -0.06),
+  kLance: new THREE.CylinderGeometry(0.02, 0.025, 1.3, 5).rotateX(1.35).translate(0.18, 0.85, 0.32),
+  kLanceTip: new THREE.ConeGeometry(0.035, 0.14, 4).rotateX(1.35 - Math.PI).translate(0.18, 0.99, 0.97),
+  kShield: new THREE.BoxGeometry(0.04, 0.3, 0.2).translate(-0.17, 0.72, 0.0),
   /** Kastspjut i luften. */
   javelin: new THREE.CylinderGeometry(0.018, 0.018, 0.6, 4).rotateX(Math.PI / 2),
   /** Pil i luften. */
@@ -81,6 +91,7 @@ const MAT = {
   straw: lambert(0xd9c27a),
   post: lambert(PALETTE.woodDark),
   horse: lambert(0x8a5a3a),
+  horseDark: lambert(0x4a3424),
   mane: lambert(0x3b2a1e),
   leather: lambert(0x7a5634),
   arrow: lambert(0x5a4632),
@@ -366,7 +377,7 @@ export class UnitsView {
 }
 
 /** Hälsostapelns höjd per enhetstyp. */
-const BAR_Y: Record<UnitKind, number> = { villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, dummy: 1.05 };
+const BAR_Y: Record<UnitKind, number> = { villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, knight: 1.5, dummy: 1.05 };
 
 function createUnit(kind: UnitKind, owner: number): UnitObj {
   const root = new THREE.Group();
@@ -413,24 +424,44 @@ function createUnit(kind: UnitKind, owner: number): UnitObj {
     add(GEO.javelinBack, MAT.tool);
     add(GEO.javelinBack.clone().translate(0.07, 0, 0), MAT.tool);
     add(GEO.buckler, MAT.straw);
-  } else if (kind === 'scout') {
-    add(GEO.horseBody, MAT.horse);
-    add(GEO.horseNeck, MAT.horse);
-    add(GEO.horseHead, MAT.horse);
+  } else if (kind === 'scout' || kind === 'knight') {
+    const horse = kind === 'knight' ? MAT.horseDark : MAT.horse;
+    add(GEO.horseBody, horse);
+    add(GEO.horseNeck, horse);
+    add(GEO.horseHead, horse);
     add(GEO.horseTail, MAT.mane);
     for (const [x, z] of [[-0.09, 0.24], [0.09, 0.24], [-0.09, -0.24], [0.09, -0.24]]) {
-      const leg = new THREE.Mesh(GEO.horseLeg, MAT.horse);
+      const leg = new THREE.Mesh(GEO.horseLeg, horse);
       leg.position.set(x, 0, z);
       leg.castShadow = true;
       leg.userData.leg = true;
       body.add(leg);
     }
+  }
+  if (kind === 'knight') {
+    // Pansarryttare: täcke i lagfärg över hästen, ryttare i plåt med tunnhjälm, plym, lång lans och sköld.
+    add(GEO.caparison, team);
+    add(GEO.chanfron, MAT.metal);
+    add(GEO.kRider, MAT.metal);
+    add(GEO.kTabard, team);
+    add(GEO.riderHead, MAT.skin);
+    add(GEO.greatHelm, MAT.metal);
+    add(GEO.plume, team);
+    add(GEO.kLance, MAT.tool);
+    add(GEO.kLanceTip, MAT.metal);
+    add(GEO.kShield, team);
+    // Lite större än spejaren (kroppens skala används av animationerna, så delarna skalas var för sig).
+    for (const c of body.children) {
+      c.scale.multiplyScalar(1.12);
+      c.position.multiplyScalar(1.12);
+    }
+  } else if (kind === 'scout') {
     add(GEO.saddle, team);
     add(GEO.rider, team);
     add(GEO.riderHead, MAT.skin);
     add(GEO.riderHelm, MAT.metal);
     add(GEO.lance, MAT.tool);
-  } else {
+  } else if (kind === 'dummy') {
     add(GEO.dPost, MAT.post);
     add(GEO.dBody, MAT.straw);
     add(GEO.dHead, MAT.straw);
