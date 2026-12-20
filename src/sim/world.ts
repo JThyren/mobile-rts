@@ -10,7 +10,7 @@ import {
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
-  TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats, upgradedKind, baseKind,
+  TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, TEST_STOCK, unitStats, upgradedKind, baseKind,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
   type Age, type GameMode,
   isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH, TREE_FELL_HITS, TREE_CHOP_SECONDS, TREE_STANDING_PENALTY, LONE_TREE_MAX, WALL_MAX_TILES, RELIC_GOLD_PER_SECOND, RELIC_PICKUP_REACH,
@@ -147,7 +147,8 @@ export interface Shelter {
 }
 
 /** En sak i en byggnads kö: en enhet att träna eller en uppgradering att forska fram. */
-export type QueueItem = { unit: UnitKind; tech?: undefined } | { tech: TechId; unit?: undefined };
+/** auto = lagt i kön av stadshusets auto-produktion (går i vanlig takt även i testläget). */
+export type QueueItem = ({ unit: UnitKind; tech?: undefined } | { tech: TechId; unit?: undefined }) & { auto?: boolean };
 
 /** Samlingsplats för nya enheter: en punkt, eller en fyndighet (villagers börjar samla där). */
 export interface Rally {
@@ -324,6 +325,12 @@ export class World {
   readonly relics: Relic[];
   /** Reliker: guld per sekund och relik i ett kloster, och om munken själv bär reliken till klostret. */
   relicTuning = { goldPerSecond: RELIC_GOLD_PER_SECOND, autoDeliver: true };
+  /**
+   * Testläget (bara spelare 0): oändliga resurser och befolkning, direkt träning/forskning, direkt
+   * bygge och inga byggnadskrav. null = vanlig match. Sätts från inställningarna varje bildruta.
+   */
+  cheats: { resources: boolean; instant: boolean; build: boolean; noReqs: boolean } | null = null;
+
   /** Rutnät per ägare (samma rutor, men ägarens öppna portar går att passera). */
   private readonly ownerGrids: Grid[] = [];
   /** Rutor där det står en port (uppdateras varje tick). */
@@ -538,6 +545,7 @@ export class World {
   }
 
   popCap(owner: number): number {
+    if (this.cheat(owner, 'resources')) return POP_MAX;
     let cap = 0;
     const perTc = this.popTuning.townCenter + (this.mode === 'sandbox' ? SANDBOX_POP_BONUS : 0);
     for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === owner) cap += perTc;
@@ -546,6 +554,11 @@ export class World {
   }
 
   // ---------- Epoker och lås ----------
+
+  /** Gäller testlägets fusk för spelaren (bara spelare 0)? */
+  cheat(owner: number, what: 'resources' | 'instant' | 'build' | 'noReqs'): boolean {
+    return owner === 0 && !!this.cheats?.[what];
+  }
 
   /** Har spelaren nått epoken? */
   hasAge(owner: number, age: Age | undefined): boolean {
@@ -585,6 +598,7 @@ export class World {
       const prev = AGES[ageIndex(t.advance) - 1];
       if (this.age[owner] !== prev) return this.hasAge(owner, t.advance) ? 'Redan där' : `Kräver ${AGE_INFO[prev].name.toLowerCase()}`;
       const { have, need } = this.ageUpBuildings(owner);
+      if (this.cheat(owner, 'noReqs')) return null;
       if (AGE_UP_BUILDINGS[prev].length === 0) return `Kräver ${need} byggnader från ${AGE_INFO[prev].name.toLowerCase()} (kommer senare)`;
       if (have < need) return `Kräver ${need} byggnader från ${AGE_INFO[prev].name.toLowerCase()} (${have}/${need})`;
       return null;
@@ -755,6 +769,7 @@ export class World {
   /** Finns byggnaden som krävs (t.ex. kvarn för åker), färdig? */
   hasRequirement(owner: number, kind: BuildingKind): boolean {
     const req = BUILDING_TYPES[kind].requires;
+    if (this.cheat(owner, 'noReqs')) return true;
     return !req || this.buildings.some((b) => b.owner === owner && b.kind === req && b.progress >= 1);
   }
 
@@ -1024,6 +1039,7 @@ export class World {
 
   tick(dt = TICK_SECONDS): void {
     this.time += dt;
+    if (this.cheat(0, 'resources')) for (const k of RESOURCE_KINDS) this.stock[0][k] = Math.max(this.stock[0][k], TEST_STOCK);
     this.ticks++;
     for (const u of this.units) {
       u.px = u.x;
@@ -1170,6 +1186,8 @@ export class World {
       ...(axis ? { gateAxis: axis } : {}),
     };
     this.clearFelledUnder(b.tx, b.tz, b.size);
+    // Testläget: färdig direkt.
+    if (this.cheat(0, 'build')) b.progress = 1;
     this.buildings.push(b);
     this.blockFootprint(b);
     return b;
@@ -2305,7 +2323,7 @@ export class World {
       // Auto-produktion: en villager i taget när kön är tom, det finns plats och maten räcker.
       // (Bara en åt gången så att resurserna inte låses i kön.)
       if (st.auto && st.queue.length === 0 && p.kind === 'townCenter' && this.popUsed(p.owner) < this.popCap(p.owner)) {
-        this.enqueue(p, { unit: 'villager' }, UNIT_TYPES.villager.cost);
+        this.enqueue(p, { unit: 'villager', auto: true }, UNIT_TYPES.villager.cost);
       }
       const item = st.queue[0];
       if (!item) continue;
@@ -2313,6 +2331,10 @@ export class World {
       if (item.unit && this.popUsed(p.owner) >= this.popCap(p.owner)) continue;
       st.progress += dt * this.tuning.train;
       const time = item.unit ? UNIT_TYPES[this.trainKind(p.owner, item.unit)].trainTime : TECHS[item.tech!].time;
+      // Testläget: klart direkt (en sak per tick). Auto-produktionen går i vanlig takt – annars
+      // fylls kartan med villagers på några sekunder.
+      // Står något eget i kön bakom auto-villagern blir den också klar direkt.
+      if (this.cheat(p.owner, 'instant') && (!item.auto || st.queue.some((q) => !q.auto))) st.progress = time;
       if (st.progress < time) continue;
       st.queue.shift();
       st.progress = 0;

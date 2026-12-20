@@ -107,6 +107,8 @@ export const SETTINGS = [
   },
   { key: 'thumbTapSelect', section: 'Markering', label: 'Korshårsläget: tryck på enhet/byggnad markerar (båda tummarna)', type: 'toggle', default: true, help: 'Ett snabbt tryck rakt på en egen enhet eller byggnad markerar den, både på box-ytan och joystickytan (med villagers markerade gäller tryck på ofärdiga byggen och åkrar villagerna). Dubbeltryck markerar alla av samma sort på skärmen. Annars gäller ytornas vanliga tryck.' },
   { key: 'crosshairOnlyUnits', section: 'Markering', label: 'Korshårsläget: enheter markeras bara med korshåret', type: 'toggle', default: true, help: 'Tryck på kartan eller med tummarna markerar aldrig en enhet som råkar ligga under fingret – bara korshåret markerar enheter (tryck på box- eller joystickytan, eller box). Byggnader under tummen markeras fortfarande om tumtrycket är på. Av = som förut.' },
+  { key: 'queueButton', section: 'Markering', label: 'Kö-knapp (⇧ som shift)', type: 'toggle', default: true, help: 'En liten ⇧ Kö-knapp vid vänster kant medan enheter är markerade. Tryck = kö på (lyser): ordrar och byggen läggs sist i kön, som med shift i AoE2. Tryck igen = av. Slås av när markeringen försvinner.' },
+  { key: 'queueButtonSize', section: 'Markering', label: 'Kö-knappens storlek', type: 'range', min: 30, max: 64, step: 2, default: 40, unit: 'px' },
   { key: 'deselectButton', section: 'Markering', label: 'Stor avmarkera-knapp', type: 'toggle', default: true, help: 'En stor ⊘-knapp vid vänster kant medan något är markerat.' },
   { key: 'deselectSize', section: 'Markering', label: 'Avmarkera-knappens storlek', type: 'range', min: 44, max: 96, step: 2, default: 64, unit: 'px' },
   { key: 'deselectY', section: 'Markering', label: 'Avmarkera-knappens höjd', type: 'range', min: 0.15, max: 0.85, step: 0.01, default: 0.35, help: 'Andel av skärmens höjd, räknat uppifrån (mitten av knappen).' },
@@ -231,6 +233,7 @@ export const SETTINGS = [
     options: [
       { value: 'match', label: 'Match: mörka tiden, 3 villagers och spejare (som AoE2)' },
       { value: 'sandbox', label: 'Sandlåda: armé, träningsdockor, borgtiden' },
+      { value: 'test', label: 'Testläge: som en match, men oändliga resurser och allt går direkt' },
     ],
     help: 'Byter du läge startar en ny match. Ingen motståndar-AI än – fiendens bas finns på kartan men står still.',
   },
@@ -243,6 +246,11 @@ export const SETTINGS = [
     ],
     help: 'Byggnader kan bara placeras på mark du har utforskat. Fiender och djur syns bara där någon av dina enheter eller byggnader ser.',
   },
+  // --- Testläge (gäller bara spelläget Testläge) ---
+  { key: 'testResources', section: 'Testläge', label: 'Oändliga resurser och befolkning', type: 'toggle', default: true, help: 'Bara i spelläget Testläge: 99 999 av allt hela tiden och befolkningstak 200.' },
+  { key: 'testInstant', section: 'Testläge', label: 'Direkt träning och forskning', type: 'toggle', default: true, help: 'Enheter, uppgraderingar och epoker blir klara direkt (en i taget i kön).' },
+  { key: 'testBuild', section: 'Testläge', label: 'Direkt bygge', type: 'toggle', default: true, help: 'Byggnader och murar är färdiga när de placeras. Stäng av för att testa själva byggandet.' },
+  { key: 'testNoReqs', section: 'Testläge', label: 'Inga byggnadskrav', type: 'toggle', default: true, help: 'Epokerna kräver inga byggnader och t.ex. skyttebanan kräver ingen kasern. Epoklåsen finns kvar – avancera i stadshuset (det går direkt).' },
   { key: 'ageBannerTime', section: 'Match', label: 'Epok-banderoll', type: 'range', min: 1, max: 8, step: 0.5, default: 4, unit: 's' },
   { key: 'housePop', section: 'Match', label: 'Befolkning per hus', type: 'range', min: 1, max: 15, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: ett hus ger plats för 5 (taket är 200).' },
   { key: 'tcPop', section: 'Match', label: 'Befolkning per stadshus', type: 'range', min: 0, max: 20, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: stadshuset ger plats för 5. Sandlådan ger 10 extra.' },

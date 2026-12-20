@@ -1036,6 +1036,9 @@ body {
 .thumb-btn .label { font-size: 10px; font-weight: 700; line-height: 1; }
 .deselect-btn { background: rgba(255, 238, 232, 0.85); }
 .deselect-btn:active { background: #e8a090; }
+.queue-btn { background: rgba(240, 244, 255, 0.82); }
+.queue-btn .label { font-size: 9px; }
+.queue-btn.on { background: #ffd34d; box-shadow: 0 0 0 3px rgba(255, 211, 77, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3); }
 
 /* --- Minikarta --- */
 .minimap {

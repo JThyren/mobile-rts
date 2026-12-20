@@ -63,12 +63,13 @@ let seeding = false;
  * ny karta och ny startplats varje gång). Fröet skrivs in i inställningarna så att det syns.
  */
 const newWorld = (fresh = true): World => {
-  if (fresh && settings.randomMap && settings.gameMode === 'match') {
+  if (fresh && settings.randomMap && settings.gameMode !== 'sandbox') {
     seeding = true;
     setSetting('mapSeed', 1 + Math.floor(Math.random() * 99999));
     seeding = false;
   }
-  const w = new World(settings.mapSeed, settings.gameMode as GameMode, settings.mapSize);
+  // Testläget är en vanlig match med fusk (world.cheats sätts varje bildruta).
+  const w = new World(settings.mapSeed, (settings.gameMode === 'test' ? 'match' : settings.gameMode) as GameMode, settings.mapSize);
   w.reveal[0] = settings.revealMap as RevealMode;
   w.updateVisibility();
   return w;
@@ -360,6 +361,9 @@ function frame(): void {
   world.treeTuning.loneMax = settings.loneTreeMax;
   world.relicTuning.goldPerSecond = settings.relicGold;
   world.relicTuning.autoDeliver = settings.relicAutoDeliver;
+  world.cheats = settings.gameMode === 'test'
+    ? { resources: settings.testResources, instant: settings.testInstant, build: settings.testBuild, noReqs: settings.testNoReqs }
+    : null;
   world.popTuning.house = settings.housePop;
   world.popTuning.townCenter = settings.tcPop;
   while (simAcc >= TICK_SECONDS) {
@@ -414,7 +418,7 @@ function frame(): void {
   resourceBar.update(world.stock[0], ctrl.pop());
   const ageRes = world.ageResearch(0);
   resourceBar.updateAge(
-    AGE_INFO[world.age[0]].name,
+    (settings.gameMode === 'test' ? '🧪 Test · ' : '') + AGE_INFO[world.age[0]].name,
     world.time,
     ageRes ? { name: TECHS[ageRes.tech].name, progress: ageRes.progress } : undefined,
     settings.minimap,

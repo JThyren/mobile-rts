@@ -97,7 +97,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - Tryck på box-ytan (vänster) = order när något är markerat (standard), så att båda tummarna kan trycka *Gå*.
 - Kvittens: kort vibration + markering på marken.
 - **Direkta tryck på kartan** finns som alternativ: tryck på egen enhet = markera, annars order dit.
-- ~~Kö-knapp (som shift i AoE2)~~ – **borttagen**. Ägaren tyckte inte om den (den låg där vänster tumme trycker). Själva kön finns kvar i simuleringen (byggare som placerar flera byggnader köar dem, köade mål ritas med gula prickar), men det finns ingen knapp för att köa ordrar. Ny idé får komma senare om behovet finns.
+- **⇧ Kö-knapp (som shift i AoE2) – tillbaka, liten** (ägarens önskan). Den gamla kö-knappen togs bort för att den låg där vänster tumme trycker; nu är den en liten rund knapp (40 px, ⚙ Markering) tätt mot vänster kant, under ⊘ Avmarkera (eller bredvid den om det inte finns plats). Syns bara medan enheter är markerade. **Tryck = kö på** (knappen lyser gult): ordrar, insamling, byggen och placeringar läggs sist i enheternas kö, och köade mål ritas med gula prickar. Tryck igen = av. Slås av av sig själv när markeringen försvinner. Den är en växel och inte en hållknapp, eftersom båda tummarna behövs för att ge ordrar.
 - Senare: formationsriktning (dra efter order), "klibbigt" korshår (svag sikthjälp).
 
 ### Ergonomi och layout
@@ -189,6 +189,15 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
   - skydd som skjuter pilar.
 - **Lagfärger** får inte krocka med resursfärgerna. Prototypen använder blå och lila.
 - Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
+
+### Testläge (byggt – ägarens önskan)
+- För att testa ny mekanik utan att spela igenom en match: ⚙ → Match → Spelläge → **Testläge**. Det är en vanlig match (samma karta, start och dimma) där spelare 0 fuskar. Under minikartan står "🧪 Test · …".
+- Vad som fuskas, var för sig i ⚙ → **Testläge** (alla på från start):
+  - **Oändliga resurser och befolkning:** 99 999 av allt hela tiden, befolkningstak 200.
+  - **Direkt träning och forskning:** det man lägger i kön blir klart direkt (en sak per tick), även epokerna – mörka tiden till imperietiden på några tryck. Stadshusets auto-produktion går i vanlig takt (annars fylls kartan med villagers), men står något eget i kön bakom auto-villagern blir den också klar direkt.
+  - **Direkt bygge:** byggnader, murar och portar är färdiga när de placeras. Stäng av för att testa själva byggandet.
+  - **Inga byggnadskrav:** epokerna kräver inga byggnader och t.ex. skyttebanan kräver ingen kasern. Epoklåsen finns kvar.
+- Simuleringen får fusket som `world.cheats` (från inställningarna varje bildruta) och det gäller bara spelare 0, så den är fortfarande deterministisk.
 
 ### Matchen och epokerna (byggt – som i AoE2)
 ⚙ Match → *Spelläge*: **Match** (standard) eller **Sandlåda** (den gamla starten med armé och träningsdockor, i borgtiden så att allt går att prova, på den gamla testkartan utan dimma och djur). Byter man läge eller trycker 🏁 Ny match börjar en ny match. Med ⚙ Karta → *Ny karta varje match* (standard) får varje match en ny slumpad karta och startplats (se avsnitt 6). Ingen motståndar-AI än: fiendens bas finns med stadshus, 3 villagers och spejare, men de står still (defensiva).

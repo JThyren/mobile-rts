@@ -1391,6 +1391,8 @@ export class Controller {
       if (tc !== undefined) this.selectedBuilding = tc;
     }
     if (this.selectedBuilding !== null && !this.world.producerById(this.selectedBuilding)) this.selectedBuilding = null;
+    // Kö-läget (⇧ Kö) slås av när inga enheter är markerade och inget placeras.
+    if (this.queueHeld && this.selection.size === 0 && !this.ghost) this.queueHeld = false;
     this.updateGhost();
     const now = performance.now();
     this.pings = this.pings.filter((p) => now - p.at < 700);

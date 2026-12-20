@@ -245,6 +245,9 @@ export const AGE_UP_BUILDINGS_NEEDED = 2;
 
 /** Spellägen: match (AoE2-start i mörka tiden) eller sandlåda (armé och dockor, borgtiden). */
 export type GameMode = 'match' | 'sandbox';
+
+/** Resurser i testläget (fylls på varje tick). */
+export const TEST_STOCK = 99999;
 /** Startresurser i en match (AoE2 standard). */
 export const MATCH_START_STOCK: Stock = { food: 200, wood: 200, gold: 100, stone: 200 };
 
