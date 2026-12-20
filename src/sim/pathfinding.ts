@@ -2,9 +2,14 @@
 
 export interface Grid {
   size: number;
-  /** 1 = blockerad ruta. */
+  /** 0 = fri, 1 = blockerad, GATE_OPEN + ägare = öppen port (bara ägarens enheter går igenom). */
   blocked: Uint8Array;
+  /** Vems rutnät det är: ägarens öppna portar går att passera. Saknas = portar blockerar alla. */
+  owner?: number;
 }
+
+/** Värdet för en öppen port i rutnätet är GATE_OPEN + ägaren. */
+export const GATE_OPEN = 2;
 
 export interface Point {
   x: number;
@@ -19,7 +24,10 @@ const DIRS: [number, number, number][] = [
 
 export function isBlocked(grid: Grid, tx: number, tz: number): boolean {
   if (tx < 0 || tz < 0 || tx >= grid.size || tz >= grid.size) return true;
-  return grid.blocked[tz * grid.size + tx] === 1;
+  const v = grid.blocked[tz * grid.size + tx];
+  if (v === 0) return false;
+  if (v === 1) return true;
+  return grid.owner !== v - GATE_OPEN;
 }
 
 /** Närmaste fria ruta (bredden först). */

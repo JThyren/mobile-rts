@@ -259,6 +259,11 @@ interface BuildingObj {
   mask: number;
   /** Markeringsram på marken runt grunden (skapas när byggnaden markeras första gången). */
   sel?: THREE.Mesh;
+  /** Port: dörrarnas gångjärn, järnbommen (låst) och hur öppen den är (0..1). */
+  doors?: THREE.Object3D[];
+  gateBar?: THREE.Object3D;
+  gateOpen?: number;
+  gateTime?: number;
   /** Åker: grödan (växer när den är klar, krymper när den skördas) och jorden. */
   crops?: THREE.Object3D;
   soil?: THREE.Mesh;
@@ -399,7 +404,8 @@ export class UnitsView {
     // Murrutor per ägare, så att varje murbit kan kopplas ihop med sina grannar.
     const size = this.world.map.size;
     const wallAt = new Map<number, number>();
-    for (const b of this.world.buildings) if (BUILDING_TYPES[b.kind].wall) wallAt.set(b.tz * size + b.tx, b.owner);
+    // Portar räknas som mur, så att murbitarna går ända fram till porten.
+    for (const b of this.world.buildings) if (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate) wallAt.set(b.tz * size + b.tx, b.owner);
     const wallMask = (b: Building): number => {
       const at = (x: number, z: number) => x >= 0 && z >= 0 && x < size && z < size && wallAt.get(z * size + x) === b.owner;
       return (at(b.tx + 1, b.tz) ? 1 : 0) | (at(b.tx - 1, b.tz) ? 2 : 0) | (at(b.tx, b.tz + 1) ? 4 : 0) | (at(b.tx, b.tz - 1) ? 8 : 0);
@@ -407,7 +413,7 @@ export class UnitsView {
     for (const b of this.world.buildings) {
       aliveB.add(b.id);
       let o = this.buildings.get(b.id);
-      const mask = BUILDING_TYPES[b.kind].wall ? wallMask(b) : 0;
+      const mask = BUILDING_TYPES[b.kind].wall ? wallMask(b) : BUILDING_TYPES[b.kind].gate ? (b.gateAxis === 'z' ? 1 : 0) : 0;
       if (o && (o.age !== this.world.age[b.owner] || o.mask !== mask)) {
         // Ägaren har avancerat (ny epoks stil) eller muren har fått nya grannar: bygg om modellen.
         this.root.remove(o.root);
@@ -430,6 +436,7 @@ export class UnitsView {
         o.body.scale.y = 0.15 + 0.85 * easeOut(Math.min(1, p / 0.75));
       }
       for (const r of o.roofs) r.visible = p >= 0.75;
+      if (o.doors) this.animateGate(b, o, p, time);
       if (p >= 1) for (const sp of o.spinners) sp.rotation.z = time * 0.9;
       o.body.traverse((c) => {
         const m = c as THREE.Mesh;
@@ -464,6 +471,8 @@ export class UnitsView {
     if (ghost && this.ghostObj) {
       const s = BUILDING_TYPES[ghost.kind].size;
       this.ghostObj.position.set(ghost.tx + s / 2, footprintHeight(this.world, ghost.tx, ghost.tz, s) + 0.02, ghost.tz + s / 2);
+      // Port: vrids längs muren den ställs i.
+      if (BUILDING_TYPES[ghost.kind].gate) this.ghostObj.rotation.y = this.world.gateAxisAt(ghost.tx, ghost.tz, PLAYER) === 'z' ? Math.PI / 2 : 0;
       const mat = ghost.valid ? MAT.ghostOk : MAT.ghostBad;
       this.ghostObj.traverse((c) => {
         if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = mat;
@@ -590,6 +599,23 @@ export class UnitsView {
       const m = t.ok ? MAT.ghostOk : MAT.ghostBad;
       for (const c of g.children) (c as THREE.Mesh).material = m;
     });
+  }
+
+  /** Porten öppnas när egna enheter är nära (färdig och inte låst), annars stängs den. */
+  private animateGate(b: Building, o: BuildingObj, p: number, time: number): void {
+    const cx = b.tx + 0.5;
+    const cz = b.tz + 0.5;
+    const near = p >= 1 && !b.locked && this.world.units.some(
+      (u) => u.owner === b.owner && u.garrisonedIn === null && !u.carcass && u.hp > 0 && Math.abs(u.x - cx) < 1.6 && Math.abs(u.z - cz) < 1.6,
+    );
+    const dt = Math.min(0.1, Math.max(0, time - (o.gateTime ?? time)));
+    o.gateTime = time;
+    const target = near ? 1 : 0;
+    const cur = o.gateOpen ?? 0;
+    o.gateOpen = cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * 3);
+    const a = easeOut(o.gateOpen) * 1.4;
+    for (const d of o.doors!) d.rotation.y = (d.userData.door as number) * -a;
+    if (o.gateBar) o.gateBar.visible = !!b.locked && p >= 1;
   }
 
   private setGhost(kind: BuildingKind | null): void {
@@ -873,9 +899,15 @@ function createBuildingObj(b: Building, age: Age, mask = 0): BuildingObj {
     if (c.userData.roof) roofs.push(c);
     if (c.userData.spin) spinners.push(c);
   });
+  const doors: THREE.Object3D[] = [];
+  let gateBar: THREE.Object3D | undefined;
+  body.traverse((c) => {
+    if (c.userData.door) doors.push(c);
+    if (c.userData.gateBar) gateBar = c;
+  });
   const crops = body.getObjectByName('crops') ?? undefined;
   const soil = (body.getObjectByName('soil') as THREE.Mesh | undefined) ?? undefined;
-  return { root, body, roofs, spinners, bar, crops, soil, age, mask };
+  return { root, body, roofs, spinners, bar, crops, soil, age, mask, ...(doors.length ? { doors, gateBar } : {}) };
 }
 
 const FARM_MAT = {
@@ -1025,12 +1057,12 @@ const MODEL_SCALE: Partial<Record<BuildingKind, number>> = { house: 1.3, mill: 1
 
 /** Höjd över marken för byggets förloppsmätare (och avbryt-knappen bredvid). */
 export function buildBarY(kind: BuildingKind): number {
-  return kind === 'tower' ? 2.7 : kind === 'farm' ? 0.9 : BUILDING_TYPES[kind].wall ? 1.5 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
+  return kind === 'tower' ? 2.7 : kind === 'farm' ? 0.9 : BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
 }
 
 /** Förloppsmätarens skala (bredd = 0.6 × skala). */
 export function buildBarScale(kind: BuildingKind): number {
-  return BUILDING_TYPES[kind].wall ? 1 : Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
+  return BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate ? 1 : Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
 }
 
 const topCache = new Map<string, number>();
@@ -1051,6 +1083,7 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
   const s = BUILDING_TYPES[kind].size;
   if (kind === 'farm') return buildFarmModel(s);
   if (BUILDING_TYPES[kind].wall) return buildWallModel(kind, team, mask);
+  if (BUILDING_TYPES[kind].gate) return buildGateModel(kind, team, mask);
   // Nytt stadshus under bygge: samma modell som stadshusen på kartan (väggarna växer under bygget).
   if (kind === 'townCenter') return buildTownCenter(owner, age, (x) => x);
   const base = new Kit();
@@ -1147,6 +1180,67 @@ function buildWallModel(kind: BuildingKind, team: number, mask: number): THREE.G
     m.userData.finalMat = m.material;
     g.add(m);
   }
+  return g;
+}
+
+// ---------- Portar ----------
+// En ruta. Modellen går längs x (stolpar/torn i båda ändar, dörrar emellan) och vrids när muren går
+// längs z (mask 1). Dörrarna sitter på gångjärn och öppnas när egna enheter kommer nära; en låst port
+// får en järnbom tvärs över (som AoE2:s låsta portar).
+
+function buildGateModel(kind: BuildingKind, team: number, mask: number): THREE.Group {
+  const g = new THREE.Group();
+  const k = new Kit(g);
+  const stone = BUILDING_TYPES[kind].gate === 'stoneWall';
+  const doorColor = stone ? C.door : C.wood;
+  if (stone) {
+    // Två små torn med tinnar, ett valv över öppningen och fanor i lagfärg.
+    // Tornen har spetsiga tak i lagfärg, så att porten syns från alla håll (även från sidan).
+    for (const x of [-0.4, 0.4]) {
+      k.box(0.32, 1.55, 0.54, AGE_STONE, x, -0.1, 0, 'wall');
+      k.box(0.38, 0.1, 0.6, AGE_STONE_DARK, x, 1.45, 0, 'wall');
+      k.cone(0.3, 0.45, 4, team, x, 1.55, 0, 'roof').rotation.y = Math.PI / 4;
+    }
+    k.box(0.56, 0.3, 0.46, AGE_STONE, 0, 0.95, 0, 'wall');
+    k.box(0.22, 0.16, 0.03, team, 0, 1.02, 0.245, 'roof');
+
+  } else {
+    // Två grova stolpar med spetsar och en tvärslå med en vimpel i lagfärg.
+    for (const x of [-0.42, 0.42]) {
+      k.cyl(0.11, 0.12, 1.3, 7, C.trunk, x, -0.1, 0, 'wall');
+      k.cone(0.11, 0.2, 7, C.wood, x, 1.2, 0, 'roof');
+    }
+    const beam = k.cyl(0.07, 0.07, 0.96, 6, C.woodDark, 0, 0.98, 0, 'wall');
+    beam.rotation.z = Math.PI / 2;
+    beam.position.y = 1.02;
+    k.box(0.04, 0.35, 0.04, C.woodDark, 0, 1.05, 0, 'roof');
+    k.box(0.2, 0.13, 0.02, team, 0.11, 1.24, 0, 'roof');
+  }
+  // Dörrarna: var sin halva på ett gångjärn vid stolpen/tornet.
+  const inner = stone ? 0.25 : 0.31;
+  const leafW = inner;
+  const leafH = stone ? 0.95 : 0.9;
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * inner, 0, 0);
+    pivot.userData.door = side;
+    g.add(pivot);
+    const leaf = new Kit(pivot);
+    leaf.box(leafW, leafH, 0.07, doorColor, -side * leafW / 2, -0.05, 0, 'roof');
+    leaf.box(leafW * 0.9, 0.06, 0.09, stone ? C.metal : C.woodDark, -side * leafW / 2, 0.2, 0, 'roof');
+    leaf.box(leafW * 0.9, 0.06, 0.09, stone ? C.metal : C.woodDark, -side * leafW / 2, 0.6, 0, 'roof');
+  }
+  // Järnbom när porten är låst.
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(inner * 2 + 0.1, 0.08, 0.05), mat(0x3a3330));
+  bar.position.set(0, 0.42, 0.08);
+  bar.userData.gateBar = true;
+  bar.visible = false;
+  g.add(bar);
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.05), mat(C.gold));
+  lock.position.set(0, 0.42, 0.11);
+  bar.add(lock);
+  lock.position.set(0, 0, 0.03);
+  if (mask & 1) g.rotation.y = Math.PI / 2;
   return g;
 }
 

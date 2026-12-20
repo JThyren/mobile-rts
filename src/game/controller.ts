@@ -587,6 +587,14 @@ export class Controller {
     return parts.join(' · ');
   }
 
+  /** Markerad port: lås den (ingen går igenom) eller öppna den igen (som i AoE2). */
+  toggleGateLock(): void {
+    const b = this.building();
+    if (!b || !BUILDING_TYPES[b.kind].gate) return;
+    this.issue({ type: 'lockGate', unitIds: [], buildingId: b.id, locked: !b.locked });
+    buzz(8);
+  }
+
   /** Text för markerad byggnad: namn, bygge eller vad som tränas. */
   private structureSummary(): string {
     const p = this.structure();
@@ -594,6 +602,9 @@ export class Controller {
     const { icon, name } = structureLabel(p.kind);
     const b = this.building();
     if (b && b.progress < 1) return `${icon} ${name} – ${b.kind === 'farm' && b.food! < (b.foodMax ?? FARM_FOOD) ? 'sås om' : 'byggs'} ${Math.floor(b.progress * 100)} %`;
+    if (b && BUILDING_TYPES[b.kind].gate) {
+      return `${icon} ${name} – ${b.locked ? '🔒 låst: ingen går igenom' : 'öppen för dina enheter, stängd för fiender'}`;
+    }
     if (b && b.kind === 'farm') {
       const farmer = this.world.farmerOf(b);
       return `${icon} ${name} – ${RESOURCES.food.icon} ${Math.ceil(b.food ?? 0)}/${b.foodMax ?? FARM_FOOD} · ${farmer ? 'odlas' : 'ledig, tryck med en villager markerad'}`;
@@ -1106,8 +1117,8 @@ export class Controller {
     const s = BUILDING_TYPES[g.kind].size;
     g.tx = Math.round(x - s / 2);
     g.tz = Math.round(z - s / 2);
-    // Murar snäpper inte: ändarna ska hamna precis där man siktar.
-    if (settings.ghostSnap && !BUILDING_TYPES[g.kind].wall && !this.world.fits(g.kind, g.tx, g.tz)) {
+    // Murar och portar snäpper inte: de ska hamna precis där man siktar (en port på muren).
+    if (settings.ghostSnap && !BUILDING_TYPES[g.kind].wall && !BUILDING_TYPES[g.kind].gate && !this.world.fits(g.kind, g.tx, g.tz)) {
       const spot = this.snapSpot(g.kind, x, z);
       if (spot) {
         g.tx = spot.tx;
@@ -1176,7 +1187,7 @@ export class Controller {
     // Rutor där det redan står egen mur hoppas över, så att en ny mur kan börja (eller sluta) i en gammal.
     const ownWall = (tx: number, tz: number) => {
       const b = this.world.buildingAtTile(tx, tz);
-      return !!b && b.owner === PLAYER && !!BUILDING_TYPES[b.kind].wall;
+      return !!b && b.owner === PLAYER && !!(BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate);
     };
     const line = g.wallStart ? wallLine(g.wallStart.tx, g.wallStart.tz, g.tx, g.tz) : [{ tx: g.tx, tz: g.tz }];
     const lock = g.missingReq !== null;

@@ -161,7 +161,8 @@ export class ActionBar {
       this.page = null;
     }
     // Antal klara uppgraderingar ingår: en linjeuppgradering byter knappen (långsvärdsman i stället för svärdsman).
-    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}`;
+    // Portens lås byter knappen (🔒 Lås / 🔓 Öppna).
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${this.ctrl.building()?.locked ? 'låst' : ''}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -269,6 +270,10 @@ export class ActionBar {
           ? `${name}: tryck där muren börjar`
           : `${name}: tryck där den slutar · ${n} ${n === 1 ? 'ruta' : 'rutor'} · ${costText(plan?.cost ?? {})}` +
             (plan && plan.count < plan.total ? ` · ${plan.total - plan.count} går inte` : '');
+      } else if (BUILDING_TYPES[g.kind].gate) {
+        // Port: ställs på en egen mur (ersätter murbiten) eller på fri mark.
+        const onWall = !!this.ctrl.world_().ownWallAt(g.tx, g.tz);
+        this.summary.textContent = `${name}: ${onWall ? 'på muren – ersätter murbiten' : 'ställ den i en mur'}${direct ? ', tryck där den ska stå' : ''}`;
       } else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
     } else if (this.deleteArmedAt >= 0) {
       this.summary.textContent = 'Tryck 🗑️ igen för att riva';
@@ -392,6 +397,11 @@ export class ActionBar {
           out.push({ id: 'auto', icon: '🔁', label: 'Auto', action: () => this.ctrl.toggleAuto() });
           // Samlingsplatsen sätts som en Gå-order (tryck på kartan / joysticken med stadshuset markerat).
           // Den smarta auto-samlingsplatsen (📍 välj resurs) är borttagen.
+        }
+        // Port: lås / öppna (som i AoE2).
+        const gb = this.ctrl.building();
+        if (gb && gb.progress >= 1 && BUILDING_TYPES[gb.kind].gate) {
+          out.push({ id: 'gateLock', icon: gb.locked ? '🔓' : '🔒', label: gb.locked ? 'Öppna' : 'Lås', action: () => this.ctrl.toggleGateLock() });
         }
         if (p && (p.kind !== 'townCenter' || !p.done)) out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
         // Öppnad från TC-kortet med enheter markerade: ⊘ stänger bara panelen.

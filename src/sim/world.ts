@@ -3,7 +3,7 @@
 
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
-import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './pathfinding';
+import { findPath, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point } from './pathfinding';
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
@@ -218,6 +218,10 @@ export interface Building {
   food?: number;
   /** Mat i åkern när den såddes (bogträ och tung plog ger mer). */
   foodMax?: number;
+  /** Port: längs vilken axel porten (och muren) går. Man går igenom den tvärs över. */
+  gateAxis?: 'x' | 'z';
+  /** Port: låst = ingen går igenom, inte ens de egna (som i AoE2). */
+  locked?: boolean;
 }
 
 export type Command =
@@ -235,6 +239,8 @@ export type Command =
   | { type: 'gather'; unitIds: number[]; nodeId: number; queue?: boolean }
   | { type: 'setStance'; unitIds: number[]; stance: Stance }
   | { type: 'deleteBuilding'; unitIds: number[]; buildingId: number }
+  /** Lås eller öppna en port. */
+  | { type: 'lockGate'; unitIds: number[]; buildingId: number; locked: boolean }
   | { type: 'train'; unitIds: number[]; owner: number; producerId: number; unit: UnitKind }
   | { type: 'research'; unitIds: number[]; owner: number; producerId: number; tech: TechId }
   | { type: 'cancelQueue'; unitIds: number[]; owner: number; producerId: number; index: number }
@@ -318,6 +324,10 @@ export class World {
   readonly relics: Relic[];
   /** Reliker: guld per sekund och relik i ett kloster, och om munken själv bär reliken till klostret. */
   relicTuning = { goldPerSecond: RELIC_GOLD_PER_SECOND, autoDeliver: true };
+  /** Rutnät per ägare (samma rutor, men ägarens öppna portar går att passera). */
+  private readonly ownerGrids: Grid[] = [];
+  /** Rutor där det står en port (uppdateras varje tick). */
+  private readonly gateTiles = new Set<number>();
   /** Färdiga stadshusbyggen (bygg-id → bygget och stadshusets producent-id). */
   private readonly promotedSites = new Map<number, { site: Building; tcId: number }>();
   /** Fyndigheter, index = index i map.objects (null för stadshusen). */
@@ -688,11 +698,58 @@ export class World {
     const s = BUILDING_TYPES[kind].size;
     // Bara på mark som spelaren har utforskat (som i AoE2).
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (!this.isExplored(owner, x, z)) return false;
+    // En port får ställas på en egen murbit (den ersätts, som i AoE2).
+    if (BUILDING_TYPES[kind].gate && this.ownWallAt(tx, tz, owner)) return true;
     // Åkrar blockerar inte rutnätet, så byggnader kollas också för sig.
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (isBlocked(this.grid, x, z) || this.buildingAtTile(x, z)) return false;
     // Fällda träd går att bygga över bara om de stod för sig själva (inte i en skogsdunge).
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (this.forestStump(this.nodeAt(x, z))) return false;
     return true;
+  }
+
+  /** Egen murbit (palissad eller stenmur, färdig eller inte) på rutan. */
+  ownWallAt(tx: number, tz: number, owner = 0): Building | undefined {
+    const b = this.buildingAtTile(tx, tz);
+    return b && b.owner === owner && BUILDING_TYPES[b.kind].wall ? b : undefined;
+  }
+
+  /**
+   * Åt vilket håll en port på rutan skulle gå: längs muren den sitter i (egna murar och portar
+   * på sidorna). Utan murar runt omkring: längs x.
+   */
+  gateAxisAt(tx: number, tz: number, owner = 0): 'x' | 'z' {
+    const isWall = (x: number, z: number) => {
+      const b = this.buildingAtTile(x, z);
+      return !!b && b.owner === owner && !!(BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate);
+    };
+    const nx = +isWall(tx - 1, tz) + +isWall(tx + 1, tz);
+    const nz = +isWall(tx, tz - 1) + +isWall(tx, tz + 1);
+    return nz > nx ? 'z' : 'x';
+  }
+
+  /** Rutnätet som ägarens enheter går efter: egna öppna portar går att passera. */
+  gridOf(owner: number): Grid {
+    if (owner < 0) return this.grid;
+    let g = this.ownerGrids[owner];
+    if (!g) g = this.ownerGrids[owner] = { size: this.grid.size, blocked: this.grid.blocked, owner };
+    return g;
+  }
+
+  /**
+   * Portarnas rutor i rutnätet: färdig och olåst = öppen för ägaren (GATE_OPEN + ägare), annars
+   * blockerad. Låses en port där någon står flyttas den ut.
+   */
+  private updateGates(): void {
+    this.gateTiles.clear();
+    for (const b of this.buildings) {
+      if (!BUILDING_TYPES[b.kind].gate) continue;
+      const i = b.tz * this.grid.size + b.tx;
+      this.gateTiles.add(i);
+      const want = b.progress >= 1 && !b.locked ? GATE_OPEN + b.owner : 1;
+      if (this.grid.blocked[i] === want) continue;
+      this.grid.blocked[i] = want;
+      if (want === 1) this.pushOutOf(b);
+    }
   }
 
   /** Finns byggnaden som krävs (t.ex. kvarn för åker), färdig? */
@@ -714,7 +771,7 @@ export class World {
       .map((id) => this.unitById(id))
       .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null && u.owner !== GAIA && !u.carcass && u.hp > 0);
     const unitless =
-      cmd.type === 'place' || cmd.type === 'placeWall' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' ||
+      cmd.type === 'place' || cmd.type === 'placeWall' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' || cmd.type === 'lockGate' ||
       cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade' ||
       cmd.type === 'setAuto' || cmd.type === 'setAutoRally';
     if (units.length === 0 && !unitless) return;
@@ -875,6 +932,12 @@ export class World {
       case 'deleteBuilding':
         this.deleteBuilding(cmd.buildingId);
         break;
+      case 'lockGate': {
+        const b = this.buildingById(cmd.buildingId);
+        if (b && BUILDING_TYPES[b.kind].gate) b.locked = cmd.locked;
+        this.updateGates();
+        break;
+      }
       case 'train': {
         const p = this.producerById(cmd.producerId);
         // Kön håller grundtypen i linjen; den uppgraderade typen tränas när enheten kommer ut.
@@ -1003,6 +1066,7 @@ export class World {
     if (removed) this.units = this.units.filter((u) => (u.carcass ? u.food > 0 : u.hp > 0));
     this.updateRelics(dt);
     this.promoteTownCenters();
+    this.updateGates();
     if (this.ticks % VISIBILITY_TICKS === 0) this.updateVisibility();
     for (let i = this.respawns.length - 1; i >= 0; i--) {
       const r = this.respawns[i];
@@ -1090,11 +1154,20 @@ export class World {
     if (!this.canPlace(kind, tx, tz)) return null;
     const cost = BUILDING_TYPES[kind].cost;
     if (!canAfford(this.stock[0], cost)) return null;
+    // Port på en egen murbit: muren tas bort (ofärdig mur betalas tillbaka, som när ett bygge avbryts).
+    const gate = !!BUILDING_TYPES[kind].gate;
+    const axis = gate ? this.gateAxisAt(tx, tz, 0) : undefined;
+    const wall = gate ? this.ownWallAt(tx, tz, 0) : undefined;
+    if (wall) {
+      if (wall.progress < 1) this.cancelBuilding(wall.id);
+      else this.buildings = this.buildings.filter((o) => o !== wall);
+    }
     for (const k of RESOURCE_KINDS) this.stock[0][k] -= cost[k] ?? 0;
     const b: Building = {
       id: this.nextId++, kind, owner: 0, tx, tz,
       size: BUILDING_TYPES[kind].size, progress: 0,
       ...(kind === 'farm' ? { food: this.farmFood(0), foodMax: this.farmFood(0) } : {}),
+      ...(axis ? { gateAxis: axis } : {}),
     };
     this.clearFelledUnder(b.tx, b.tz, b.size);
     this.buildings.push(b);
@@ -1147,10 +1220,18 @@ export class World {
     for (let z = b.tz; z < b.tz + b.size; z++) {
       for (let x = b.tx; x < b.tx + b.size; x++) this.grid.blocked[z * this.grid.size + x] = 1;
     }
-    // Enheter som står i vägen flyttas ut.
+    this.pushOutOf(b);
+  }
+
+  /** Enheter som står i byggnadens (eller den låsta portens) rutor flyttas ut till närmaste fria ruta. */
+  private pushOutOf(b: Building): void {
     for (const u of this.units) {
-      if (isBlocked(this.grid, Math.floor(u.x), Math.floor(u.z))) {
-        const t = nearestFreeTile(this.grid, Math.floor(u.x), Math.floor(u.z));
+      const tx = Math.floor(u.x);
+      const tz = Math.floor(u.z);
+      if (tx < b.tx || tz < b.tz || tx >= b.tx + b.size || tz >= b.tz + b.size) continue;
+      const g = this.gridOf(u.owner);
+      if (isBlocked(g, tx, tz)) {
+        const t = nearestFreeTile(g, tx, tz);
         if (t) {
           u.x = u.px = t.x + 0.5;
           u.z = u.pz = t.z + 0.5;
@@ -1176,7 +1257,7 @@ export class World {
     u.path = [];
     u.repathTimer = 0;
     if (order.type === 'move') {
-      u.path = findPath(this.grid, u.x, u.z, order.x, order.z) ?? [];
+      u.path = findPath(this.gridOf(u.owner), u.x, u.z, order.x, order.z) ?? [];
     } else if (order.type === 'build') {
       const b = this.buildingById(order.buildingId);
       if (b) u.path = this.pathToBuilding(u, b);
@@ -1254,7 +1335,7 @@ export class World {
         } else {
           u.repathTimer -= dt;
           if (u.repathTimer <= 0 || u.path.length === 0) {
-            u.path = findPath(this.grid, u.x, u.z, t.x, t.z) ?? [];
+            u.path = findPath(this.gridOf(u.owner), u.x, u.z, t.x, t.z) ?? [];
             u.repathTimer = 0.5;
           }
           this.followPath(u, dt);
@@ -1526,7 +1607,7 @@ export class World {
         if (u.path.length === 0) {
           const cx = b.tx + b.size / 2;
           const cz = b.tz + b.size / 2;
-          u.path = findPath(this.grid, u.x, u.z, cx, cz) ?? [];
+          u.path = findPath(this.gridOf(u.owner), u.x, u.z, cx, cz) ?? [];
           if (u.path.length === 0) this.stepToward(u, cx, cz, this.stats(u.owner, u.kind).speed * this.tuning.move * dt);
         }
         return;
@@ -1726,7 +1807,7 @@ export class World {
       }
       u.repathTimer -= dt;
       if (u.repathTimer <= 0 || u.path.length === 0) {
-        u.path = findPath(this.grid, u.x, u.z, t.x, t.z) ?? [];
+        u.path = findPath(this.gridOf(u.owner), u.x, u.z, t.x, t.z) ?? [];
         u.repathTimer = 0.4;
       }
       this.followPath(u, dt);
@@ -1739,7 +1820,7 @@ export class World {
       o.phase = 'go';
       u.repathTimer -= dt;
       if (u.repathTimer <= 0 || u.path.length === 0) {
-        u.path = findPath(this.grid, u.x, u.z, t.x, t.z) ?? [];
+        u.path = findPath(this.gridOf(u.owner), u.x, u.z, t.x, t.z) ?? [];
         u.repathTimer = 0.6;
       }
       this.followPath(u, dt);
@@ -1943,7 +2024,7 @@ export class World {
       }
       this.followPath(u, dt);
       if (u.path.length === 0) {
-        u.path = findPath(this.grid, u.x, u.z, r.x, r.z) ?? [];
+        u.path = findPath(this.gridOf(u.owner), u.x, u.z, r.x, r.z) ?? [];
         if (u.path.length === 0) this.nextOrder(u); // går inte att nå
       }
       return;
@@ -2546,6 +2627,18 @@ export class World {
         continue;
       }
       if (d > 1e-4) u.facing = Math.atan2(dx, dz);
+      // Vägen går genom en port som låsts (eller inte är enhetens egen): leta en ny väg till målet.
+      if (this.gateTiles.size > 0) {
+        const k = Math.min(1, step / Math.max(d, 1e-6));
+        const tx = Math.floor(u.x + dx * k);
+        const tz = Math.floor(u.z + dz * k);
+        const g = this.gridOf(u.owner);
+        if (this.gateTiles.has(tz * this.grid.size + tx) && isBlocked(g, tx, tz) && !isBlocked(g, Math.floor(u.x), Math.floor(u.z))) {
+          const goal = u.path[u.path.length - 1];
+          u.path = findPath(g, u.x, u.z, goal.x, goal.z) ?? [];
+          return;
+        }
+      }
       if (d <= step) {
         u.x = p.x;
         u.z = p.z;
@@ -2568,7 +2661,7 @@ export class World {
         const sideX = x === b.tx - 1 || x === b.tx + b.size;
         const sideZ = z === b.tz - 1 || z === b.tz + b.size;
         // Bara rutor rakt intill en sida – inte diagonalt vid hörnen.
-        if (sideX === sideZ || isBlocked(this.grid, x, z)) continue;
+        if (sideX === sideZ || isBlocked(this.gridOf(u.owner), x, z)) continue;
         const d = (x + 0.5 - u.x) ** 2 + (z + 0.5 - u.z) ** 2;
         if (d < bd) {
           bd = d;
@@ -2577,7 +2670,7 @@ export class World {
       }
     }
     if (!best) return [];
-    return findPath(this.grid, u.x, u.z, best.x + 0.5, best.z + 0.5) ?? [];
+    return findPath(this.gridOf(u.owner), u.x, u.z, best.x + 0.5, best.z + 0.5) ?? [];
   }
 
   /** Enkel knuffning så att enheter inte står i varandra. */
@@ -2614,8 +2707,8 @@ export class World {
   private nudge(u: Unit, dx: number, dz: number): void {
     const nx = u.x + dx;
     const nz = u.z + dz;
-    if (!isBlocked(this.grid, Math.floor(nx), Math.floor(u.z))) u.x = nx;
-    if (!isBlocked(this.grid, Math.floor(u.x), Math.floor(nz))) u.z = nz;
+    if (!isBlocked(this.gridOf(u.owner), Math.floor(nx), Math.floor(u.z))) u.x = nx;
+    if (!isBlocked(this.gridOf(u.owner), Math.floor(u.x), Math.floor(nz))) u.z = nz;
   }
 }
 

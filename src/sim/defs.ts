@@ -448,6 +448,8 @@ export type BuildingCategory = 'eco' | 'mil';
 export type BuildingKind =
   | 'house' | 'mill' | 'farm' | 'lumber' | 'mine' | 'market'
   | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall' | 'monastery'
+  /** Portar i murarna (som i AoE2): egna enheter går igenom, fiender inte. */
+  | 'palisadeGate' | 'gate'
   /** Nytt stadshus (borgtiden). Ett bygge tills det är klart – sedan ett stadshus som det från start. */
   | 'townCenter';
 
@@ -475,6 +477,8 @@ export interface BuildingDef {
   age?: Age;
   /** Mur: läggs ut som en rad rutor (start och slut), kostnaden gäller per ruta. */
   wall?: boolean;
+  /** Port: muren den hör till (utseende). Kan ställas på en egen murruta och ersätter den då. */
+  gate?: BuildingKind;
 }
 
 /** Stadshusets (TC) skyddsplatser. */
@@ -501,6 +505,9 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel
   // som för de andra byggnaderna. Stenmuren kommer i borgtiden (ägarens val; i AoE2 redan i feodaltiden).
   palisade: { name: 'Palissad', category: 'mil', size: 1, buildTime: 2, icon: '🚧', cost: { wood: 3 }, sight: 2, wall: true },
+  // Portar som i AoE2 DE: 30 trä / 30 sten; byggtid ~1/3 av AoE2:s (30 s / 70 s).
+  palisadeGate: { name: 'Palissadport', category: 'mil', size: 1, buildTime: 10, icon: '🚪', cost: { wood: 30 }, sight: 3, gate: 'palisade' },
+  gate: { name: 'Stenport', category: 'mil', size: 1, buildTime: 23, icon: '🚪', cost: { stone: 30 }, sight: 3, age: 'castle', gate: 'stoneWall' },
   stoneWall: { name: 'Stenmur', category: 'mil', size: 1, buildTime: 3, icon: '🧱', cost: { stone: 5 }, sight: 2, age: 'castle', wall: true },
 };
 
@@ -550,7 +557,7 @@ export function wallLine(ax: number, az: number, bx: number, bz: number): { tx: 
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
   eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'market', 'townCenter'],
-  mil: ['barracks', 'archery', 'stable', 'blacksmith', 'monastery', 'tower', 'palisade', 'stoneWall'],
+  mil: ['barracks', 'archery', 'stable', 'blacksmith', 'monastery', 'tower', 'palisade', 'palisadeGate', 'stoneWall', 'gate'],
 };
 
 // ---------- Resurser ----------
