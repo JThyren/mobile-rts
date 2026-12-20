@@ -165,7 +165,7 @@ export const SETTINGS = [
   { key: 'tcCardSize', section: 'Stadshus', label: 'TC-kortets storlek', type: 'range', min: 44, max: 90, step: 2, default: 62, unit: 'px', help: 'Gäller också knappen för lediga villagers bredvid.' },
   { key: 'idleButton', section: 'Stadshus', label: 'Knapp för lediga villagers', type: 'toggle', default: true, help: 'Bredvid TC-kortet. Tryck = nästa lediga villager och kameran dit, håll inne = alla lediga. Siffran visar hur många som står still.' },
   { key: 'armyButton', section: 'Stadshus', label: 'Arméknapp', type: 'toggle', default: true, help: 'Bredvid knappen för lediga villagers. Tryck = markera alla soldater, dubbeltryck = markera och flytta kameran dit.' },
-  { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck öppnar stadshusets panel utan att släppa markerade enheter, dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
+  { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck markerar stadshuset (markerade enheter avmarkeras), dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
   { key: 'tcDoubleTap', section: 'Stadshus', label: 'TC-kort: dubbeltryck inom', type: 'range', min: 200, max: 700, step: 25, default: 350, unit: 'ms' },
   { key: 'tcCameraOffset', section: 'Stadshus', label: 'TC-kort: kamerans förskjutning', type: 'range', min: -6, max: 6, step: 0.5, default: 0, unit: 'rutor', help: 'Var stadshuset hamnar när kameran hoppar dit. Negativt = stadshuset längre ner på skärmen.' },
   {

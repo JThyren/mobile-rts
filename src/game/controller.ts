@@ -289,22 +289,15 @@ export class Controller {
   // ---------- TC-kortet ----------
 
   /**
-   * Enkeltryck på TC-kortet: öppnar stadshusets panel. Med enheter markerade blir de kvar markerade
-   * (panelen läggs ovanpå). Tryck igen = stäng.
+   * Enkeltryck på TC-kortet: markerar stadshuset. Enheter som var markerade avmarkeras (som när man
+   * markerar en byggnad på kartan – ägaren ville inte att de skulle ligga kvar). Tryck igen = avmarkera.
    */
   openTownCenter(id: number): void {
     if (this.shownStructureId() === id) {
       this.closePanel();
       return;
     }
-    this.ghost = null;
-    this.armed = null;
-    if (this.selection.size > 0) {
-      this.peekBuilding = id;
-      buzz(6);
-    } else {
-      this.selectBuilding(id);
-    }
+    this.selectBuilding(id);
   }
 
   /** Dubbeltryck på TC-kortet: kameran hoppar till nästa stadshus (cyklar om det finns flera). */

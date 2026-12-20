@@ -1,5 +1,5 @@
 // TC-kort vid vänsterkanten: ett kort per eget stadshus, och bredvid det knapparna för lediga villagers och armén.
-// Enkeltryck = stadshusets panel (enhetsmarkeringen ligger kvar), dubbeltryck = kameran till stadshuset (cyklar).
+// Enkeltryck = markera stadshuset (markerade enheter avmarkeras), dubbeltryck = kameran till stadshuset (cyklar).
 // Korten reagerar när tummen landar (inte när den lyfts), så att trycket inte tappas om tummen glider.
 // Ramen är segmenterad: segmenten tänds när villagern blir klar, i samlingsplatsens färg
 // (trä grön, sten grå, guld gul, mat röd, manuell punkt isblå). Dämpad när auto-produktionen är av.
