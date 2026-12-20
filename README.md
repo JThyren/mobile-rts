@@ -32,7 +32,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 
 **Korshår**
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.
-- **Vänster tumme:** dra på box-ytan så ritas en box vid korshåret. Snabbt tryck = avmarkera.
+- **Vänster tumme:** dra på box-ytan så ritas en box vid korshåret. Snabbt tryck = markera enheten/byggnaden under korshåret, dubbeltryck = alla av sorten på skärmen.
 - **Kontextknappen:** tryck = order, håll inne = cirkelmeny med reträtt, anfall-gå och stopp.
 
 ## Utveckling

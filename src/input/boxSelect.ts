@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { settings } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
-import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect } from './zones';
+import { tapMaxSeconds, type Rect } from './zones';
 
 export type BoxResult = { type: 'tap' } | { type: 'box'; rect: Rect } | { type: 'none' };
 
@@ -51,13 +51,14 @@ export class BoxSelect {
     this.el.style.display = 'none';
     if (e.type !== 'pointerup') return { type: 'none' };
     const dt = (e.timeStamp - this.startTime) / 1000;
-    if (this.maxMove <= TAP_MAX_MOVE_PX) return dt <= tapMaxSeconds() ? { type: 'tap' } : { type: 'none' };
+    // Kortare drag än padBoxMin = ett tryck (inte en box), så att tryck och box inte stör varandra.
+    if (this.maxMove < settings.padBoxMin) return dt <= tapMaxSeconds() ? { type: 'tap' } : { type: 'none' };
     return rect ? { type: 'box', rect } : { type: 'none' };
   }
 
   /** Boxen i skärmkoordinater just nu (räknas om varje bildruta eftersom kameran kan röra sig). */
   currentRect(): Rect | null {
-    if (this.pointerId === null || this.maxMove <= TAP_MAX_MOVE_PX) return null;
+    if (this.pointerId === null || this.maxMove < settings.padBoxMin) return null;
     const w = window.innerWidth;
     const h = window.innerHeight;
     const cx = w / 2;

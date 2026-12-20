@@ -160,7 +160,8 @@ const onPointerEnd = (e: PointerEvent) => {
     if (res.type === 'box') ctrl.selectRect(res.rect);
     else if (res.type === 'tap') {
       const now = e.timeStamp;
-      if (settings.padTap === 'deselect') ctrl.deselect();
+      if (settings.padTapAction === 'select') ctrl.selectAtCrosshair(now);
+      else if (settings.padTapAction === 'deselect') ctrl.deselect();
       else if (now - lastPadTap < 350) ctrl.deselect();
       else ctrl.executeContext();
       lastPadTap = now;

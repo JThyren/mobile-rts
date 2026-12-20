@@ -502,6 +502,48 @@ export class Controller {
     this.ping(this.hit.x, this.hit.z, order === 'attackMove' ? 0xff7a5c : 0xbfe3ff);
   }
 
+  /**
+   * Korshårsläget, tryck på box-ytan: markerar egen enhet eller byggnad under korshåret.
+   * Dubbeltryck på samma sort = alla av sorten på skärmen. Inget där = avmarkera.
+   */
+  selectAtCrosshair(now = performance.now()): void {
+    if (this.ghost) return;
+    const sx = window.innerWidth / 2;
+    const sy = window.innerHeight / 2;
+    const own = this.unitNearScreen(sx, sy, Math.max(30, settings.aimAssist), (u) => u.owner === PLAYER);
+    if (own) {
+      const last = this.lastUnitTap;
+      if (last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000) {
+        this.selectAllVisible(own.kind);
+        this.lastUnitTap = null;
+        this.lastTap = `box-ytan: dubbeltryck → alla av typen i bild (${this.selection.size})`;
+      } else {
+        this.setSelection([own]);
+        this.lastUnitTap = { kind: own.kind, at: now, x: sx, y: sy };
+        this.lastTap = `box-ytan: markera ${UNIT_TYPES[own.kind].name.toLowerCase()}`;
+      }
+      return;
+    }
+    this.lastUnitTap = null;
+    this.rig.crosshairGroundPoint(this.hit);
+    const tx = Math.floor(this.hit.x);
+    const tz = Math.floor(this.hit.z);
+    const b = this.world.buildingAtTile(tx, tz);
+    if (b && b.owner === PLAYER) {
+      this.selectBuilding(b.id);
+      this.lastTap = `box-ytan: markera ${BUILDING_TYPES[b.kind].name.toLowerCase()}`;
+      return;
+    }
+    const tc = this.world.townCenterAtTile(tx, tz);
+    if (tc && tc.owner === PLAYER) {
+      this.selectBuilding(tc.id);
+      this.lastTap = 'box-ytan: markera stadshus';
+      return;
+    }
+    this.deselect();
+    this.lastTap = 'box-ytan: inget under korshåret → avmarkera';
+  }
+
   /** Direkt tryck på kartan (ovanför tumzonerna). */
   directTap(sx: number, sy: number, now = performance.now()): void {
     this.lastTap = 'inget';

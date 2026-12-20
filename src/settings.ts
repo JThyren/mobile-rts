@@ -91,12 +91,15 @@ export const SETTINGS = [
   { key: 'boxWorldAnchor', section: 'Markering', label: 'Lås boxens start i världen', type: 'toggle', default: true, help: 'Hörn-läget: startpunkten sitter fast på marken, så boxen växer när du flyttar kameran med höger tumme.' },
   { key: 'boxSoldierPriority', section: 'Markering', label: 'Prioritera soldater', type: 'toggle', default: true, help: 'Om boxen innehåller både soldater och villagers väljs bara soldaterna.' },
   {
-    key: 'padTap', section: 'Markering', label: 'Snabbt tryck på box-ytan', type: 'select', default: 'deselect',
+    key: 'padTapAction', section: 'Markering', label: 'Snabbt tryck på box-ytan', type: 'select', default: 'select',
     options: [
+      { value: 'select', label: 'Markera det under korshåret' },
       { value: 'deselect', label: 'Avmarkera' },
       { value: 'order', label: 'Ge order (dubbeltryck avmarkerar)' },
     ],
+    help: 'Korshårsläget. "Markera": ett tryck markerar enheten eller byggnaden under korshåret (inget där = avmarkera), dubbeltryck markerar alla av samma sort på skärmen.',
   },
+  { key: 'padBoxMin', section: 'Markering', label: 'Box-ytan: minsta drag för en box', type: 'range', min: 6, max: 60, step: 2, default: 20, unit: 'px', help: 'Tummen måste dras minst så här långt för att det ska bli en box. Kortare = ett tryck (markera under korshåret).' },
 
   // --- Ordrar ---
   { key: 'tapMaxTime', section: 'Ordrar', label: 'Max tid för ett snabbt tryck', type: 'range', min: 0.15, max: 0.6, step: 0.05, default: 0.3, unit: 's', help: 'Gäller tryck på joystickytan, box-ytan och kartan. Längre = tryck som varar längre räknas ändå som tryck.' },

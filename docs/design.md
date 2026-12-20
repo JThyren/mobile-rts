@@ -59,6 +59,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - Varianter att testa i kontrollpanelen (M1):
   - *Hörn:* ena hörnet på korshåret, dragriktningen ger motsatt hörn.
   - *Centrerad:* boxen växer symmetriskt runt korshåret.
+- **Tryck på box-ytan = markera det under korshåret** (standard, ⚙ Markering): egen enhet (inom sikthjälpens radie) eller egen byggnad/stadshus/åker. **Dubbeltryck** på samma sort = alla av sorten på skärmen. Inget under korshåret = avmarkera. För att tryck och box inte ska störa varandra måste tummen dras minst **20 px** (inställning) innan det blir en box. Gamla valen (tryck = avmarkera / tryck = order) finns kvar.
   - *Förstärkning:* hur stor boxen blir per tumrörelse.
   - *Kombinerat med kameran:* boxens startpunkt låses i världen, så den växer när kameran flyttas.
   - *Soldatprioritet:* vid blandat urval väljs bara soldaterna (av/på).
