@@ -1,4 +1,5 @@
 // Direkt styrsystem:
+// - ett finger som drar i högra delen av skärmen = panorera (som Google Maps, för höger tumme)
 // - två fingrar = panorera. Varje finger flyttar kartan med sin egen rörelse:
 //   en tumme kan vila som "ankare" medan den andra styr (full fart), eller båda röra sig åt samma håll
 // - ett finger som drar = box-select direkt på skärmen (eller flytta spökbyggnaden)
@@ -60,6 +61,8 @@ export class DirectTouch {
   private readonly holdFx: HoldFx;
   /** Kantscrollens uppstart 0..1. */
   private edgeRamp = 0;
+  /** Panoreringen startades av ett finger i panoreringsytan till höger (egen förstärkning). */
+  private thumbPan = false;
 
   constructor(layer: HTMLElement, private readonly rig: CameraRig, private readonly ctrl: Controller) {
     this.el = document.createElement('div');
@@ -121,6 +124,20 @@ export class DirectTouch {
     switch (this.mode) {
       case 'single':
         if (Math.hypot(f.x - f.startX, f.y - f.startY) > TAP_MAX_MOVE_PX) {
+          if (inThumbPanZone(f.startX)) {
+            // Höger tumme i panoreringsytan: kartan följer fingret (från där det sattes ner).
+            this.mode = 'pan';
+            this.thumbPan = true;
+            this.ctrl.stopFollow();
+            f.panX = f.restX = f.startX;
+            f.panY = f.restY = f.startY;
+            f.restT = e.timeStamp;
+            f.engaged = true;
+            f.hist = [{ t: e.timeStamp, x: f.x, y: f.y }];
+            this.panWith(f, e.timeStamp);
+            this.lastGesture = 'panorering med höger tumme';
+            break;
+          }
           this.mode = this.ctrl.ghost ? 'ghostDrag' : 'box';
           if (this.mode === 'ghostDrag') this.ctrl.moveGhostToScreen(f.x, f.y - settings.ghostOffset);
         }
@@ -183,6 +200,7 @@ export class DirectTouch {
         break;
     }
     if (this.fingers.size === 0 && this.mode !== 'idle') this.mode = 'idle';
+    if ((this.mode as Mode) !== 'pan') this.thumbPan = false;
   }
 
   /** Boxen i skärmkoordinater, eller null. */
@@ -372,7 +390,7 @@ export class DirectTouch {
     f.panX = f.x;
     f.panY = f.y;
     if (!a || !b) return;
-    const gain = settings.panGain * weight;
+    const gain = (this.thumbPan ? settings.thumbPanGain : settings.panGain) * weight;
     this.rig.panBy((a.x - b.x) * gain, (a.z - b.z) * gain);
   }
 
@@ -403,8 +421,8 @@ export class DirectTouch {
       const a = this.rig.screenToGround(last.x, last.y, this.tmp);
       const b = this.rig.screenToGround(last.x + vx * 0.1, last.y + vy * 0.1, this.tmp2);
       if (!a || !b) continue;
-      sx += ((a.x - b.x) / 0.1) * settings.panGain;
-      sz += ((a.z - b.z) / 0.1) * settings.panGain;
+      sx += ((a.x - b.x) / 0.1) * (this.thumbPan ? settings.thumbPanGain : settings.panGain);
+      sz += ((a.z - b.z) / 0.1) * (this.thumbPan ? settings.thumbPanGain : settings.panGain);
       sumPx += Math.hypot(vx, vy);
       n++;
     }
@@ -418,4 +436,9 @@ export class DirectTouch {
     }
     return { x, z };
   }
+}
+
+/** Startade fingret i panoreringsytan (högra delen av skärmen, bara styrsystemet Två fingrar)? */
+export function inThumbPanZone(x: number): boolean {
+  return settings.controlScheme === 'direct' && settings.thumbPanZone > 0 && x >= window.innerWidth * (1 - settings.thumbPanZone);
 }

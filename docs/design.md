@@ -18,6 +18,7 @@ Status: **förproduktion / prototyp (M2a: resursinhämtning + hållningar, följ
 Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard sedan första testet på telefon (korshåret kändes inte bra).
 
 ### Direkt (standard)
+- **Panorera med höger tumme, som Google Maps** (ägarens önskan): ett finger som drar i **högra tredjedelen** av skärmen flyttar kartan (förstärkt 2×, glider efter en snärt). Tryck i ytan markerar och ger order som vanligt; box dras i resten av skärmen. ⚙ Styrsystem → *Panorera med höger tumme* (bredd 0–50 %, 0 = av, och förstärkning). Två fingrar panorerar fortfarande också.
 - **Två fingrar** på skärmen = panorering. Nyp ignoreras (ingen zoom). Glidning efteråt, ett tryck medan kartan glider bromsar bara.
 - **Ankartumme** (ägarens favorit): en tumme vilar som ankare och den andra styr. Varje finger flyttar kartan med sin egen rörelse, inte mittpunkten. Ett finger som hållit sig inom en liten darrningsradie (inställning, standard 6 px) i 0,2 s är ett ankare, och dess darrningar flyttar inte kartan. Styr ett finger ensamt får det full fart; rör sig båda delar de på rörelsen (som förut). Styrtummen kan lyftas och sättas ner igen medan ankaret ligger kvar ("spärrhake"): en snärt ger glidning och glidningen stannar när tummen sätts ner igen.
 - **Förstärkt panorering** (1:1 var för segt): kameran rör sig en fast faktor längre än fingret (standard 2,5×). Ett accelerationsläge testades och togs bort – det kändes inte bra.

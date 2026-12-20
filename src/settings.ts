@@ -13,13 +13,15 @@ export const SETTINGS = [
   {
     key: 'controlScheme', section: 'Styrsystem', label: 'Styrsystem', type: 'select', default: 'direct',
     options: [
-      { value: 'direct', label: 'Två fingrar: två fingrar panorerar, ett finger boxar' },
+      { value: 'direct', label: 'Panorera med höger tumme (som Google Maps) eller två fingrar, ett finger boxar' },
       { value: 'edge', label: 'Kantscroll (som AoE2): håll vid kanten, ett finger boxar' },
       { value: 'crosshair', label: 'Joystick med korshår: box och ordrar vid korshåret i mitten' },
       { value: 'joystick', label: 'Joystick med fri box: boxa och tryck exakt där tummen är' },
     ],
     help: 'Två fingrar, Kantscroll och Joystick med fri box har samma tryck, box och ordrar som direkt på kartan – bara kameran skiljer. I Kantscroll och fri box panorerar två fingrar inte; i fri box styr joysticken nere till höger kameran.',
   },
+  { key: 'thumbPanZone', section: 'Styrsystem', label: 'Panorera med höger tumme: ytans bredd', type: 'range', min: 0, max: 0.5, step: 0.01, default: 0.33, help: 'Som Google Maps: dra ett finger i högra delen av skärmen så följer kartan fingret. Andel av skärmens bredd från höger kant (0 = av, då ritar ett finger box överallt). Tryck i ytan markerar och ger order som vanligt. Box dras i resten av skärmen.' },
+  { key: 'thumbPanGain', section: 'Styrsystem', label: 'Panorera med höger tumme: förstärkning', type: 'range', min: 1, max: 5, step: 0.1, default: 2, unit: '×', help: 'Kameran flyttas så här många gånger längre än tummen. 1 = kartan följer tummen exakt.' },
   { key: 'panGain', section: 'Styrsystem', label: 'Panorering: förstärkning', type: 'range', min: 1, max: 6, step: 0.1, default: 2.5, unit: '×', help: 'Kameran flyttas så här många gånger längre än fingret. 1 = kartan följer fingret exakt.' },
   { key: 'panInertia', section: 'Styrsystem', label: 'Kartan glider efter panorering', type: 'toggle', default: true, help: 'Direkt-läget. Ett tryck när kartan glider bromsar bara.' },
   { key: 'glideMinSpeed', section: 'Styrsystem', label: 'Glidning: minsta snärt', type: 'range', min: 0, max: 2500, step: 50, default: 800, unit: 'px/s', help: 'Fingret måste röra sig minst så här snabbt när det lyfts för att kartan ska glida. Lugna justeringar (t.ex. centrera över stadshuset) stannar exakt där du släpper.' },
@@ -258,7 +260,7 @@ const C = ['crosshair'];
 const J = ['crosshair', 'joystick'];
 const DEJ = ['direct', 'edge', 'joystick'];
 export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
-  panGain: D, panInertia: D, glideMinSpeed: D, glideStrength: D, glideMaxSpeed: D, panFriction: D, panAnchorSlop: D,
+  thumbPanZone: D, thumbPanGain: D, panGain: D, panInertia: D, glideMinSpeed: D, glideStrength: D, glideMaxSpeed: D, panFriction: D, panAnchorSlop: D,
   ghostOffset: DEJ, edgeGhost: DEJ, holdAttack: DEJ, holdAttackTime: DEJ, holdStyle: DEJ,
   edgeWidth: E, edgeDelay: E, edgeSpeed: E, edgeRamp: E, edgeDir: E, edgeCorner: E,
   camMode: J, camMaxSpeed: J, camCurve: J, camSmoothing: J,
