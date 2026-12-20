@@ -197,6 +197,7 @@ export class ActionBar {
         : id === 'delete' ? this.deleteArmedAt >= 0
         : id === 'stance' ? this.stanceOpen || this.page === 'stance'
         : id === 'rally' ? this.rallyOpen || this.page === 'rally'
+        : id === 'autoScout' ? this.ctrl.scoutsAutoScouting()
         : id === this.ctrl.armed;
       b.classList.toggle(id === 'delete' ? 'confirm' : 'armed', on);
     }
@@ -332,6 +333,9 @@ export class ActionBar {
         ];
       case 'soldier':
         return [
+          ...(this.ctrl.selectedScouts().length > 0
+            ? [{ id: 'autoScout', icon: '🧭', label: 'Autospana', action: () => this.ctrl.toggleAutoScout() }]
+            : []),
           { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => (grid ? this.setPage('stance') : this.toggleStanceMenu()) },
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },

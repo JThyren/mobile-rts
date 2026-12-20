@@ -2,7 +2,7 @@
 // av rendering. Allt som ändrar spelet går via issue(command) – förberett för multiplayer.
 
 import { generateTestMap, heightAt, type GameMap } from './testMap';
-import { generateMap, MATCH_MAP_SIZE } from './mapGen';
+import { flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
 import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './pathfinding';
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
@@ -73,6 +73,10 @@ export interface Unit {
   /** Hjort: flyr från den här punkten till fleeUntil (spelets tid). */
   fleeFrom: { x: number; z: number } | null;
   fleeUntil: number;
+  /** Autospaning (som AoE2 DE:s auto-scout): går själv till outforskad mark tills allt är utforskat eller en order ges. */
+  autoScout: boolean;
+  /** Autospaningens nuvarande mål. */
+  scoutTarget: { x: number; z: number } | null;
 }
 
 /** En fyndighet på kartan (träd, bärbuske, guld, sten). id = index i map.objects. */
@@ -206,7 +210,9 @@ export type Command =
   | { type: 'setAuto'; unitIds: number[]; owner: number; producerId: number; on: boolean }
   | { type: 'farm'; unitIds: number[]; buildingId: number; queue?: boolean }
   | { type: 'hunt'; unitIds: number[]; targetId: number; queue?: boolean }
-  | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null };
+  | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null }
+  /** Autospaning på/av för enheterna (som AoE2 DE:s auto-scout). */
+  | { type: 'autoScout'; unitIds: number[]; on: boolean };
 
 /**
  * Tempo: multiplikatorer på spelets hastigheter (1 = värdena i defs). Sätts från inställningarna
@@ -237,6 +243,12 @@ const WAYPOINT_REACH = 0.4;
 const WORK_SWING_SECONDS = 0.9;
 /** Auto-samlingsplatsen tar får och kadaver så här nära stadshuset. */
 const HUNT_RALLY_RADIUS = 9;
+/** Autospaningen väljer nytt mål så här ofta (ticks). */
+const AUTO_SCOUT_TICKS = 10;
+/** Autospaningen provar mål på det här rutavståndet. */
+const AUTO_SCOUT_STEP = 3;
+/** Hur mycket autospaningen håller sig nära hemma: poäng = avstånd från spejaren + vikt × avstånd från stadshuset. */
+const AUTO_SCOUT_HOME_WEIGHT = 0.5;
 /** Synfältet räknas om var fjärde tick (5 gånger per sekund). */
 const VISIBILITY_TICKS = 4;
 /** Får byter ägare: kollas så här ofta (tickar). */
@@ -642,8 +654,26 @@ export class World {
       cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade' ||
       cmd.type === 'setAuto' || cmd.type === 'setAutoRally';
     if (units.length === 0 && !unitless) return;
+    // En vanlig order stänger av autospaningen (som i AoE2).
+    if (cmd.type !== 'autoScout') for (const u of units) {
+      u.autoScout = false;
+      u.scoutTarget = null;
+    }
 
     switch (cmd.type) {
+      case 'autoScout':
+        for (const u of units) {
+          u.autoScout = cmd.on;
+          u.scoutTarget = null;
+          if (cmd.on) {
+            u.queue = [];
+            u.resume = null;
+          } else if (u.order.type === 'move') {
+            u.order = { type: 'idle' };
+            u.path = [];
+          }
+        }
+        break;
       case 'move': {
         const slots = formationSlots(units.length);
         const remaining = [...units];
@@ -849,6 +879,7 @@ export class World {
     this.separate();
     this.updateProjectiles(dt);
     this.updateProduction(dt);
+    if (this.ticks % AUTO_SCOUT_TICKS === 0) this.updateAutoScout();
 
     // Döda: djur blir kadaver med mat (som i AoE2), övriga försvinner. Tomma kadaver försvinner.
     let removed = false;
@@ -947,7 +978,7 @@ export class World {
       hp: this.stats(owner, kind).hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
       cooldown: 0, resume: null, lastAttackAt: -99, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
-      carcass: false, food: 0, fleeFrom: null, fleeUntil: -1,
+      carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
     };
     // Djur står åt olika håll (deterministiskt, efter id).
     if (isAnimal(kind)) u.facing = (u.id * 2.39996) % (Math.PI * 2);
@@ -1365,6 +1396,63 @@ export class World {
       o.phase = 'return';
       u.path = [];
     }
+  }
+
+  // ---------- Autospaning ----------
+
+  /**
+   * Autospaning: spejaren går till närmaste outforskade mark som går att nå, med en dragning mot hemmet
+   * så att den först spanar runt basen (fåren, skogen, guldet) och sedan i allt större ringar.
+   * Ett nytt mål väljs när enheten står still eller när målet har blivit utforskat på vägen.
+   * Strider den (aggressiv hållning) får den slåss klart först.
+   */
+  private updateAutoScout(): void {
+    for (const u of this.units) {
+      if (!u.autoScout || u.hp <= 0 || u.garrisonedIn !== null) continue;
+      const t = u.scoutTarget;
+      const size = this.map.size;
+      const targetDone = t !== null && this.explored[u.owner][Math.floor(t.z) * size + Math.floor(t.x)] === 1;
+      if (u.order.type === 'move' && t && !targetDone) continue;
+      if (u.order.type !== 'idle' && u.order.type !== 'move') continue;
+      const next = this.pickScoutTarget(u);
+      if (!next) {
+        // Allt som går att nå är utforskat.
+        u.autoScout = false;
+        u.scoutTarget = null;
+        if (u.order.type === 'move') {
+          u.order = { type: 'idle' };
+          u.path = [];
+        }
+        continue;
+      }
+      u.scoutTarget = next;
+      this.startOrder(u, { type: 'move', x: next.x, z: next.z, attackMove: false });
+    }
+  }
+
+  private pickScoutTarget(u: Unit): { x: number; z: number } | null {
+    const size = this.map.size;
+    const exp = this.explored[u.owner];
+    const reach = flood(this.grid.blocked, size, Math.floor(u.x), Math.floor(u.z));
+    const home = this.townCenters(u.owner)[0];
+    const hx = home ? home.tx + home.size / 2 : u.x;
+    const hz = home ? home.tz + home.size / 2 : u.z;
+    let best: { x: number; z: number } | null = null;
+    let bs = Infinity;
+    for (let z = 1; z < size - 1; z += AUTO_SCOUT_STEP) {
+      for (let x = 1; x < size - 1; x += AUTO_SCOUT_STEP) {
+        const i = z * size + x;
+        if (exp[i] === 1 || reach[i] !== 1) continue;
+        const cx = x + 0.5;
+        const cz = z + 0.5;
+        const s = Math.hypot(cx - u.x, cz - u.z) + AUTO_SCOUT_HOME_WEIGHT * Math.hypot(cx - hx, cz - hz);
+        if (s < bs) {
+          bs = s;
+          best = { x: cx, z: cz };
+        }
+      }
+    }
+    return best;
   }
 
   // ---------- Jakt och djur ----------

@@ -100,11 +100,38 @@ export class Controller {
     this.startWorld();
   }
 
-  /** Inställningar som gäller från spelstart: auto-produktion i stadshusen. */
+  /** Inställningar som gäller från spelstart: auto-produktion i stadshusen och autospaning med första spejaren. */
   private startWorld(): void {
     for (const tc of this.world.townCenters(PLAYER)) {
       if (settings.tcAutoStart) this.issue({ type: 'setAuto', unitIds: [], owner: PLAYER, producerId: tc.id, on: true });
     }
+    if (settings.autoScoutStart) {
+      const scout = this.world.units.find((u) => u.owner === PLAYER && u.kind === 'scout');
+      if (scout) this.issue({ type: 'autoScout', unitIds: [scout.id], on: true });
+    }
+  }
+
+  // ---------- Autospaning ----------
+
+  /** De markerade spejarna. */
+  selectedScouts(): Unit[] {
+    return this.selectedUnits().filter((u) => u.kind === 'scout');
+  }
+
+  /** Autospanar alla markerade spejare? */
+  scoutsAutoScouting(): boolean {
+    const s = this.selectedScouts();
+    return s.length > 0 && s.every((u) => u.autoScout);
+  }
+
+  /** Slå på autospaning för markerade spejare, eller av om alla redan spanar. */
+  toggleAutoScout(): void {
+    const scouts = this.selectedScouts();
+    if (scouts.length === 0) return;
+    const on = !scouts.every((u) => u.autoScout);
+    this.issue({ type: 'autoScout', unitIds: scouts.map((u) => u.id), on });
+    notify(on ? 'Autospaning på' : 'Autospaning av');
+    buzz(6);
   }
 
   setWorld(world: World): void {
