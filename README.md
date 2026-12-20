@@ -28,11 +28,16 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Åkrar:** bygg en kvarn, sedan 🌱 Åker under Ekonomi. En bonde per åker; när den är slut sås den om för 60 trä.
 - **Stadshuset:** 🔁 Auto tränar villagers av sig själv (en i taget). 📍 Samling → välj 🍖 🪵 🪙 🪨 så går nya villagers till närmaste säkra fyndighet. **TC-kortet** uppe till vänster: ett tryck = stadshusets knappar utan att släppa markerade soldater, dubbeltryck = kameran till stadshuset. Linjen och kortets ram har resursens färg.
 - **🛖 Skydd** (villagers): de springer in i stadshuset eller ett torn. Tryck på "🛖 n ⬆" ovanför byggnaden för att släppa ut dem.
-- **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨).
+- **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨). Hamnar den där den inte får stå hoppar den till närmaste lediga plats – ett sågverk som dras in i skogen fastnar mot skogskanten.
+- **Match** (standard, ⚙ → Match): som i AoE2 – stadshus, 3 villagers och en spejare i mörka tiden. Avancera i stadshuset: feodaltiden kostar 500 mat och kräver 2 av kasern/kvarn/sågverk/gruvläger, borgtiden 800 mat + 200 guld och 2 av skyttebana/stall/smedja/marknad. Låsta knappar visar 🔒 och vad som saknas. Epok och tid står under minikartan. *Sandlåda* ger den gamla starten med armé och träningsdockor.
+- **Minikartan** uppe till höger: tryck eller dra = kameran dit.
+- **⤵︎ Kö** (vänster kant): håll med vänster tumme medan du ger ordrar, så läggs de i kö (gå hit, sen hit …), som shift i AoE2.
+- **⊘ Avmarkera** (stor rund knapp vid vänster kant) syns när något är markerat.
 
 **Korshår**
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.
 - **Vänster tumme:** dra på box-ytan så ritas en box vid korshåret. Snabbt tryck = markera enheten/byggnaden under korshåret, dubbeltryck = alla av sorten på skärmen.
+- **Båda tummarna:** ett snabbt tryck rakt på en egen enhet markerar den (dubbeltryck = alla av sorten).
 - **Kontextknappen:** tryck = order, håll inne = cirkelmeny med reträtt, anfall-gå och stopp.
 
 ## Utveckling

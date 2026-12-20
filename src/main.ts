@@ -23,6 +23,11 @@ import { FloatingText } from './ui/floatingText';
 import { ContextButton } from './ui/contextButton';
 import { Hud } from './ui/hud';
 import { TcCards } from './ui/tcCards';
+import { Banner } from './ui/banner';
+import { ThumbButtons } from './ui/thumbButtons';
+import { Minimap } from './ui/minimap';
+import { Waypoints } from './render/waypoints';
+import { AGE_INFO, TECHS, type GameMode } from './sim/defs';
 
 const app = document.getElementById('app')!;
 
@@ -47,13 +52,16 @@ sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
 // --- Värld ---
-let world = new World(settings.mapSeed);
+const newWorld = (): World => new World(settings.mapSeed, settings.gameMode as GameMode);
+let world = newWorld();
 let worldView: WorldView = buildWorld(world.map);
 scene.add(worldView.root);
 const unitsView = new UnitsView(world);
 scene.add(unitsView.root);
 const rallyLines = new RallyLines(world);
 scene.add(rallyLines.root);
+const waypoints = new Waypoints(world);
+scene.add(waypoints.root);
 
 const rig = new CameraRig(world.map);
 rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
@@ -62,16 +70,18 @@ const ctrl = new Controller(world, rig);
 function rebuildWorld(): void {
   scene.remove(worldView.root);
   worldView.dispose();
-  world = new World(settings.mapSeed);
+  world = newWorld();
   worldView = buildWorld(world.map);
   worldView.grid.visible = settings.showGrid;
   scene.add(worldView.root);
   unitsView.setWorld(world);
   rallyLines.setWorld(world);
+  waypoints.setWorld(world);
   ctrl.setWorld(world);
   rig.setMap(world.map);
   rig.lookAt(world.map.playerStarts[0].tx + 3, world.map.playerStarts[0].tz - 3);
   floating.clear();
+  banner.clear();
 }
 
 // Markerar rutan under korshåret.
@@ -91,7 +101,10 @@ touchLayer.className = 'touch-layer';
 overlay.appendChild(touchLayer);
 
 const hud = new Hud(overlay);
-const joystick = new Joystick(touchLayer, () => ctrl.executeContext());
+// Snabbt tryck på joystickytan: rakt på en egen enhet = markera den (båda tummarna kan markera), annars order.
+const joystick = new Joystick(touchLayer, (x, y, t) => {
+  if (!ctrl.selectUnderThumb(x, y, t)) ctrl.executeContext();
+});
 const box = new BoxSelect(touchLayer, rig);
 const direct = new DirectTouch(touchLayer, rig, ctrl);
 const isDirect = directScheme;
@@ -106,8 +119,12 @@ const resourceBar = new ResourceBar(overlay);
 const actionBar = new ActionBar(overlay, ctrl);
 const contextButton = new ContextButton(overlay, ctrl);
 const tcCards = new TcCards(overlay, ctrl);
+const banner = new Banner(overlay);
+const thumbButtons = new ThumbButtons(overlay, ctrl);
+const minimap = new Minimap(overlay, rig, ctrl, () => world);
 const panel = createControlPanel(overlay, {
   randomMap: () => setSetting('mapSeed', 1 + Math.floor(Math.random() * 99999)),
+  newMatch: () => rebuildWorld(),
 });
 
 worldView.grid.visible = settings.showGrid;
@@ -160,6 +177,11 @@ const onPointerEnd = (e: PointerEvent) => {
     if (res.type === 'box') ctrl.selectRect(res.rect);
     else if (res.type === 'tap') {
       const now = e.timeStamp;
+      // Rakt på en egen enhet under tummen: markera den. Annars ytans vanliga tryck.
+      if (ctrl.selectUnderThumb(e.clientX, e.clientY, now)) {
+        lastPadTap = now;
+        return;
+      }
       if (settings.padTapAction === 'select') ctrl.selectAtCrosshair(now);
       else if (settings.padTapAction === 'deselect') ctrl.deselect();
       else if (now - lastPadTap < 350) ctrl.deselect();
@@ -184,6 +206,7 @@ onKey('escape', () => (ctrl.ghost ? ctrl.cancelGhost() : ctrl.deselect()));
 onSettingChange((key) => {
   switch (key) {
     case 'mapSeed':
+    case 'gameMode':
       rebuildWorld();
       break;
     case 'controlScheme':
@@ -281,9 +304,20 @@ function frame(): void {
   actionBar.update();
   tcCards.update();
   buildingCancel.update(now);
+  banner.consume(world);
   floating.consume(world, now);
+  banner.update(now);
+  thumbButtons.update();
+  minimap.update(now);
   floating.update(now);
   resourceBar.update(world.stock[0], ctrl.pop());
+  const ageRes = world.ageResearch(0);
+  resourceBar.updateAge(
+    AGE_INFO[world.age[0]].name,
+    world.time,
+    ageRes ? { name: TECHS[ageRes.tech].name, progress: ageRes.progress } : undefined,
+    settings.minimap,
+  );
   worldView.updateNodes(world.nodeAmount);
   shelterButtons.update();
   contextButton.update();
@@ -307,6 +341,7 @@ function frame(): void {
 
   unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureId());
   rallyLines.sync(ctrl.shownStructureId());
+  waypoints.sync(ctrl.selection, ctrl.queueHeld);
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');
   renderer.render(scene, rig.camera);
   requestAnimationFrame(frame);

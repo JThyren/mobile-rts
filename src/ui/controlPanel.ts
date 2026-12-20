@@ -4,6 +4,8 @@ import { SETTINGS, settings, setSetting, resetSettings, onSettingChange, type Se
 
 export interface PanelActions {
   randomMap(): void;
+  /** Starta om med samma karta och spelläge. */
+  newMatch(): void;
 }
 
 export function createControlPanel(host: HTMLElement, actions: PanelActions): { isOpen(): boolean } {
@@ -103,6 +105,16 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
     }
     body.appendChild(row);
 
+    if (key === 'gameMode') {
+      const nm = document.createElement('button');
+      nm.className = 'panel-button';
+      nm.textContent = '🏁 Ny match';
+      nm.addEventListener('click', (e) => {
+        e.preventDefault();
+        actions.newMatch();
+      });
+      body.appendChild(nm);
+    }
     if (key === 'mapSeed') {
       const rnd = document.createElement('button');
       rnd.className = 'panel-button';

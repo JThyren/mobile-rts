@@ -6,9 +6,10 @@
 import { settings, directScheme } from '../settings';
 import {
   BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, STANCES, STANCE_LIST, canAfford, missing,
-  UNIT_TYPES, TECHS, TRAINS, RESEARCHES, TRADEABLES, TRADE_AMOUNT, marketBuyPrice, marketSellPrice,
-  type BuildingCategory, type BuildingKind, type Cost, type Stance, type Tradeable, type ResourceKind,
+  UNIT_TYPES, TECHS, TRAINS, RESEARCHES, TRADEABLES, TRADE_AMOUNT, AGE_INFO, AGE_UP_BUILDINGS, AGES, ageIndex, marketBuyPrice, marketSellPrice,
+  type BuildingCategory, type BuildingKind, type Cost, type Stance, type Tradeable, type ResourceKind, type TechId, type UnitKind,
 } from '../sim/defs';
+import type { World } from '../sim/world';
 import type { ActionMode, Controller } from '../game/controller';
 import { padRect, joyRect } from '../input/zones';
 
@@ -33,6 +34,56 @@ const CATEGORY_LABEL: Record<BuildingCategory, { icon: string; label: string }> 
 };
 
 const gridLayout = (): boolean => settings.actionLayout === 'grid';
+
+/**
+ * Tryck på en knapp: pointerdown + pointerup med fångad pekare, och tummen får glida en bit (iOS släpper
+ * annars "click" när fingret rör sig det minsta, så små knappar kändes som om de hade liten träffyta).
+ */
+function onTap(el: HTMLElement, act: () => void): void {
+  let id: number | null = null;
+  let sx = 0;
+  let sy = 0;
+  el.addEventListener('pointerdown', (e) => {
+    id = e.pointerId;
+    sx = e.clientX;
+    sy = e.clientY;
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    if (Math.hypot(e.clientX - sx, e.clientY - sy) <= TAP_SLOP) act();
+  });
+  el.addEventListener('pointercancel', () => (id = null));
+}
+/** Så långt (px) tummen får glida på en knapp och ändå räknas som ett tryck. */
+const TAP_SLOP = 28;
+
+/** Kort låstext på knappen (under namnet), t.ex. "🔒 Feodaltiden". Null = inte låst. */
+function lockLabel(world: World, what: { building?: BuildingKind; unit?: UnitKind; tech?: TechId }): string | null {
+  const owner = 0;
+  if (what.building) {
+    const d = BUILDING_TYPES[what.building];
+    if (!world.hasAge(owner, d.age)) return `🔒 ${AGE_INFO[d.age!].name}`;
+    if (!world.hasRequirement(owner, what.building)) return `🔒 ${BUILDING_TYPES[d.requires!].name}`;
+    return null;
+  }
+  if (what.unit) {
+    const a = UNIT_TYPES[what.unit].age;
+    return world.hasAge(owner, a) ? null : `🔒 ${AGE_INFO[a].name}`;
+  }
+  const t = TECHS[what.tech!];
+  if (!world.techLock(owner, what.tech!)) return null;
+  if (t.advance) {
+    const prev = AGES[ageIndex(t.advance) - 1];
+    if (!world.hasAge(owner, prev)) return `🔒 ${AGE_INFO[prev].name}`;
+    if (AGE_UP_BUILDINGS[prev].length === 0) return '🔒 kommer senare';
+    const { have, need } = world.ageUpBuildings(owner);
+    return `🔒 ${have}/${need} byggn.`;
+  }
+  if (!world.hasAge(owner, t.age)) return `🔒 ${AGE_INFO[t.age!].name}`;
+  return t.requiresTech ? `🔒 ${TECHS[t.requiresTech].name}` : '🔒';
+}
 
 /**
  * Rutnätets plats och kolumner. Direkt-läget: nere till vänster. Korshårsläget: nere i mitten mellan
@@ -99,7 +150,9 @@ export class ActionBar {
   update(): void {
     const mode = this.ctrl.actionMode();
     const p = mode === 'building' ? this.ctrl.structure() : undefined;
-    const base = `${mode}|${p ? `${p.id}:${p.done}` : ''}|${this.ctrl.peekBuilding !== null}|${settings.actionLayout}|${gridPlacement().cols}`;
+    // Epoken ingår: stadshuset visar bara nästa epok, så knapparna byts när man avancerar.
+    const age = this.ctrl.world_().age[0];
+    const base = `${mode}|${p ? `${p.id}:${p.done}` : ''}|${this.ctrl.peekBuilding !== null}|${settings.actionLayout}|${gridPlacement().cols}|${age}`;
     // Ny markering: tillbaka till grundknapparna.
     if (base !== this.baseKey) {
       this.baseKey = base;
@@ -183,18 +236,24 @@ export class ActionBar {
     const direct = directScheme();
     // Byggmenyn: gråa byggnader som inte går att betala just nu.
     const stock = this.ctrl.stock();
+    const world = this.ctrl.world_();
     for (const it of this.items) {
-      const ok = canAfford(stock, BUILDING_TYPES[it.kind].cost) && this.ctrl.world_().hasRequirement(0, it.kind);
+      const ok = canAfford(stock, BUILDING_TYPES[it.kind].cost) && !world.buildingLock(0, it.kind);
       it.el.classList.toggle('poor', !ok);
     }
     for (const b of this.bar.querySelectorAll<HTMLElement>('[data-build]')) {
       const kind = b.dataset.build as BuildingKind;
-      b.classList.toggle('poor', !(canAfford(stock, BUILDING_TYPES[kind].cost) && this.ctrl.world_().hasRequirement(0, kind)));
+      const lock = lockLabel(world, { building: kind });
+      b.classList.toggle('locked', !!lock);
+      b.classList.toggle('poor', !lock && !canAfford(stock, BUILDING_TYPES[kind].cost));
+      const cost = b.querySelector('.cost');
+      const txt = lock ?? costText(BUILDING_TYPES[kind].cost);
+      if (cost && cost.textContent !== txt) cost.textContent = txt;
     }
     if (this.ctrl.ghost) {
       const g = this.ctrl.ghost;
       const name = BUILDING_TYPES[g.kind].name;
-      if (g.missingReq) this.summary.textContent = `${name}: kräver ${BUILDING_TYPES[g.missingReq].name.toLowerCase()} först`;
+      if (g.missingReq) this.summary.textContent = `${name}: ${g.missingReq.toLowerCase()}`;
       else if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
       else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
     } else if (this.deleteArmedAt >= 0) {
@@ -282,8 +341,11 @@ export class ActionBar {
             const d = UNIT_TYPES[u];
             out.push({ id: `train:${u}`, icon: d.icon, label: d.name, cost: d.cost, action: () => this.ctrl.train(u) });
           }
+          const next = this.ctrl.world_().nextAge(0);
           for (const t of RESEARCHES[p.kind] ?? []) {
             const d = TECHS[t];
+            // Epoker: bara nästa (som i AoE2). I sista epoken ingen.
+            if (d.advance && d.advance !== next) continue;
             out.push({ id: `tech:${t}`, icon: d.icon, label: d.name, cost: d.cost, action: () => this.ctrl.research(t) });
           }
           if (p.kind === 'market') {
@@ -340,8 +402,7 @@ export class ActionBar {
         b.addEventListener('pointerup', (e) => this.onCategoryUp(e));
         b.addEventListener('pointercancel', () => (this.dragPointer = null));
       } else if (slot.action) {
-        const act = slot.action;
-        b.addEventListener('click', act);
+        onTap(b, slot.action);
       }
       this.bar.appendChild(b);
     });
@@ -361,15 +422,22 @@ export class ActionBar {
         if (kind === 'train') {
           const n = st.queue.filter((q) => q.unit === what).length;
           if (badge) badge.textContent = n ? String(n) : '';
-          b.classList.toggle('poor', !canAfford(stock, UNIT_TYPES[what as keyof typeof UNIT_TYPES].cost));
+          const lock = lockLabel(world, { unit: what as UnitKind });
+          b.classList.toggle('locked', !!lock);
+          b.classList.toggle('poor', !lock && !canAfford(stock, UNIT_TYPES[what as UnitKind].cost));
+          const txt = lock ?? costText(UNIT_TYPES[what as UnitKind].cost);
+          if (cost && cost.textContent !== txt) cost.textContent = txt;
         } else if (kind === 'tech') {
-          const id = what as keyof typeof TECHS;
+          const id = what as TechId;
           const done = world.techs[0].has(id);
           const queued = st.queue.some((q) => q.tech === id);
+          const lock = done || queued ? null : lockLabel(world, { tech: id });
           b.classList.toggle('done', done);
-          b.classList.toggle('poor', !done && !queued && !canAfford(stock, TECHS[id].cost));
+          b.classList.toggle('locked', !!lock);
+          b.classList.toggle('poor', !done && !queued && !lock && !canAfford(stock, TECHS[id].cost));
           if (badge) badge.textContent = done ? '✓' : queued ? '⏳' : '';
-          if (cost) cost.textContent = done ? 'klar' : costText(TECHS[id].cost);
+          const txt = done ? 'klar' : lock ?? costText(TECHS[id].cost);
+          if (cost && cost.textContent !== txt) cost.textContent = txt;
         } else if (kind === 'sell' || kind === 'buy') {
           const r = what as Tradeable;
           const price = world.marketPrices[r];
@@ -389,7 +457,7 @@ export class ActionBar {
         const el = document.createElement('button');
         el.className = 'queue-item';
         el.innerHTML = `<span class="icon">${q.unit ? UNIT_TYPES[q.unit].icon : TECHS[q.tech!].icon}</span><span class="qbar"></span>`;
-        el.addEventListener('click', () => this.ctrl.cancelQueue(i));
+        onTap(el, () => this.ctrl.cancelQueue(i));
         this.queueRow.appendChild(el);
       });
     }

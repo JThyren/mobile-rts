@@ -10,6 +10,8 @@ import {
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats,
+  SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
+  type Age, type GameMode,
   TRADE_AMOUNT, MARKET_START_PRICE, MARKET_PRICE_STEP, MARKET_PRICE_MIN, MARKET_PRICE_MAX, marketBuyPrice, marketSellPrice,
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
   type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
@@ -80,7 +82,11 @@ export type SimEvent =
   | { type: 'farmReseeded'; owner: number; x: number; z: number }
   | { type: 'farmExpired'; owner: number; x: number; z: number }
   /** Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står vid stadshuset. */
-  | { type: 'autoRallyMiss'; owner: number; resource: ResourceKind; x: number; z: number };
+  | { type: 'autoRallyMiss'; owner: number; resource: ResourceKind; x: number; z: number }
+  /** Spelaren har avancerat till en ny epok. */
+  | { type: 'ageUp'; owner: number; age: Age }
+  /** En uppgradering är klar (inte epoker – de har ageUp). */
+  | { type: 'researched'; owner: number; tech: TechId };
 
 /** En byggnad man kan söka skydd i: stadshuset (negativt id) eller ett färdigt torn (byggnadens id). */
 export interface Shelter {
@@ -156,18 +162,21 @@ export interface Building {
   progress: number;
   /** Mat kvar (bara åkrar). */
   food?: number;
+  /** Mat i åkern när den såddes (bogträ och tung plog ger mer). */
+  foodMax?: number;
 }
 
 export type Command =
-  | { type: 'move'; unitIds: number[]; x: number; z: number; attackMove: boolean }
-  | { type: 'attack'; unitIds: number[]; targetId: number }
+  // queue = lägg ordern sist i enheternas kö (håll-knappen, som shift i AoE2).
+  | { type: 'move'; unitIds: number[]; x: number; z: number; attackMove: boolean; queue?: boolean }
+  | { type: 'attack'; unitIds: number[]; targetId: number; queue?: boolean }
   | { type: 'stop'; unitIds: number[] }
   | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean }
   | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean }
   | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'seekShelter'; unitIds: number[] }
   | { type: 'ungarrison'; unitIds: number[]; shelterId: number }
-  | { type: 'gather'; unitIds: number[]; nodeId: number }
+  | { type: 'gather'; unitIds: number[]; nodeId: number; queue?: boolean }
   | { type: 'setStance'; unitIds: number[]; stance: Stance }
   | { type: 'deleteBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'train'; unitIds: number[]; owner: number; producerId: number; unit: UnitKind }
@@ -176,7 +185,7 @@ export type Command =
   | { type: 'setRally'; unitIds: number[]; owner: number; producerId: number; x: number; z: number; nodeId: number | null }
   | { type: 'trade'; unitIds: number[]; owner: number; resource: Tradeable; action: 'buy' | 'sell' }
   | { type: 'setAuto'; unitIds: number[]; owner: number; producerId: number; on: boolean }
-  | { type: 'farm'; unitIds: number[]; buildingId: number }
+  | { type: 'farm'; unitIds: number[]; buildingId: number; queue?: boolean }
   | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null };
 
 /**
@@ -213,8 +222,12 @@ export class World {
   units: Unit[] = [];
   buildings: Building[] = [];
   time = 0;
+  /** Match (AoE2-start) eller sandlåda. */
+  readonly mode: GameMode;
   /** Resurser per spelare. */
-  readonly stock: Stock[] = [{ ...START_STOCK }, { ...START_STOCK }];
+  readonly stock: Stock[];
+  /** Epok per spelare. */
+  readonly age: Age[];
   /** Fyndigheter, index = index i map.objects (null för stadshusen). */
   readonly nodes: (ResourceNode | null)[];
   /** Hur mycket varje fyndighet innehåller just nu (samma index). Läses av renderingen. */
@@ -234,9 +247,16 @@ export class World {
   /** Omsådd av åkrar per spelare (som i AoE2 DE): när en åker tar slut sås den om om träet räcker. */
   autoReseed: boolean[] = [true, true];
   private nextId = 1;
+  /** Uppslag för stats() (töms när en uppgradering blir klar). */
+  private readonly statsCache = new Map<string, UnitStats>();
   private respawns: { at: number; x: number; z: number; owner: number }[] = [];
 
-  constructor(seed: number) {
+  constructor(seed: number, mode: GameMode = 'sandbox') {
+    this.mode = mode;
+    const start = mode === 'match' ? MATCH_START_STOCK : START_STOCK;
+    this.stock = [{ ...start }, { ...start }];
+    // Sandlådan börjar i borgtiden så att allt går att prova.
+    this.age = mode === 'match' ? ['dark', 'dark'] : ['castle', 'castle'];
     this.map = generateTestMap(seed);
     this.grid = { size: this.map.size, blocked: this.map.blocked.slice() };
     this.nodes = this.map.objects.map((o, i) => {
@@ -325,9 +345,91 @@ export class World {
 
   popCap(owner: number): number {
     let cap = 0;
-    for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === owner) cap += POP_TOWN_CENTER;
+    const perTc = POP_TOWN_CENTER + (this.mode === 'sandbox' ? SANDBOX_POP_BONUS : 0);
+    for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === owner) cap += perTc;
     for (const b of this.buildings) if (b.owner === owner && b.kind === 'house' && b.progress >= 1) cap += POP_HOUSE;
     return Math.min(POP_MAX, cap);
+  }
+
+  // ---------- Epoker och lås ----------
+
+  /** Har spelaren nått epoken? */
+  hasAge(owner: number, age: Age | undefined): boolean {
+    return !age || ageIndex(this.age[owner]) >= ageIndex(age);
+  }
+
+  /** Nästa epok (undefined i sista). */
+  nextAge(owner: number): Age | undefined {
+    return AGES[ageIndex(this.age[owner]) + 1];
+  }
+
+  /** Byggnader som räknas för att avancera från spelarens epok: { have, need }. */
+  ageUpBuildings(owner: number): { have: number; need: number } {
+    const kinds = AGE_UP_BUILDINGS[this.age[owner]];
+    const have = this.buildings.filter((b) => b.owner === owner && b.progress >= 1 && kinds.includes(b.kind)).length;
+    return { have, need: AGE_UP_BUILDINGS_NEEDED };
+  }
+
+  /** Varför byggnaden inte går att bygga (epok, byggnad som krävs), eller null. */
+  buildingLock(owner: number, kind: BuildingKind): string | null {
+    const d = BUILDING_TYPES[kind];
+    if (!this.hasAge(owner, d.age)) return `Kräver ${AGE_INFO[d.age!].name.toLowerCase()}`;
+    if (!this.hasRequirement(owner, kind)) return `Kräver ${BUILDING_TYPES[d.requires!].name.toLowerCase()} först`;
+    return null;
+  }
+
+  /** Varför enheten inte går att träna (epok), eller null. */
+  unitLock(owner: number, kind: UnitKind): string | null {
+    const a = UNIT_TYPES[kind].age;
+    return this.hasAge(owner, a) ? null : `Kräver ${AGE_INFO[a].name.toLowerCase()}`;
+  }
+
+  /** Varför uppgraderingen inte går att forska (epok, annan uppgradering, byggnader för nästa epok), eller null. */
+  techLock(owner: number, tech: TechId): string | null {
+    const t = TECHS[tech];
+    if (t.advance) {
+      const prev = AGES[ageIndex(t.advance) - 1];
+      if (this.age[owner] !== prev) return this.hasAge(owner, t.advance) ? 'Redan där' : `Kräver ${AGE_INFO[prev].name.toLowerCase()}`;
+      const { have, need } = this.ageUpBuildings(owner);
+      if (AGE_UP_BUILDINGS[prev].length === 0) return `Kräver ${need} byggnader från ${AGE_INFO[prev].name.toLowerCase()} (kommer senare)`;
+      if (have < need) return `Kräver ${need} byggnader från ${AGE_INFO[prev].name.toLowerCase()} (${have}/${need})`;
+      return null;
+    }
+    if (!this.hasAge(owner, t.age)) return `Kräver ${AGE_INFO[t.age!].name.toLowerCase()}`;
+    if (t.requiresTech && !this.techs[owner].has(t.requiresTech)) return `Kräver ${TECHS[t.requiresTech].name.toLowerCase()}`;
+    return null;
+  }
+
+  /** Forskas epokuppgraderingen just nu? Ger { tech, progress 0..1 }. */
+  ageResearch(owner: number): { tech: TechId; progress: number } | undefined {
+    for (const [id, st] of this.production) {
+      const q = st.queue[0];
+      if (!q?.tech || !TECHS[q.tech].advance) continue;
+      const p = this.producerById(id);
+      if (p && p.owner === owner) return { tech: q.tech, progress: Math.min(1, st.progress / TECHS[q.tech].time) };
+    }
+    return undefined;
+  }
+
+  /** Villagerns last med skottkärra/handkärra. */
+  carryCap(owner: number): number {
+    let f = 1;
+    for (const id of this.techs[owner]) f += TECHS[id].carry ?? 0;
+    return CARRY_CAPACITY * f;
+  }
+
+  /** Insamlingstakt för resursen med uppgraderingarna (multiplikator). */
+  gatherMult(owner: number, res: ResourceKind): number {
+    let f = 1;
+    for (const id of this.techs[owner]) f += TECHS[id].gather?.[res] ?? 0;
+    return f;
+  }
+
+  /** Mat i en ny eller omsådd åker. */
+  farmFood(owner: number): number {
+    let f = FARM_FOOD;
+    for (const id of this.techs[owner]) f += TECHS[id].farmFood ?? 0;
+    return f;
   }
 
   /** Inte redan klar och inte redan i någon kö. */
@@ -342,7 +444,13 @@ export class World {
 
   /** Spelarens värden för en enhetstyp, med uppgraderingarna. */
   stats(owner: number, kind: UnitKind): UnitStats {
-    return unitStats(kind, this.techs[owner] ?? new Set());
+    const key = `${owner}:${kind}`;
+    let s = this.statsCache.get(key);
+    if (!s) {
+      s = unitStats(kind, this.techs[owner] ?? new Set());
+      this.statsCache.set(key, s);
+    }
+    return s;
   }
 
   /** Alla skydd: stadshusen och färdiga byggnader med skyddsplatser. */
@@ -382,8 +490,13 @@ export class World {
   }
 
   canPlace(kind: BuildingKind, tx: number, tz: number, owner = 0): boolean {
+    if (this.buildingLock(owner, kind)) return false;
+    return this.fits(kind, tx, tz);
+  }
+
+  /** Ledigt på marken (utan att bry sig om lås). */
+  fits(kind: BuildingKind, tx: number, tz: number): boolean {
     const s = BUILDING_TYPES[kind].size;
-    if (!this.hasRequirement(owner, kind)) return false;
     // Åkrar blockerar inte rutnätet, så byggnader kollas också för sig.
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (isBlocked(this.grid, x, z) || this.buildingAtTile(x, z)) return false;
     return true;
@@ -423,19 +536,21 @@ export class World {
           let bi = 0;
           let bd = Infinity;
           remaining.forEach((u, i) => {
-            const d = (u.x - tx) ** 2 + (u.z - tz) ** 2;
+            // I kö räknas avståndet från där enheten kommer att stå (sista målet i kön).
+            const at = cmd.queue ? plannedEnd(u) : u;
+            const d = (at.x - tx) ** 2 + (at.z - tz) ** 2;
             if (d < bd) {
               bd = d;
               bi = i;
             }
           });
           const u = remaining.splice(bi, 1)[0];
-          this.setOrder(u, { type: 'move', x: tx, z: tz, attackMove: cmd.attackMove }, false);
+          this.setOrder(u, { type: 'move', x: tx, z: tz, attackMove: cmd.attackMove }, !!cmd.queue);
         }
         break;
       }
       case 'attack':
-        for (const u of units) this.setOrder(u, { type: 'attack', targetId: cmd.targetId, auto: false }, false);
+        for (const u of units) this.setOrder(u, { type: 'attack', targetId: cmd.targetId, auto: false }, !!cmd.queue);
         break;
       case 'stop':
         for (const u of units) {
@@ -453,7 +568,7 @@ export class World {
         const b: Building = {
           id: this.nextId++, kind: cmd.kind, owner: 0, tx: cmd.tx, tz: cmd.tz,
           size: BUILDING_TYPES[cmd.kind].size, progress: 0,
-          ...(cmd.kind === 'farm' ? { food: FARM_FOOD } : {}),
+          ...(cmd.kind === 'farm' ? { food: this.farmFood(0), foodMax: this.farmFood(0) } : {}),
         };
         this.buildings.push(b);
         this.blockFootprint(b);
@@ -473,6 +588,11 @@ export class World {
         if (!b || b.kind !== 'farm') return;
         const vill = units.filter((u) => u.kind === 'villager' && u.owner === b.owner);
         vill.sort((a, c) => distToRect(a, b) - distToRect(c, b) || a.id - c.id);
+        if (cmd.queue) {
+          // I kö: alla får åkern sist i sin kö (de som inte får plats tar en ledig åker när de kommer fram).
+          for (const u of vill) this.setOrder(u, { type: 'farm', buildingId: b.id, phase: 'go' }, true);
+          break;
+        }
         const taken = this.farmerOf(b);
         vill.forEach((u, i) => {
           if (i === 0 && (!taken || vill.includes(taken))) {
@@ -506,13 +626,14 @@ export class World {
       case 'train': {
         const p = this.producerById(cmd.producerId);
         if (!p || p.owner !== cmd.owner || !p.done || !(TRAINS[p.kind] ?? []).includes(cmd.unit)) return;
+        if (this.unitLock(p.owner, cmd.unit)) return;
         this.enqueue(p, { unit: cmd.unit }, UNIT_TYPES[cmd.unit].cost);
         break;
       }
       case 'research': {
         const p = this.producerById(cmd.producerId);
         if (!p || p.owner !== cmd.owner || !p.done || !(RESEARCHES[p.kind] ?? []).includes(cmd.tech)) return;
-        if (!this.canResearch(cmd.owner, cmd.tech)) return;
+        if (!this.canResearch(cmd.owner, cmd.tech) || this.techLock(cmd.owner, cmd.tech)) return;
         this.enqueue(p, { tech: cmd.tech }, TECHS[cmd.tech].cost);
         break;
       }
@@ -557,6 +678,10 @@ export class World {
         // De närmaste tar den tryckta fyndigheten (högst GATHER_ORDER_PER_NODE), resten sprids ut
         // på bästa fyndigheterna runt omkring (nära avlämningen, inte trängsel).
         const vills = units.filter((u) => u.kind === 'villager');
+        if (cmd.queue) {
+          for (const u of vills) this.setOrder(u, { type: 'gather', nodeId: n.id, phase: 'go' }, true);
+          break;
+        }
         const cx = n.tx + 0.5;
         const cz = n.tz + 0.5;
         vills.sort((a, b) => dist(a, { x: cx, z: cz }) - dist(b, { x: cx, z: cz }) || a.id - b.id);
@@ -623,6 +748,15 @@ export class World {
     const px = -dz;
     const pz = dx;
 
+    if (this.mode === 'match') {
+      // Som i AoE2: stadshus, tre villagers och en spejare.
+      for (let i = 0; i < 3; i++) {
+        const a = Math.PI * 0.35 + (i / 3) * Math.PI * 0.9;
+        this.spawnNear('villager', 0, p.tx + Math.cos(a) * 3.6, p.tz + Math.sin(a) * 3.6);
+      }
+      this.spawnNear('scout', 0, p.tx + dx * 5, p.tz + dz * 5);
+      return;
+    }
     for (let i = 0; i < 5; i++) {
       const a = Math.PI * 0.25 + (i / 5) * Math.PI * 1.2;
       this.spawnNear('villager', 0, p.tx + Math.cos(a) * 3.6, p.tz + Math.sin(a) * 3.6);
@@ -651,7 +785,7 @@ export class World {
   private spawnUnit(kind: UnitKind, owner: number, x: number, z: number): Unit {
     const u: Unit = {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
-      hp: UNIT_TYPES[kind].hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
+      hp: this.stats(owner, kind).hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
       cooldown: 0, resume: null, lastAttackAt: -99, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
     };
@@ -796,7 +930,7 @@ export class World {
           // Vägen tog slut strax utom räckhåll (målet står vid ett hinder): sista biten rakt fram.
           if (u.path.length === 0 && edge < range + 1) {
             const d = dist(u, t) || 1;
-            const step = Math.min(def.speed * this.tuning.move * dt, edge - range);
+            const step = Math.min(this.stats(u.owner, u.kind).speed * this.tuning.move * dt, edge - range);
             u.x += ((t.x - u.x) / d) * step;
             u.z += ((t.z - u.z) / d) * step;
           }
@@ -949,13 +1083,14 @@ export class World {
       u.carry = 0;
     }
     if (this.time - u.lastWorkAt >= WORK_SWING_SECONDS) u.lastWorkAt = this.time;
-    const take = Math.min(GATHER_RATE[n.resource] * this.tuning.gather * dt, CARRY_CAPACITY - u.carry, n.amount);
+    const cap = this.carryCap(u.owner);
+    const take = Math.min(GATHER_RATE[n.resource] * this.gatherMult(u.owner, n.resource) * this.tuning.gather * dt, cap - u.carry, n.amount);
     u.carry += take;
     n.amount -= take;
     this.nodeAmount[n.id] = n.amount;
     if (n.amount <= 1e-6) this.deplete(n);
-    if (u.carry >= CARRY_CAPACITY - 1e-6) {
-      u.carry = CARRY_CAPACITY;
+    if (u.carry >= cap - 1e-6) {
+      u.carry = cap;
       o.phase = 'return';
     }
   }
@@ -1035,7 +1170,7 @@ export class World {
           const cx = b.tx + b.size / 2;
           const cz = b.tz + b.size / 2;
           u.path = findPath(this.grid, u.x, u.z, cx, cz) ?? [];
-          if (u.path.length === 0) this.stepToward(u, cx, cz, def.speed * this.tuning.move * dt);
+          if (u.path.length === 0) this.stepToward(u, cx, cz, this.stats(u.owner, u.kind).speed * this.tuning.move * dt);
         }
         return;
       }
@@ -1055,12 +1190,13 @@ export class World {
       u.carry = 0;
     }
     if (this.time - u.lastWorkAt >= WORK_SWING_SECONDS) u.lastWorkAt = this.time;
-    const take = Math.min(FARM_RATE * this.tuning.gather * dt, CARRY_CAPACITY - u.carry, b.food ?? 0);
+    const cap = this.carryCap(u.owner);
+    const take = Math.min(FARM_RATE * this.tuning.gather * dt, cap - u.carry, b.food ?? 0);
     u.carry += take;
     b.food = (b.food ?? 0) - take;
     if (b.food <= 1e-6) this.farmEmpty(b);
-    if (u.carry >= CARRY_CAPACITY - 1e-6) {
-      u.carry = CARRY_CAPACITY;
+    if (u.carry >= cap - 1e-6) {
+      u.carry = cap;
       o.phase = 'return';
       u.path = [];
     }
@@ -1082,7 +1218,7 @@ export class World {
     if (this.autoReseed[b.owner] && canAfford(stock, FARM_RESEED_COST)) {
       for (const k of RESOURCE_KINDS) stock[k] -= FARM_RESEED_COST[k] ?? 0;
       b.progress = 0;
-      b.food = FARM_FOOD;
+      b.food = b.foodMax = this.farmFood(b.owner);
       this.events.push({ type: 'farmReseeded', ...at });
     } else {
       b.food = 0;
@@ -1276,7 +1412,27 @@ export class World {
       st.queue.shift();
       st.progress = 0;
       if (item.unit) this.spawnFrom(p, st, item.unit);
-      else this.techs[p.owner].add(item.tech!);
+      else this.completeTech(p.owner, item.tech!);
+    }
+  }
+
+  /** En uppgradering är klar: epok, hälsa (vävstol ger också villagers som redan finns mer hälsa). */
+  private completeTech(owner: number, tech: TechId): void {
+    const t = TECHS[tech];
+    const before = new Map<UnitKind, number>();
+    for (const u of this.units) if (u.owner === owner && !before.has(u.kind)) before.set(u.kind, this.stats(owner, u.kind).hp);
+    this.techs[owner].add(tech);
+    this.statsCache.clear();
+    for (const u of this.units) {
+      if (u.owner !== owner) continue;
+      const gain = this.stats(owner, u.kind).hp - (before.get(u.kind) ?? 0);
+      if (gain > 0) u.hp += gain;
+    }
+    if (t.advance) {
+      this.age[owner] = t.advance;
+      this.events.push({ type: 'ageUp', owner, age: t.advance });
+    } else {
+      this.events.push({ type: 'researched', owner, tech });
     }
   }
 
@@ -1516,7 +1672,7 @@ export class World {
   }
 
   private followPath(u: Unit, dt: number): void {
-    let step = UNIT_TYPES[u.kind].speed * this.tuning.move * dt;
+    let step = this.stats(u.owner, u.kind).speed * this.tuning.move * dt;
     while (step > 0 && u.path.length > 0) {
       const p = u.path[0];
       const dx = p.x - u.x;
@@ -1631,6 +1787,15 @@ function formationSlots(n: number): [number, number][] {
   }
   slots.sort((a, b) => a[0] ** 2 + a[1] ** 2 - (b[0] ** 2 + b[1] ** 2));
   return slots.slice(0, n);
+}
+
+/** Där enheten står när dess order och kö är klara (för formation i kö). */
+function plannedEnd(u: Unit): { x: number; z: number } {
+  for (let i = u.queue.length - 1; i >= 0; i--) {
+    const o = u.queue[i];
+    if (o.type === 'move') return o;
+  }
+  return u.order.type === 'move' ? u.order : u;
 }
 
 function itemCost(item: QueueItem): Cost {

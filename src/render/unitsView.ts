@@ -227,8 +227,7 @@ export class UnitsView {
       o.ring.visible = selected || hover.has(u.id);
       o.ring.material = selected ? MAT.ring : MAT.hoverRing;
 
-      const def = UNIT_TYPES[u.kind];
-      const frac = u.hp / def.hp;
+      const frac = u.hp / this.world.stats(u.owner, u.kind).hp;
       o.bar.group.visible = selected || frac < 1 || u.kind === 'dummy';
       if (o.bar.group.visible) {
         o.bar.set(frac, frac < 0.35 ? MAT.barLow : MAT.barFill);
@@ -258,7 +257,7 @@ export class UnitsView {
         // Åker: jorden plöjs under bygget, grödan står när den är klar och sjunker när den skördas.
         o.soil.material = p < 1 ? FARM_MAT.unplowed : FARM_MAT.soil;
         o.crops.visible = p >= 1;
-        o.crops.scale.y = 0.25 + 0.75 * Math.max(0, Math.min(1, (b.food ?? 0) / FARM_FOOD));
+        o.crops.scale.y = 0.25 + 0.75 * Math.max(0, Math.min(1, (b.food ?? 0) / (b.foodMax ?? FARM_FOOD)));
       } else {
         // Under bygge: väggarna växer, taket kommer först mot slutet.
         o.body.scale.y = 0.15 + 0.85 * easeOut(Math.min(1, p / 0.75));

@@ -8,11 +8,12 @@ import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
 import {
-  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, canAfford, isMilitary,
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind,
 } from '../sim/defs';
 import type { Building, Command, Producer, ResourceNode, Unit, World } from '../sim/world';
+import { notify } from './notices';
 
 export const PLAYER = 0;
 
@@ -46,8 +47,8 @@ export interface Ghost {
   valid: boolean;
   /** Har råd (röd spökbyggnad och "saknar …" annars). */
   affordable: boolean;
-  /** Byggnad som krävs men saknas (t.ex. kvarn för åker), annars null. */
-  missingReq: BuildingKind | null;
+  /** Varför byggnaden är låst (epok, byggnad som krävs), annars null. */
+  missingReq: string | null;
   placed: number;
 }
 
@@ -79,6 +80,8 @@ export class Controller {
   peekBuilding: number | null = null;
   /** Tryckdiagnos: vad senaste direkta trycket gjorde. */
   lastTap = '';
+  /** Kö-knappen hålls in (som shift i AoE2): ordrar läggs sist i kön. */
+  queueHeld = false;
   private hit = new THREE.Vector3();
   private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
@@ -268,6 +271,12 @@ export class Controller {
   train(unit: UnitKind): void {
     const p = this.structure();
     if (!p) return;
+    const lock = this.world.unitLock(PLAYER, unit);
+    if (lock) {
+      notify(`${UNIT_TYPES[unit].name}: ${lock.toLowerCase()}`);
+      buzz([20, 40, 20]);
+      return;
+    }
     if (!canAfford(this.stock(), UNIT_TYPES[unit].cost)) {
       buzz([20, 40, 20]);
       return;
@@ -278,6 +287,12 @@ export class Controller {
   research(tech: TechId): void {
     const p = this.structure();
     if (!p) return;
+    const lock = this.world.techLock(PLAYER, tech);
+    if (lock) {
+      notify(`${TECHS[tech].name}: ${lock.toLowerCase()}`);
+      buzz([20, 40, 20]);
+      return;
+    }
     if (!canAfford(this.stock(), TECHS[tech].cost)) {
       buzz([20, 40, 20]);
       return;
@@ -408,10 +423,10 @@ export class Controller {
     if (!p) return '';
     const { icon, name } = structureLabel(p.kind);
     const b = this.building();
-    if (b && b.progress < 1) return `${icon} ${name} – ${b.kind === 'farm' && b.food! < FARM_FOOD ? 'sås om' : 'byggs'} ${Math.floor(b.progress * 100)} %`;
+    if (b && b.progress < 1) return `${icon} ${name} – ${b.kind === 'farm' && b.food! < (b.foodMax ?? FARM_FOOD) ? 'sås om' : 'byggs'} ${Math.floor(b.progress * 100)} %`;
     if (b && b.kind === 'farm') {
       const farmer = this.world.farmerOf(b);
-      return `${icon} ${name} – ${RESOURCES.food.icon} ${Math.ceil(b.food ?? 0)}/${FARM_FOOD} · ${farmer ? 'odlas' : 'ledig, tryck med en villager markerad'}`;
+      return `${icon} ${name} – ${RESOURCES.food.icon} ${Math.ceil(b.food ?? 0)}/${b.foodMax ?? FARM_FOOD} · ${farmer ? 'odlas' : 'ledig, tryck med en villager markerad'}`;
     }
     const st = this.world.queueOf(p.id);
     const first = st.queue[0];
@@ -510,20 +525,7 @@ export class Controller {
     if (this.ghost) return;
     const sx = window.innerWidth / 2;
     const sy = window.innerHeight / 2;
-    const own = this.unitNearScreen(sx, sy, Math.max(30, settings.aimAssist), (u) => u.owner === PLAYER);
-    if (own) {
-      const last = this.lastUnitTap;
-      if (last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000) {
-        this.selectAllVisible(own.kind);
-        this.lastUnitTap = null;
-        this.lastTap = `box-ytan: dubbeltryck → alla av typen i bild (${this.selection.size})`;
-      } else {
-        this.setSelection([own]);
-        this.lastUnitTap = { kind: own.kind, at: now, x: sx, y: sy };
-        this.lastTap = `box-ytan: markera ${UNIT_TYPES[own.kind].name.toLowerCase()}`;
-      }
-      return;
-    }
+    if (this.tapSelectUnit(sx, sy, Math.max(30, settings.aimAssist), now, false, 'box-ytan: ')) return;
     this.lastUnitTap = null;
     this.rig.crosshairGroundPoint(this.hit);
     const tx = Math.floor(this.hit.x);
@@ -542,6 +544,35 @@ export class Controller {
     }
     this.deselect();
     this.lastTap = 'box-ytan: inget under korshåret → avmarkera';
+  }
+
+  /**
+   * Korshårsläget: snabbt tryck med en tumme (box-ytan eller joystickytan) rakt på en egen enhet markerar den,
+   * dubbeltryck markerar alla av sorten på skärmen. Returnerar false om ingen egen enhet fanns under tummen.
+   */
+  selectUnderThumb(sx: number, sy: number, now = performance.now()): boolean {
+    if (this.ghost || !settings.thumbTapSelect) return false;
+    return this.tapSelectUnit(sx, sy, 30, now, true, 'tumme: ');
+  }
+
+  /** Markera en egen enhet nära skärmpunkten (dubbeltryck = alla av sorten i bild). */
+  private tapSelectUnit(sx: number, sy: number, radius: number, now: number, samePlace: boolean, prefix: string): boolean {
+    const own = this.unitNearScreen(sx, sy, radius, (u) => u.owner === PLAYER);
+    if (!own) return false;
+    this.peekBuilding = null;
+    const last = this.lastUnitTap;
+    const isDouble =
+      last && last.kind === own.kind && now - last.at <= settings.doubleTapTime * 1000 && (!samePlace || Math.hypot(sx - last.x, sy - last.y) < 60);
+    if (isDouble) {
+      this.selectAllVisible(own.kind);
+      this.lastUnitTap = null;
+      this.lastTap = `${prefix}dubbeltryck → alla av typen i bild (${this.selection.size})`;
+    } else {
+      this.setSelection([own]);
+      this.lastUnitTap = { kind: own.kind, at: now, x: sx, y: sy };
+      this.lastTap = `${prefix}markera ${UNIT_TYPES[own.kind].name.toLowerCase()}`;
+    }
+    return true;
   }
 
   /** Direkt tryck på kartan (ovanför tumzonerna). */
@@ -743,6 +774,12 @@ export class Controller {
   }
 
   startGhost(kind: BuildingKind): void {
+    const lock = this.world.buildingLock(PLAYER, kind);
+    if (lock) {
+      notify(`${BUILDING_TYPES[kind].name}: ${lock.toLowerCase()}`);
+      buzz([20, 40, 20]);
+      return;
+    }
     this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, missingReq: null, placed: 0 };
     this.armed = null;
     // Börjar mitt på skärmen. I direkt-läget flyttas den sedan med fingret.
@@ -776,11 +813,61 @@ export class Controller {
   }
 
   private moveGhostTo(x: number, z: number): void {
-    if (!this.ghost) return;
-    const s = BUILDING_TYPES[this.ghost.kind].size;
-    this.ghost.tx = Math.round(x - s / 2);
-    this.ghost.tz = Math.round(z - s / 2);
+    const g = this.ghost;
+    if (!g) return;
+    const s = BUILDING_TYPES[g.kind].size;
+    g.tx = Math.round(x - s / 2);
+    g.tz = Math.round(z - s / 2);
+    if (settings.ghostSnap && !this.world.fits(g.kind, g.tx, g.tz)) {
+      const spot = this.snapSpot(g.kind, x, z);
+      if (spot) {
+        g.tx = spot.tx;
+        g.tz = spot.tz;
+      }
+    }
     this.refreshGhost();
+  }
+
+  /**
+   * Närmaste plats där byggnaden får stå, räknat från där spelaren siktade (byggnadens mitt).
+   * Avlämningsbyggnader dras mot sin resurs: platser som rör en fyndighet av rätt sort räknas som närmare,
+   * så att ett sågverk som dras in i skogen fastnar mot skogskanten.
+   */
+  private snapSpot(kind: BuildingKind, x: number, z: number): { tx: number; tz: number } | null {
+    const def = BUILDING_TYPES[kind];
+    const s = def.size;
+    const r = Math.round(settings.ghostSnapRadius);
+    const cx0 = Math.round(x - s / 2);
+    const cz0 = Math.round(z - s / 2);
+    const drops = def.dropoff ?? [];
+    let best: { tx: number; tz: number } | null = null;
+    let bd = Infinity;
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const tx = cx0 + dx;
+        const tz = cz0 + dz;
+        // Avstånd från siktpunkten till byggnadens mitt.
+        let d = Math.hypot(tx + s / 2 - x, tz + s / 2 - z);
+        if (d > r + 0.5 || d >= bd) continue;
+        if (drops.length && this.touchesResource(tx, tz, s, drops)) d -= 1.5;
+        if (d >= bd || !this.world.fits(kind, tx, tz)) continue;
+        bd = d;
+        best = { tx, tz };
+      }
+    }
+    return best;
+  }
+
+  /** Rör rutorna runt fotavtrycket en fyndighet av någon av sorterna? */
+  private touchesResource(tx: number, tz: number, s: number, kinds: ResourceKind[]): boolean {
+    for (let z = tz - 1; z <= tz + s; z++) {
+      for (let x = tx - 1; x <= tx + s; x++) {
+        if (x >= tx && x < tx + s && z >= tz && z < tz + s) continue;
+        const n = this.world.nodeAt(x, z);
+        if (n && kinds.includes(NODE_TYPES[n.kind].resource)) return true;
+      }
+    }
+    return false;
   }
 
   /** Ledig plats och råd? Resurserna ändras hela tiden, så detta körs varje bildruta. */
@@ -788,7 +875,7 @@ export class Controller {
     const g = this.ghost;
     if (!g) return;
     g.affordable = canAfford(this.world.stock[PLAYER], BUILDING_TYPES[g.kind].cost);
-    g.missingReq = this.world.hasRequirement(PLAYER, g.kind) ? null : BUILDING_TYPES[g.kind].requires ?? null;
+    g.missingReq = this.world.buildingLock(PLAYER, g.kind);
     g.valid = g.affordable && this.world.canPlace(g.kind, g.tx, g.tz);
   }
 
@@ -799,11 +886,12 @@ export class Controller {
       return;
     }
     const villagers = this.selectedUnits().filter((u) => u.kind === 'villager').map((u) => u.id);
-    this.issue({ type: 'place', unitIds: villagers, kind: g.kind, tx: g.tx, tz: g.tz, queue: g.placed > 0 });
+    this.issue({ type: 'place', unitIds: villagers, kind: g.kind, tx: g.tx, tz: g.tz, queue: g.placed > 0 || this.queueHeld });
     const s = BUILDING_TYPES[g.kind].size;
     this.ping(g.tx + s / 2, g.tz + s / 2, 0xffe08a);
     g.placed++;
-    if (!settings.ghostRepeat) this.ghost = null;
+    // Med kö-knappen inne ligger spökbyggnaden kvar (flera byggen i rad, som shift i AoE2).
+    if (!settings.ghostRepeat && !this.queueHeld) this.ghost = null;
     else this.refreshGhost();
   }
 
@@ -816,7 +904,7 @@ export class Controller {
         this.placeGhost();
         return;
       case 'attack':
-        this.issue({ type: 'attack', unitIds: ids, targetId: ctx.targetId! });
+        this.issue({ type: 'attack', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
         this.ping(x, z, 0xff5a4a);
         return;
       case 'gather': {
@@ -824,8 +912,8 @@ export class Controller {
         const units = this.selectedUnits();
         const vill = units.filter((u) => u.kind === 'villager').map((u) => u.id);
         const others = units.filter((u) => u.kind !== 'villager').map((u) => u.id);
-        this.issue({ type: 'gather', unitIds: vill, nodeId: ctx.nodeId! });
-        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false });
+        this.issue({ type: 'gather', unitIds: vill, nodeId: ctx.nodeId!, queue: this.queueHeld });
+        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false, queue: this.queueHeld });
         const n = this.world.nodes[ctx.nodeId!];
         this.ping(n ? n.tx + 0.5 : x, n ? n.tz + 0.5 : z, n ? RESOURCES[n.resource].color : 0xffffff);
         return;
@@ -835,18 +923,18 @@ export class Controller {
         const units = this.selectedUnits();
         const vill = units.filter((u) => u.kind === 'villager').map((u) => u.id);
         const others = units.filter((u) => u.kind !== 'villager').map((u) => u.id);
-        this.issue({ type: 'farm', unitIds: vill, buildingId: ctx.buildingId! });
-        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false });
+        this.issue({ type: 'farm', unitIds: vill, buildingId: ctx.buildingId!, queue: this.queueHeld });
+        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false, queue: this.queueHeld });
         this.ping(x, z, RESOURCES.food.color);
         return;
       }
       case 'build':
-        this.issue({ type: 'build', unitIds: ids, buildingId: ctx.buildingId!, queue: false });
+        this.issue({ type: 'build', unitIds: ids, buildingId: ctx.buildingId!, queue: this.queueHeld });
         this.ping(x, z, 0xffe08a);
         return;
       case 'move':
       case 'attackMove':
-        this.issue({ type: 'move', unitIds: ids, x, z, attackMove: ctx.kind === 'attackMove' });
+        this.issue({ type: 'move', unitIds: ids, x, z, attackMove: ctx.kind === 'attackMove', queue: this.queueHeld });
         this.ping(x, z, ctx.kind === 'attackMove' ? 0xff7a5c : 0xbfe3ff);
         return;
     }

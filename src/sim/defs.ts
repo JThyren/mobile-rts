@@ -38,7 +38,7 @@ export interface UnitDef {
   cost: Cost;
   /** Träningstid i sekunder. */
   trainTime: number;
-  /** Tidigaste epok (epoker finns inte än – används när de kommer). */
+  /** Tidigaste epok. */
   age: Age;
 }
 
@@ -73,11 +73,11 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 2, attackType: 'pierce', range: 4, cooldown: 2.4, armor: { melee: 0, pierce: 3 },
     bonus: { archer: 3 }, projectileSpeed: 8, aggro: 6, sight: 7, cost: { food: 25, wood: 35 }, trainTime: 14, age: 'feudal',
   },
-  // Lätta ryttarlinjen: snabb, ser långt, tål pilar. Uppgraderas automatiskt i feodaltiden (när epoker finns).
+  // Lätta ryttarlinjen: snabb, ser långt, tål pilar. En spejare finns från start; fler tränas i stallet från feodaltiden.
   scout: {
     name: 'Spejare', plural: 'spejare', icon: '🐎', class: 'cavalry', hp: 45, speed: 3.8, radius: 0.36,
     damage: 3, attackType: 'melee', range: 0.3, cooldown: 2, armor: { melee: 0, pierce: 2 },
-    aggro: 6, sight: 8, cost: { food: 80 }, trainTime: 15, age: 'dark',
+    aggro: 6, sight: 8, cost: { food: 80 }, trainTime: 15, age: 'feudal',
   },
   // Tunga ryttarlinjen: dyr, tålig och slår hårt. Kontras av spjutbärare (+14 mot ryttare).
   knight: {
@@ -110,14 +110,49 @@ export const TRAINS: Partial<Record<ProducerKind, UnitKind[]>> = {
 
 /** Högst så många saker i en byggnads kö. */
 export const QUEUE_MAX = 10;
-/** Befolkning: stadshuset och hus höjer taket, upp till POP_MAX. */
-export const POP_TOWN_CENTER = 15;
+/** Befolkning: stadshuset och hus höjer taket, upp till POP_MAX (som i AoE2: 5 + 5 per hus, högst 200). */
+export const POP_TOWN_CENTER = 5;
 export const POP_HOUSE = 5;
-export const POP_MAX = 100;
+export const POP_MAX = 200;
+/** Sandlådan börjar med en hel armé: stadshuset ger extra plats där. */
+export const SANDBOX_POP_BONUS = 10;
+
+// ---------- Epoker (som i AoE2) ----------
+
+export const AGES: Age[] = ['dark', 'feudal', 'castle', 'imperial'];
+export const ageIndex = (a: Age): number => AGES.indexOf(a);
+export const AGE_INFO: Record<Age, { name: string; numeral: string }> = {
+  dark: { name: 'Mörka tiden', numeral: 'I' },
+  feudal: { name: 'Feodaltiden', numeral: 'II' },
+  castle: { name: 'Borgtiden', numeral: 'III' },
+  imperial: { name: 'Imperietiden', numeral: 'IV' },
+};
+/**
+ * Byggnader som räknas för att avancera från en epok (som i AoE2: två valfria färdiga byggnader
+ * från listan, samma sort räknas två gånger). Hus och åkrar räknas inte.
+ * Borgtidens byggnader (borg, kloster, universitet, belägringsverkstad) finns inte än.
+ */
+export const AGE_UP_BUILDINGS: Record<Age, BuildingKind[]> = {
+  dark: ['barracks', 'mill', 'lumber', 'mine'],
+  feudal: ['market', 'archery', 'stable', 'blacksmith'],
+  castle: [],
+  imperial: [],
+};
+export const AGE_UP_BUILDINGS_NEEDED = 2;
+
+/** Spellägen: match (AoE2-start i mörka tiden) eller sandlåda (armé och dockor, borgtiden). */
+export type GameMode = 'match' | 'sandbox';
+/** Startresurser i en match (AoE2 standard). */
+export const MATCH_START_STOCK: Stock = { food: 200, wood: 200, gold: 100, stone: 200 };
 
 // ---------- Uppgraderingar (smedjan) ----------
 
-export type TechId = 'forging' | 'scaleMail' | 'scaleBarding' | 'fletching' | 'paddedArmor';
+export type TechId =
+  | 'forging' | 'scaleMail' | 'scaleBarding' | 'fletching' | 'paddedArmor'
+  | 'feudalAge' | 'castleAge' | 'imperialAge'
+  | 'loom' | 'wheelbarrow' | 'handCart'
+  | 'doubleBitAxe' | 'bowSaw' | 'horseCollar' | 'heavyPlow'
+  | 'goldMining' | 'goldShaft' | 'stoneMining' | 'stoneShaft';
 
 export interface TechDef {
   name: string;
@@ -126,8 +161,24 @@ export interface TechDef {
   cost: Cost;
   /** Forskningstid i sekunder. */
   time: number;
+  /** Tidigaste epok (saknas = mörka tiden). */
+  age?: Age;
+  /** Uppgradering som måste vara klar först (t.ex. skottkärra före handkärra). */
+  requiresTech?: TechId;
+  /** Epokuppgradering: spelaren avancerar till den här epoken när den är klar. */
+  advance?: Age;
   /** Vilka klasser som får effekten. */
-  classes: UnitClass[];
+  classes?: UnitClass[];
+  /** Extra hälsa. */
+  hp?: number;
+  /** Gånghastighet, andel (0.1 = +10 %). */
+  speed?: number;
+  /** Villagerns last, andel (0.25 = +25 %). */
+  carry?: number;
+  /** Insamlingstakt per resurs, andel. */
+  gather?: Partial<Record<ResourceKind, number>>;
+  /** Mer mat i varje åker (nya och omsådda). */
+  farmFood?: number;
   attack?: number;
   /** Bara för närstridsskada (svärd, spjut, ryttare) – inte pilar. */
   meleeOnly?: boolean;
@@ -136,16 +187,41 @@ export interface TechDef {
   range?: number;
 }
 
+// Kostnader som i AoE2, tider ungefär halva AoE2:s (som enheternas), före tempot.
 export const TECHS: Record<TechId, TechDef> = {
-  forging: { name: 'Härdat stål', icon: '⚒️', help: '+1 närstridsskada för fotfolk och ryttare', cost: { food: 150 }, time: 30, classes: ['infantry', 'cavalry'], attack: 1, meleeOnly: true },
-  scaleMail: { name: 'Fjällbrynja', icon: '🥋', help: '+1/+1 rustning för fotfolk', cost: { food: 100 }, time: 30, classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
-  scaleBarding: { name: 'Hästpansar', icon: '🐴', help: '+1/+1 rustning för ryttare', cost: { food: 150 }, time: 30, classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
-  fletching: { name: 'Fjäderpilar', icon: '🪶', help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 100, gold: 50 }, time: 30, classes: ['archer'], attack: 1, range: 1 },
-  paddedArmor: { name: 'Vadderad jacka', icon: '🧥', help: '+1/+1 rustning för skyttar', cost: { food: 100 }, time: 30, classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
+  // Epoker (stadshuset). Blockerar stadshusets kö medan de forskas, som i AoE2.
+  feudalAge: { name: 'Feodaltiden', icon: '⏫', help: 'Avancera till feodaltiden. Kräver 2 byggnader från mörka tiden (kasern, kvarn, sågverk, gruvläger).', cost: { food: 500 }, time: 65, advance: 'feudal' },
+  castleAge: { name: 'Borgtiden', icon: '⏫', help: 'Avancera till borgtiden. Kräver 2 byggnader från feodaltiden (skyttebana, stall, smedja, marknad).', cost: { food: 800, gold: 200 }, time: 80, age: 'feudal', advance: 'castle' },
+  imperialAge: { name: 'Imperietiden', icon: '⏫', help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kommer senare).', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
+  // Stadshuset
+  loom: { name: 'Vävstol', icon: '🧵', help: 'Villagers: +15 hälsa och +1/+2 rustning', cost: { gold: 50 }, time: 13, classes: ['villager'], hp: 15, meleeArmor: 1, pierceArmor: 2 },
+  wheelbarrow: { name: 'Skottkärra', icon: '🛒', help: 'Villagers går 10 % fortare och bär 25 % mer', cost: { food: 175, wood: 50 }, time: 38, age: 'feudal', classes: ['villager'], speed: 0.1, carry: 0.25 },
+  handCart: { name: 'Handkärra', icon: '🛞', help: 'Villagers går 10 % fortare och bär 50 % mer', cost: { food: 300, wood: 200 }, time: 28, age: 'castle', requiresTech: 'wheelbarrow', classes: ['villager'], speed: 0.1, carry: 0.5 },
+  // Sågverket
+  doubleBitAxe: { name: 'Dubbelyxa', icon: '🪓', help: 'Villagers hugger trä 20 % fortare', cost: { food: 100, wood: 50 }, time: 13, age: 'feudal', gather: { wood: 0.2 } },
+  bowSaw: { name: 'Bågsåg', icon: '🪚', help: 'Villagers hugger trä 20 % fortare', cost: { food: 150, wood: 100 }, time: 25, age: 'castle', requiresTech: 'doubleBitAxe', gather: { wood: 0.2 } },
+  // Kvarnen
+  horseCollar: { name: 'Bogträ', icon: '🐴', help: 'Åkrar ger 75 mat mer', cost: { food: 75, wood: 75 }, time: 10, age: 'feudal', farmFood: 75 },
+  heavyPlow: { name: 'Tung plog', icon: '🪝', help: 'Åkrar ger 125 mat mer', cost: { food: 125, wood: 125 }, time: 20, age: 'castle', requiresTech: 'horseCollar', farmFood: 125 },
+  // Gruvlägret
+  goldMining: { name: 'Guldbrytning', icon: '🪙', help: 'Villagers bryter guld 15 % fortare', cost: { food: 100, wood: 75 }, time: 15, age: 'feudal', gather: { gold: 0.15 } },
+  goldShaft: { name: 'Guldschakt', icon: '⛏️', help: 'Villagers bryter guld 15 % fortare', cost: { food: 200, wood: 100 }, time: 38, age: 'castle', requiresTech: 'goldMining', gather: { gold: 0.15 } },
+  stoneMining: { name: 'Stenbrytning', icon: '🪨', help: 'Villagers bryter sten 15 % fortare', cost: { food: 100, wood: 75 }, time: 15, age: 'feudal', gather: { stone: 0.15 } },
+  stoneShaft: { name: 'Stenschakt', icon: '🧱', help: 'Villagers bryter sten 15 % fortare', cost: { food: 200, wood: 100 }, time: 38, age: 'castle', requiresTech: 'stoneMining', gather: { stone: 0.15 } },
+  // Smedjan (feodaltiden)
+  forging: { name: 'Härdat stål', icon: '⚒️', help: '+1 närstridsskada för fotfolk och ryttare', cost: { food: 150 }, time: 25, age: 'feudal', classes: ['infantry', 'cavalry'], attack: 1, meleeOnly: true },
+  scaleMail: { name: 'Fjällbrynja', icon: '🥋', help: '+1/+1 rustning för fotfolk', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
+  scaleBarding: { name: 'Hästpansar', icon: '🐎', help: '+1/+1 rustning för ryttare', cost: { food: 150 }, time: 23, age: 'feudal', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
+  fletching: { name: 'Fjäderpilar', icon: '🪶', help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 100, gold: 50 }, time: 15, age: 'feudal', classes: ['archer'], attack: 1, range: 1 },
+  paddedArmor: { name: 'Vadderad jacka', icon: '🧥', help: '+1/+1 rustning för skyttar', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
 };
 
-/** Vad varje byggnad forskar fram. */
+/** Vad varje byggnad forskar fram. Stadshusets epoker visas bara en i taget (nästa). */
 export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
+  townCenter: ['loom', 'wheelbarrow', 'handCart', 'feudalAge', 'castleAge', 'imperialAge'],
+  lumber: ['doubleBitAxe', 'bowSaw'],
+  mill: ['horseCollar', 'heavyPlow'],
+  mine: ['goldMining', 'goldShaft', 'stoneMining', 'stoneShaft'],
   blacksmith: ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor'],
 };
 
@@ -155,19 +231,27 @@ export interface UnitStats {
   meleeArmor: number;
   pierceArmor: number;
   range: number;
+  /** Största hälsa. */
+  hp: number;
+  /** Gånghastighet (rutor/s, före tempot). */
+  speed: number;
 }
 
 export function unitStats(kind: UnitKind, techs: ReadonlySet<TechId>): UnitStats {
   const d = UNIT_TYPES[kind];
-  const s: UnitStats = { damage: d.damage, meleeArmor: d.armor.melee, pierceArmor: d.armor.pierce, range: d.range };
+  const s: UnitStats = { damage: d.damage, meleeArmor: d.armor.melee, pierceArmor: d.armor.pierce, range: d.range, hp: d.hp, speed: d.speed };
+  let speed = 0;
   for (const id of techs) {
     const t = TECHS[id];
-    if (!t.classes.includes(d.class)) continue;
+    if (!t.classes?.includes(d.class)) continue;
+    s.hp += t.hp ?? 0;
+    speed += t.speed ?? 0;
     if (t.attack && !(t.meleeOnly && d.attackType !== 'melee')) s.damage += t.attack;
     s.meleeArmor += t.meleeArmor ?? 0;
     s.pierceArmor += t.pierceArmor ?? 0;
     if (t.range && d.range >= 1) s.range += t.range;
   }
+  s.speed = d.speed * (1 + speed);
   return s;
 }
 
@@ -235,23 +319,26 @@ export interface BuildingDef {
   requires?: BuildingKind;
   /** Enheter kan gå över den (åkrar): blockerar inte rutnätet. */
   walkable?: boolean;
+  /** Tidigaste epok (saknas = mörka tiden). */
+  age?: Age;
 }
 
 /** Stadshusets (TC) skyddsplatser. */
 export const TOWN_CENTER_GARRISON = 15;
 
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
-  house: { name: 'Hus', category: 'eco', size: 2, buildTime: 8, icon: '🏠', cost: { wood: 30 } },
-  mill: { name: 'Kvarn', category: 'eco', size: 2, buildTime: 12, icon: '🌾', cost: { wood: 80 }, dropoff: ['food'] },
+  // Kostnader som i AoE2.
+  house: { name: 'Hus', category: 'eco', size: 2, buildTime: 8, icon: '🏠', cost: { wood: 25 } },
+  mill: { name: 'Kvarn', category: 'eco', size: 2, buildTime: 12, icon: '🌾', cost: { wood: 100 }, dropoff: ['food'] },
   farm: { name: 'Åker', category: 'eco', size: 3, buildTime: 6, icon: '🌱', cost: { wood: 60 }, requires: 'mill', walkable: true },
-  lumber: { name: 'Sågverk', category: 'eco', size: 2, buildTime: 12, icon: '🪵', cost: { wood: 80 }, dropoff: ['wood'] },
-  mine: { name: 'Gruvläger', category: 'eco', size: 2, buildTime: 12, icon: '⛏️', cost: { wood: 80 }, dropoff: ['gold', 'stone'] },
-  market: { name: 'Marknad', category: 'eco', size: 3, buildTime: 20, icon: '⚖️', cost: { wood: 150 } },
-  barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: '⚔️', cost: { wood: 140 } },
-  archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 140 } },
-  stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 140 } },
-  blacksmith: { name: 'Smedja', category: 'mil', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 } },
-  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 40, stone: 120 }, sight: 8 },
+  lumber: { name: 'Sågverk', category: 'eco', size: 2, buildTime: 12, icon: '🪵', cost: { wood: 100 }, dropoff: ['wood'] },
+  mine: { name: 'Gruvläger', category: 'eco', size: 2, buildTime: 12, icon: '⛏️', cost: { wood: 100 }, dropoff: ['gold', 'stone'] },
+  market: { name: 'Marknad', category: 'eco', size: 3, buildTime: 20, icon: '⚖️', cost: { wood: 175 }, age: 'feudal' },
+  barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: '⚔️', cost: { wood: 175 } },
+  archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 175 }, age: 'feudal' },
+  stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 175 }, age: 'feudal' },
+  blacksmith: { name: 'Smedja', category: 'mil', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 }, age: 'feudal' },
+  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 25, stone: 125 }, sight: 8, age: 'feudal' },
 };
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {

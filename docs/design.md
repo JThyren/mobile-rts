@@ -63,6 +63,9 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
   - *Kombinerat med kameran:* boxens startpunkt låses i världen, så den växer när kameran flyttas.
   - *Soldatprioritet:* vid blandat urval väljs bara soldaterna (av/på).
 - **Tryck på box-ytan = markera det under korshåret** (standard, ⚙ Markering): egen enhet (inom sikthjälpens radie) eller egen byggnad/stadshus/åker. **Dubbeltryck** på samma sort = alla av sorten på skärmen. Inget under korshåret = avmarkera. För att tryck och box inte ska störa varandra måste tummen dras minst **20 px** (inställning) innan det blir en box. Gamla valen (tryck = avmarkera / tryck = order) finns kvar.
+- **Tryck rakt på en egen enhet markerar den med båda tummarna** (korshårsläget, ⚙ Markering, standard på): ett snabbt tryck på box-ytan *eller* joystickytan som landar på en egen enhet (inom 30 px från tummen) markerar den, dubbeltryck = alla av sorten på skärmen. Landar trycket inte på en egen enhet gäller ytans vanliga tryck (box-ytan: markera under korshåret, joystickytan: order).
+- **Stor ⊘ Avmarkera-knapp** vid vänster kant (64 px, rund) medan något är markerat. Reagerar direkt när tummen landar. Stänger spökbyggnaden eller TC-panelen först om de är öppna. Storlek och höjd i ⚙ Markering. Den lilla ⊘ i rutnätet finns kvar.
+- Alla knappar i åtgärdsfältet reagerar nu på tryck även om tummen glider upp till 28 px (iOS släppte annars trycket vid minsta rörelse, så de kändes som om de hade liten träffyta).
 - ~~Expanderande markeringscirkel~~ – **struken**.
 
 ### Ordrar
@@ -72,12 +75,15 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - Alternativ att testa: tryck på box-ytan (vänster) = order, så att höger tumme aldrig släpper joysticken.
 - Kvittens: kort vibration + markering på marken.
 - **Direkta tryck på kartan** finns som alternativ: tryck på egen enhet = markera, annars order dit.
-- Senare: vägpunktskö (håll vänster stilla + tryck höger), formationsriktning (dra efter order), "klibbigt" korshår (svag sikthjälp).
+- **Kö-knapp (som shift i AoE2)**, byggd: en rund ⤵︎ Kö-knapp vid vänster kant (syns när enheter är markerade). Håll den med vänster tumme och ge ordrar med höger: gå, anfall, samla, odla, bygga och placera byggnader läggs sist i enheternas kö (spejaren går hit, sen hit, sen hit). Medan knappen hålls ligger spökbyggnaden kvar efter placering. Köade mål ritas som en tunn linje med gula prickar från varje markerad enhet. Storlek och höjd i ⚙ Ordrar.
+- Senare: formationsriktning (dra efter order), "klibbigt" korshår (svag sikthjälp).
 
 ### Ergonomi och layout
 ```
 ┌────────────────────────────────────────────────┐
-│ [minikarta]        resurser            [meny]  │
+│ [TC-kort]          resurser            [meny]  │
+│ (⊘ avmarkera)                      [minikarta] │
+│ (⤵︎ kö)                              epok · tid  │
 │                                                │
 │                       ┼                        │
 │                                                │
@@ -88,6 +94,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 └────────────────────────────────────────────────┘
 ```
 - Det man gör ofta ligger i tummarnas bågar i de nedre hörnen. Sällan använt (minikarta, meny) ligger högre upp.
+- **Minikarta** (byggd) uppe till höger under ⚙: terräng efter höjd, träd mörkgröna, bär/guld/sten i resursfärg, byggnader och enheter i lagfärg (markerade vita), kamerans synfält som vit fyrhörning. Tryck eller dra på den = kameran dit. Rakt uppifrån med samma riktning som kameran (inte vriden som i AoE2, eftersom kameran inte vrids). Storlek och genomskinlighet i ⚙ Minikarta. Epok och matchtid står under minikartan.
 - Håll knappar utanför Android/iOS systemgester vid kanterna.
 
 ## 3. Kontextberoende åtgärdsfält
@@ -110,6 +117,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 5. Spöket ligger kvar för fler av samma sort; ✕ med vänster tumme avslutar.
 - Med direkta tryck: tryck på kartan eller dra från solfjädern.
 - Direkt-läget: rad ovanför fältet (solfjädern blev trång i hörnet). Korshårsläget: solfjäder eller rad (inställning). Bygga utan att markera villager (närmaste lediga skickas)?
+- **Snäpp till närmaste lediga plats** (byggt, ⚙ Byggande, standard på): hamnar spökbyggnaden där den inte får stå (i skogen, på en annan byggnad, på en fyndighet) flyttas den till närmaste plats där den får stå, inom 4 rutor (inställning). Avlämningsbyggnader dras mot sin resurs: platser som rör en fyndighet av rätt sort räknas 1,5 rutor närmare, så ett sågverk som dras in i skogen fastnar mot skogskanten och ett gruvläger mot guldet/stenen.
 - Idéer: föreslagna avlämningsplatser vid avlägsna fyndigheter; rader av byggnader (murar/åkrar) senare.
 
 ## 5. Ekonomi och makro
@@ -128,15 +136,11 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 ### Siffror (egna, första gissning – justeras efter test)
 | | Värde |
 |---|---|
-| Startresurser | 200 mat · 200 trä · 100 guld · 150 sten |
+| Startresurser (match, som AoE2) | 200 mat · 200 trä · 100 guld · 200 sten (sandlådan: 150 sten) |
 | Bärkapacitet | 10 |
 | Insamlingsfart vid fyndigheten (per s) | trä 0,85 · mat 0,75 · guld 0,75 · sten 0,7 |
 | Fyndigheter | träd 80 · bärbuske 100 · guld 450 · sten 350 |
-| Hus | 30 trä |
-| Kvarn / Sågverk / Gruvläger | 80 trä |
-| Marknad | 150 trä |
-| Kasern / Skyttebana / Stall | 140 trä |
-| Torn | 40 trä + 120 sten |
+| Byggnadskostnader (som AoE2) | Hus 25 trä · Kvarn/Sågverk/Gruvläger 100 trä · Åker 60 trä · Kasern/Skyttebana/Stall/Marknad 175 trä · Smedja 150 trä · Torn 25 trä + 125 sten |
 
 Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 0,5 trä/s (gångtiden inräknad), alltså ungefär 1,5× AoE2. Ett sågverk vid skogen höjer det. Målet "2–3× AoE2" nås troligen med kortare avstånd och snabbare villager-produktion – testas när produktionen finns.
 
@@ -151,6 +155,37 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
   - skydd som skjuter pilar.
 - **Lagfärger** får inte krocka med resursfärgerna. Prototypen använder blå och lila.
 - Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
+
+### Matchen och epokerna (byggt – som i AoE2)
+⚙ Match → *Spelläge*: **Match** (standard) eller **Sandlåda** (den gamla starten med armé och träningsdockor, i borgtiden så att allt går att prova). Byter man läge eller trycker 🏁 Ny match börjar en ny match på samma karta. Ingen motståndar-AI än – fokus är hur det känns att bygga upp basen.
+- **Start som i AoE2:** stadshus, 3 villagers, 1 spejare, 200 mat · 200 trä · 100 guld · 200 sten, mörka tiden. **Befolkning:** stadshuset +5, hus +5, tak 200 (sandlådan: stadshuset +15).
+- **Epokerna** forskas i stadshuset som en sak i kön (stoppar villager-produktionen så länge, som i AoE2). Stadshuset visar bara nästa epok. Kostnader som AoE2, tider ungefär halva AoE2:s (som enheterna) × tränings-tempot:
+
+| Epok | Kostnad | Tid (före tempot) | Krav (två valfria färdiga byggnader, samma sort räknas) |
+|---|---|---|---|
+| Mörka tiden (I) | – | – | start |
+| Feodaltiden (II) | 500 mat | 65 s | 2 av: kasern, kvarn, sågverk, gruvläger (hus och åkrar räknas inte) |
+| Borgtiden (III) | 800 mat · 200 guld | 80 s | 2 av: skyttebana, stall, smedja, marknad |
+| Imperietiden (IV) | 1000 mat · 800 guld | 95 s | 2 av borgtidens byggnader (borg, kloster, universitet, belägringsverkstad) – **finns inte än**, så låst ("kommer senare") |
+
+- **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana, stall, smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare.
+- **Låsta knappar** är grå med 🔒 och vad som saknas under namnet ("🔒 Feodaltiden", "🔒 Kvarn", "🔒 1/2 byggn."). Ett tryck visar en rad överst, t.ex. "Skyttebana: kräver feodaltiden".
+- **Texter:** "Du har avancerat till feodaltiden!" som stor banderoll (tid i ⚙ Match). Under minikartan: "Mörka tiden · 3:12", och medan nästa epok forskas "Mörka tiden → Feodaltiden 45 % · 3:12" med en stapel. Klar uppgradering: "🛒 Skottkärra klar".
+- **Ekonomiuppgraderingar** (kostnader och effekter som AoE2):
+
+| Byggnad | Uppgradering | Epok | Kostnad | Tid | Effekt |
+|---|---|---|---|---|---|
+| Stadshus | 🧵 Vävstol | mörk | 50 guld | 13 s | villagers +15 hälsa, +1/+2 rustning (också de som redan finns) |
+| Stadshus | 🛒 Skottkärra | feodal | 175 mat · 50 trä | 38 s | villagers +10 % fart, +25 % last |
+| Stadshus | 🛞 Handkärra | borg (kräver skottkärra) | 300 mat · 200 trä | 28 s | +10 % fart, +50 % last |
+| Sågverk | 🪓 Dubbelyxa | feodal | 100 mat · 50 trä | 13 s | +20 % trä |
+| Sågverk | 🪚 Bågsåg | borg | 150 mat · 100 trä | 25 s | +20 % trä |
+| Kvarn | 🐴 Bogträ | feodal | 75 mat · 75 trä | 10 s | +75 mat per åker (nya och omsådda) |
+| Kvarn | 🪝 Tung plog | borg | 125 mat · 125 trä | 20 s | +125 mat per åker |
+| Gruvläger | 🪙 Guldbrytning / 🪨 Stenbrytning | feodal | 100 mat · 75 trä | 15 s | +15 % guld / sten |
+| Gruvläger | ⛏️ Guldschakt / 🧱 Stenschakt | borg | 200 mat · 100 trä | 38 s | +15 % guld / sten |
+
+- Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), jakt och får, motståndar-AI.
 
 ### Åkrar (byggt – som i AoE2)
 Bärbuskarna tar slut, så åkrar är den hållbara maten.
@@ -201,8 +236,8 @@ Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är
 ### Produktion, enheter, smedja och marknad (byggt – M2b del 1)
 - **Producera:** tryck på en egen byggnad eller på **stadshuset** → åtgärdsfältet visar vad den tränar/forskar med kostnad under namnet (gråat om det inte går att betala, siffra i hörnet = antal i kö). Betalas när det läggs i kön, som i AoE2. **Kön** syns som en rad ovanför fältet med en förloppsstapel; tryck på en sak i kön = ta bort den (pengarna tillbaka). Högst 10 i kö. Rivs byggnaden betalas kön tillbaka.
 - **Samlingsplats:** med byggnaden markerad, tryck på marken = samlingsplats (vit flagga). Tryck på en fyndighet = nya villagers börjar samla där (bästa fyndigheten nära, se insamlingen). Utan samlingsplats kommer enheten ut på framsidan.
-- **Befolkning:** 👥 använd/tak i resursraden (rött när fullt). Stadshuset +15, hus +5, tak 100. Vid fullt väntar enheten i kön (texten säger "bygg hus"); forskning fortsätter.
-- **Vad som tränas var:** stadshuset villager · kasern svärdsman, spjutbärare · skyttebana bågskytt, kastare · stall spejare, pansarryttare. Man startar med 5 villagers, 6 svärdsmän och 1 spejare.
+- **Befolkning:** 👥 använd/tak i resursraden (rött när fullt). Stadshuset +5 (sandlådan +15), hus +5, tak 200. Vid fullt väntar enheten i kön (texten säger "bygg hus"); forskning fortsätter.
+- **Vad som tränas var:** stadshuset villager · kasern svärdsman, spjutbärare · skyttebana bågskytt, kastare · stall spejare, pansarryttare. Matchen startar med 3 villagers och 1 spejare, sandlådan med 5 villagers, 6 svärdsmän och 1 spejare.
 - **Strid:** skada = max(1, skada − rustning) + klassbonus, × höjdbonus. Närstrid räknas mot närstridsrustning, pilar mot pilrustning. Bågskyttar skjuter pilar som flyger i en båge och träffar när de når fram (missar inte än). Stå kvar/defensiv-skyttar skjuter på allt inom räckvidd.
 
 | Enhet (egna namn) | Klass | Liv | Skada | Räckvidd | Rustning (närstrid/pil) | Fart | Kostnad | Tid | Epok |
@@ -212,29 +247,29 @@ Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är
 | Spjutbärare | fotfolk | 45 | 3, **+14 mot ryttare** | 0,45 | 0/0 | 2,5 | 35 mat · 25 trä | 12 s | feodal |
 | Bågskytt | skytt | 30 | 4 (pil) | 4 | 0/0 | 2,3 | 25 trä · 45 guld | 15 s | feodal |
 | Kastare (mot-skytt) | skytt | 30 | 2 (spjut), **+3 mot skyttar** | 4 | 0/**3** | 2,4 | 25 mat · 35 trä (inget guld) | 14 s | feodal |
-| Spejare | ryttare | 45 | 3 | närstrid | 0/2 | 3,8 (ser 8) | 80 mat | 15 s | mörk |
+| Spejare | ryttare | 45 | 3 | närstrid | 0/2 | 3,8 (ser 8) | 80 mat | 15 s | feodal (en från start) |
 | Pansarryttare (tung ryttare) | ryttare | 100 | 10 | närstrid | 2/2 | 3,3 | 60 mat · 75 guld | 24 s | borg |
 
 Uppmätt (1 mot 1): spjutbärare slår spejare på ca 3 s · spejare slår bågskytt · svärdsman slår spjutbärare · svärdsman som når fram slår bågskytt. Kastare: 5 mot 5 bågskyttar vinner utan förluster (bågskyttens pil gör bara 1 i skada mot kastaren), men förlorar mot svärdsmän och spejare – billig mot-skytt utan guld, som i AoE2.
 Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare och 3 mot 5 bågskyttar utan förluster – men två spjutbärare (halva kostnaden) slår den utan förluster.
 - **Obalans att lösa:** bågskyttar förlorar mot svärdsmän även 5 mot 5, eftersom de inte backar undan ("kitar"). Förslag: skyttar backar automatiskt från närstridare inom ~1,5 rutor, eller bonus mot fotfolk.
 
-- **Linjer som kommer med epokerna** (egna namn, bara grundmodellerna är byggda; epokerna finns inte än, så allt går att träna direkt):
+- **Linjer som kommer med epokerna** (egna namn, bara grundmodellerna är byggda; epokerna låser grundmodellerna, uppgraderingarna i linjerna kommer senare):
   - Tunga ryttarlinjen: Pansarryttare (borg) → Kyrassiär (sista epoken) → Gardesryttare (sista epoken).
   - Ryttarlinjen: Spejare → (feodal: blir automatiskt en lite bättre spejare) → Lätt ryttare (borg) → Stormryttare (sista epoken).
   - Skyttelinjen: Bågskytt → Armborstskytt (borg) → Tung armborstskytt (sista epoken).
   - Kastarlinjen (mot-skytt): Kastare (feodal) → Elitkastare (borg) → Tungkastare (sista epoken). Räknas som skytt och får skyttarnas uppgraderingar i smedjan.
   - Spjutlinjen: Spjutbärare → Pikenerare (borg) → Hellebardiär (sista epoken).
   - Svärdslinjen: Svärdsman (mörk och feodal) → Långsvärdsman (borg) → två steg i sista epoken: Tvåhandssvärdsman → Mästersvärdsman.
-- **Smedjan** (⚒️, 150 trä, militärmenyn), första nivån av uppgraderingarna. En uppgradering i taget per byggnad, aldrig två gånger. Klar = grön knapp med ✓.
+- **Smedjan** (⚒️, 150 trä, militärmenyn, feodaltiden), första nivån av uppgraderingarna (kostnader som AoE2, tider halva AoE2:s). En uppgradering i taget per byggnad, aldrig två gånger. Klar = grön knapp med ✓.
 
 | Uppgradering | Effekt | Kostnad | Tid |
 |---|---|---|---|
-| ⚒️ Härdat stål | +1 närstridsskada fotfolk och ryttare | 150 mat | 30 s |
-| 🥋 Fjällbrynja | +1/+1 rustning fotfolk | 100 mat | 30 s |
-| 🐴 Hästpansar | +1/+1 rustning ryttare | 150 mat | 30 s |
-| 🪶 Fjäderpilar | +1 skada, +1 räckvidd skyttar | 100 mat · 50 guld | 30 s |
-| 🧥 Vadderad jacka | +1/+1 rustning skyttar | 100 mat | 30 s |
+| ⚒️ Härdat stål | +1 närstridsskada fotfolk och ryttare | 150 mat | 25 s |
+| 🥋 Fjällbrynja | +1/+1 rustning fotfolk | 100 mat | 20 s |
+| 🐎 Hästpansar | +1/+1 rustning ryttare | 150 mat | 23 s |
+| 🪶 Fjäderpilar | +1 skada, +1 räckvidd skyttar | 100 mat · 50 guld | 15 s |
+| 🧥 Vadderad jacka | +1/+1 rustning skyttar | 100 mat | 20 s |
 
 - **Marknaden** (som i AoE2): sälj eller köp mat/trä/sten i partier om 100 mot guld. Startpris 100 guld per parti, priserna gemensamma för alla spelare. Varje köp höjer priset med 6, varje försäljning sänker det med 6 (25–400). Säljer man får man 70 % av priset. Knapparna visar aktuell kurs, t.ex. "100→70🪙" och "100🪙→100".
 - Modeller: svärdsman med svärd och rund sköld; spjutbärare med långt spjut, spetsig hjälm och smal sköld; bågskytt med luva, båge och koger (rycker bakåt när den skjuter); kastare med läderhätta, kastspjut i handen och på ryggen och liten flätad sköld (kastspjuten syns i luften); spejare till häst med lätt lans (benen galopperar); pansarryttare på mörk häst med täcke i lagfärg och pannplåt, ryttare i plåt med tunnhjälm och plym, lång lans och sköld (lite större än spejaren). Smedjan är en stenbyggnad med stor skorsten, glöd från ässjan, städ och vattenho.
@@ -299,7 +334,8 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2a** | Insamling och avlämning, resursrad, byggkostnader och återbetalning, fyndigheter som tar slut, modeller för ekonomibyggnaderna | ✅ Byggd – testas |
 | **M2a+** | Hållningar (aggressiv/defensiv/stå kvar), lagets synvidd, håll = anfall-gå med ny animation (tre varianter), följ-läge, markera och riva byggnader | ✅ Byggd – testas |
 | **M2b** | Produktion i byggnader och stadshus med kö och samlingsplats, befolkning (hus), fyra nya enheter (svärdsman, spjutbärare, bågskytt, spejare) med rustning/bonus och pilar, smedja, marknad · del 2: auto-produktion, smart samlingsplats med färgade rally-linjer, TC-kort | 🟡 Del 1 och 2 byggda – testas |
-| **M2c** | Åkrar, jakt/får, lediga villagers, marknad | |
+| **M2c** | Åkrar, jakt/får, lediga villagers, marknad | 🟡 Åkrar byggda |
+| **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, kö-knapp (shift), snäpp vid placering, stor avmarkera-knapp | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | |
 
@@ -308,7 +344,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 - **Soldatprioritet stänger ute villagers:** står en enda soldat bland villagers går de inte att box-markera. Idéer: filterknappar efter markering, dubbeltryck på en villager = markera alla villagers i bild, eller prioritet bara när soldaterna är fler.
 - Multiplayer som mål, eller singleplayer mot AI först?
 - Android eller iOS först?
-- Minikarta och varningar som går att trycka på (behövs nästan säkert när kameran inte zoomar).
+- Varningar som går att trycka på (minikartan är byggd).
 - Kontrollgrupper / "markera hela armén" utan tangentbord.
 - Murar på pekskärm.
 - Rättvisa mellan skärmstorlekar (ser en surfplatta mer?).

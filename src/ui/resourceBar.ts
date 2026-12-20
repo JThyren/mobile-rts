@@ -1,12 +1,15 @@
 // Resursraden överst: mat, trä, guld, sten med ikon och färgkodning.
 
 import { RESOURCES, RESOURCE_KINDS, type Stock } from '../sim/defs';
+import { settings } from '../settings';
 
 export class ResourceBar {
   private readonly el: HTMLDivElement;
   private readonly values = new Map<string, HTMLSpanElement>();
   private last = '';
   private readonly pop: HTMLDivElement;
+  private readonly age: HTMLDivElement;
+  private lastAge = '';
 
   constructor(host: HTMLElement) {
     this.el = document.createElement('div');
@@ -29,7 +32,28 @@ export class ResourceBar {
     this.pop.style.setProperty('--res', '#8fb7e0');
     this.pop.innerHTML = '<span class="res-icon">👥</span><span class="res-value"></span>';
     this.el.appendChild(this.pop);
-    host.appendChild(this.el);
+    // Epok och matchens klocka (som i AoE2), med stapel medan nästa epok forskas.
+    this.age = document.createElement('div');
+    this.age.className = 'age-clock';
+    this.age.innerHTML = '<span class="age-text"></span><span class="age-bar"></span>';
+    host.append(this.el, this.age);
+  }
+
+  /** Epok, klocka och ev. pågående epokuppgradering (progress 0..1). */
+  updateAge(ageName: string, seconds: number, research?: { name: string; progress: number }, underMinimap = false): void {
+    // Under minikartan (uppe till höger) när den syns, annars under resursraden.
+    this.age.classList.toggle('under-minimap', underMinimap);
+    this.age.style.top = underMinimap ? `calc(max(8px, env(safe-area-inset-top)) + ${48 + settings.minimapSize + 10}px)` : '';
+    const m = Math.floor(seconds / 60);
+    const sec = Math.floor(seconds % 60);
+    const clock = `${m}:${String(sec).padStart(2, '0')}`;
+    const text = research ? `${ageName} → ${research.name} ${Math.floor(research.progress * 100)} % · ${clock}` : `${ageName} · ${clock}`;
+    if (text !== this.lastAge) {
+      this.lastAge = text;
+      this.age.querySelector('.age-text')!.textContent = text;
+    }
+    const bar = this.age.querySelector<HTMLElement>('.age-bar')!;
+    bar.style.width = research ? `${research.progress * 100}%` : '0';
   }
 
   update(stock: Stock, pop: { used: number; cap: number }): void {

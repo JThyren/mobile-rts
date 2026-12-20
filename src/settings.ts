@@ -99,6 +99,10 @@ export const SETTINGS = [
     ],
     help: 'Korshårsläget. "Markera": ett tryck markerar enheten eller byggnaden under korshåret (inget där = avmarkera), dubbeltryck markerar alla av samma sort på skärmen.',
   },
+  { key: 'thumbTapSelect', section: 'Markering', label: 'Korshårsläget: tryck på enhet markerar (båda tummarna)', type: 'toggle', default: true, help: 'Ett snabbt tryck rakt på en egen enhet markerar den, både på box-ytan och joystickytan. Dubbeltryck markerar alla av samma sort på skärmen. Annars gäller ytornas vanliga tryck.' },
+  { key: 'deselectButton', section: 'Markering', label: 'Stor avmarkera-knapp', type: 'toggle', default: true, help: 'En stor ⊘-knapp vid vänster kant medan något är markerat.' },
+  { key: 'deselectSize', section: 'Markering', label: 'Avmarkera-knappens storlek', type: 'range', min: 44, max: 96, step: 2, default: 64, unit: 'px' },
+  { key: 'deselectY', section: 'Markering', label: 'Avmarkera-knappens höjd', type: 'range', min: 0.15, max: 0.85, step: 0.01, default: 0.35, help: 'Andel av skärmens höjd, räknat uppifrån (mitten av knappen).' },
   { key: 'padBoxMin', section: 'Markering', label: 'Box-ytan: minsta drag för en box', type: 'range', min: 6, max: 60, step: 2, default: 20, unit: 'px', help: 'Tummen måste dras minst så här långt för att det ska bli en box. Kortare = ett tryck (markera under korshåret).' },
 
   // --- Ordrar ---
@@ -130,6 +134,10 @@ export const SETTINGS = [
   { key: 'retreatEnemyRadius', section: 'Ordrar', label: 'Smart: fiender inom', type: 'range', min: 4, max: 20, step: 1, default: 10, unit: 'rutor', help: 'Bara fiender som laget ser och som är så här nära gruppen räknas. Inga fiender nära = alltid anfall-gå.' },
   { key: 'followSmoothing', section: 'Ordrar', label: 'Följ-läge: mjukhet', type: 'range', min: 0, max: 1, step: 0.05, default: 0.25, unit: 's', help: '🎥 Följ: hur mjukt kameran glider efter enheterna. 0 = låst på dem. Panorerar du själv slutar följet.' },
   { key: 'directTaps', section: 'Ordrar', label: 'Direkta tryck på kartan', type: 'toggle', default: true, help: 'Tryck ovanför tumzonerna: egen enhet = markera, fiende = anfall, mark = gå dit.' },
+  { key: 'queueButton', section: 'Ordrar', label: 'Kö-knapp (som shift i AoE2)', type: 'toggle', default: true, help: 'Håll knappen vid vänster kant med vänster tumme: ordrar läggs i kö i stället för att ersätta den förra (gå hit, sen hit, sen hit). Gäller gå, anfall, samla, odla, bygga och placera byggnader.' },
+  { key: 'queueButtonSize', section: 'Ordrar', label: 'Kö-knappens storlek', type: 'range', min: 44, max: 110, step: 2, default: 70, unit: 'px' },
+  { key: 'queueButtonY', section: 'Ordrar', label: 'Kö-knappens höjd', type: 'range', min: 0.15, max: 0.85, step: 0.01, default: 0.56, help: 'Andel av skärmens höjd, räknat uppifrån (mitten av knappen).' },
+  { key: 'waypointLines', section: 'Ordrar', label: 'Visa köade ordrar', type: 'toggle', default: true, help: 'Linjer och prickar från markerade enheter genom deras köade mål.' },
   { key: 'orderHaptics', section: 'Ordrar', label: 'Vibration vid order', type: 'toggle', default: true, help: 'Fungerar bara på Android.' },
 
   // --- Byggande ---
@@ -143,6 +151,8 @@ export const SETTINGS = [
     ],
   },
   { key: 'deleteConfirm', section: 'Byggande', label: 'Riv kräver två tryck', type: 'toggle', default: true, help: 'Markera en egen byggnad och tryck 🗑️ Riv. Första trycket gör knappen röd, andra (inom 2 s) river.' },
+  { key: 'ghostSnap', section: 'Byggande', label: 'Snäpp till närmaste lediga plats', type: 'toggle', default: true, help: 'Hamnar spökbyggnaden där den inte får stå (i skogen, på en annan byggnad) flyttas den till närmaste plats där den får stå. Avlämningsbyggnader (sågverk, gruvläger, kvarn) dras helst mot sin resurs.' },
+  { key: 'ghostSnapRadius', section: 'Byggande', label: 'Snäpp: sök inom', type: 'range', min: 1, max: 8, step: 1, default: 4, unit: 'rutor' },
   { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
 
   // --- Tempo ---
@@ -186,6 +196,22 @@ export const SETTINGS = [
   { key: 'showGrid', section: 'Visning', label: 'Visa rutnät', type: 'toggle', default: false },
   { key: 'shadows', section: 'Visning', label: 'Skuggor', type: 'toggle', default: true },
   { key: 'pixelRatio', section: 'Visning', label: 'Max upplösning (pixel ratio)', type: 'range', min: 0.75, max: 3, step: 0.25, default: 2, help: 'Lägre = snabbare och svalare telefon.' },
+
+  // --- Match ---
+  {
+    key: 'gameMode', section: 'Match', label: 'Spelläge', type: 'select', default: 'match',
+    options: [
+      { value: 'match', label: 'Match: mörka tiden, 3 villagers och spejare (som AoE2)' },
+      { value: 'sandbox', label: 'Sandlåda: armé, träningsdockor, borgtiden' },
+    ],
+    help: 'Byter du läge startar en ny match. Ingen motståndare än – bygg upp basen och avancera genom epokerna.',
+  },
+  { key: 'ageBannerTime', section: 'Match', label: 'Epok-banderoll', type: 'range', min: 1, max: 8, step: 0.5, default: 4, unit: 's' },
+
+  // --- Minikarta ---
+  { key: 'minimap', section: 'Minikarta', label: 'Visa minikarta', type: 'toggle', default: true, help: 'Uppe till höger. Tryck eller dra på den för att flytta kameran.' },
+  { key: 'minimapSize', section: 'Minikarta', label: 'Storlek', type: 'range', min: 80, max: 220, step: 5, default: 120, unit: 'px' },
+  { key: 'minimapOpacity', section: 'Minikarta', label: 'Genomskinlighet', type: 'range', min: 0.4, max: 1, step: 0.05, default: 0.9 },
 
   // --- Karta ---
   { key: 'mapSeed', section: 'Karta', label: 'Frö', type: 'number', default: 1234, help: 'Samma frö ger alltid samma karta.' },

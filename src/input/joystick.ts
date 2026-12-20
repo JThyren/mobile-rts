@@ -18,7 +18,7 @@ export class Joystick {
   private readonly base: HTMLDivElement;
   private readonly knob: HTMLDivElement;
 
-  constructor(layer: HTMLElement, private readonly onTap: () => void) {
+  constructor(layer: HTMLElement, private readonly onTap: (x: number, y: number, t: number) => void) {
     this.base = document.createElement('div');
     this.base.className = 'joy-base';
     this.knob = document.createElement('div');
@@ -68,7 +68,7 @@ export class Joystick {
     this.pointerId = null;
     const dt = (e.timeStamp - this.startTime) / 1000;
     if (e.type === 'pointerup' && dt <= tapMaxSeconds() && this.maxMove <= TAP_MAX_MOVE_PX && settings.joyTapOrder) {
-      this.onTap();
+      this.onTap(e.clientX, e.clientY, e.timeStamp);
     }
     this.refresh();
   }
