@@ -13,7 +13,7 @@ import {
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats, upgradedKind, baseKind,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
   type Age, type GameMode,
-  isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH, TREE_FELL_HITS, TREE_CHOP_SECONDS, TREE_STANDING_PENALTY,
+  isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH, TREE_FELL_HITS, TREE_CHOP_SECONDS, TREE_STANDING_PENALTY, LONE_TREE_MAX, WALL_MAX_TILES,
   TRADE_AMOUNT, MARKET_START_PRICE, MARKET_PRICE_STEP, MARKET_PRICE_MIN, MARKET_PRICE_MAX, marketBuyPrice, marketSellPrice,
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
   type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
@@ -89,6 +89,8 @@ export interface ResourceNode {
   amount: number;
   /** Träd: fällt (ligger på marken, blockerar inte och kan byggas över). Stående träd måste fällas först. */
   felled?: boolean;
+  /** Träd: hur många träd gruppen hade när kartan skapades (träd som rör varandra, även diagonalt). */
+  grove?: number;
   /** Träd: hugg hittills och tid mot nästa hugg. */
   chops?: number;
   chopTime?: number;
@@ -202,6 +204,8 @@ export type Command =
   | { type: 'attack'; unitIds: number[]; targetId: number; queue?: boolean }
   | { type: 'stop'; unitIds: number[] }
   | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean }
+  /** Mur: rutorna i ordning (från wallLine). */
+  | { type: 'placeWall'; unitIds: number[]; kind: BuildingKind; tiles: { tx: number; tz: number }[]; queue: boolean }
   | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean }
   | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'seekShelter'; unitIds: number[] }
@@ -314,7 +318,7 @@ export class World {
   /** Djurens inställningar (se AnimalTuning). */
   animalTuning: AnimalTuning = { deerScare: DEER_SCARE_RADIUS, carcassDecay: CARCASS_DECAY };
   /** Fälla träd: hugg som behövs och sekunder per hugg (inställningar). */
-  treeTuning = { fellHits: TREE_FELL_HITS, chopSeconds: TREE_CHOP_SECONDS };
+  treeTuning = { fellHits: TREE_FELL_HITS, chopSeconds: TREE_CHOP_SECONDS, loneMax: LONE_TREE_MAX };
   /** Avslöja karta per spelare (sätts från inställningarna). */
   reveal: RevealMode[] = ['normal', 'normal'];
   /** Fog of war per spelare: 1 = rutan har setts någon gång / syns just nu. */
@@ -344,6 +348,7 @@ export class World {
     this.nodeFelled = new Uint8Array(this.nodes.length);
     this.nodeAtTile = new Int32Array(this.map.size * this.map.size).fill(-1);
     for (const n of this.nodes) if (n) this.nodeAtTile[n.tz * this.map.size + n.tx] = n.id;
+    this.measureGroves();
     const cells = this.map.size * this.map.size;
     this.explored = [new Uint8Array(cells), new Uint8Array(cells)];
     this.visible = [new Uint8Array(cells), new Uint8Array(cells)];
@@ -650,6 +655,8 @@ export class World {
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (!this.isExplored(owner, x, z)) return false;
     // Åkrar blockerar inte rutnätet, så byggnader kollas också för sig.
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (isBlocked(this.grid, x, z) || this.buildingAtTile(x, z)) return false;
+    // Fällda träd går att bygga över bara om de stod för sig själva (inte i en skogsdunge).
+    for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (this.forestStump(this.nodeAt(x, z))) return false;
     return true;
   }
 
@@ -672,7 +679,7 @@ export class World {
       .map((id) => this.unitById(id))
       .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null && u.owner !== GAIA && !u.carcass && u.hp > 0);
     const unitless =
-      cmd.type === 'place' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' ||
+      cmd.type === 'place' || cmd.type === 'placeWall' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' ||
       cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade' ||
       cmd.type === 'setAuto' || cmd.type === 'setAutoRally';
     if (units.length === 0 && !unitless) return;
@@ -743,20 +750,26 @@ export class World {
         }
         break;
       case 'place': {
-        if (!this.canPlace(cmd.kind, cmd.tx, cmd.tz)) return;
-        const cost = BUILDING_TYPES[cmd.kind].cost;
-        if (!canAfford(this.stock[0], cost)) return;
-        for (const k of RESOURCE_KINDS) this.stock[0][k] -= cost[k] ?? 0;
-        const b: Building = {
-          id: this.nextId++, kind: cmd.kind, owner: 0, tx: cmd.tx, tz: cmd.tz,
-          size: BUILDING_TYPES[cmd.kind].size, progress: 0,
-          ...(cmd.kind === 'farm' ? { food: this.farmFood(0), foodMax: this.farmFood(0) } : {}),
-        };
-        this.clearFelledUnder(b.tx, b.tz, b.size);
-        this.buildings.push(b);
-        this.blockFootprint(b);
+        if (BUILDING_TYPES[cmd.kind].wall) return; // murar läggs ut med placeWall
+        const b = this.placeBuilding(cmd.kind, cmd.tx, cmd.tz);
+        if (!b) return;
         for (const u of units) {
           if (u.kind === 'villager') this.setOrder(u, { type: 'build', buildingId: b.id }, cmd.queue);
+        }
+        break;
+      }
+      case 'placeWall': {
+        // En rad murrutor. Rutor där muren inte får stå hoppas över (som i AoE2), och bara så många
+        // som spelaren har råd med läggs ut. Villagers bygger dem i ordning.
+        if (!BUILDING_TYPES[cmd.kind].wall) return;
+        let first = true;
+        for (const t of cmd.tiles.slice(0, WALL_MAX_TILES)) {
+          const b = this.placeBuilding(cmd.kind, t.tx, t.tz);
+          if (!b) continue;
+          for (const u of units) {
+            if (u.kind === 'villager') this.setOrder(u, { type: 'build', buildingId: b.id }, first ? cmd.queue : true);
+          }
+          first = false;
         }
         break;
       }
@@ -1009,6 +1022,23 @@ export class World {
     if (isAnimal(kind)) u.facing = (u.id * 2.39996) % (Math.PI * 2);
     this.units.push(u);
     return u;
+  }
+
+  /** Lägger ut en byggnad (spelare 0) om den får stå där och spelaren har råd. Betalas direkt. */
+  private placeBuilding(kind: BuildingKind, tx: number, tz: number): Building | null {
+    if (!this.canPlace(kind, tx, tz)) return null;
+    const cost = BUILDING_TYPES[kind].cost;
+    if (!canAfford(this.stock[0], cost)) return null;
+    for (const k of RESOURCE_KINDS) this.stock[0][k] -= cost[k] ?? 0;
+    const b: Building = {
+      id: this.nextId++, kind, owner: 0, tx, tz,
+      size: BUILDING_TYPES[kind].size, progress: 0,
+      ...(kind === 'farm' ? { food: this.farmFood(0), foodMax: this.farmFood(0) } : {}),
+    };
+    this.clearFelledUnder(b.tx, b.tz, b.size);
+    this.buildings.push(b);
+    this.blockFootprint(b);
+    return b;
   }
 
   /** Tar bort en byggnad som inte är färdig. Villagers som byggde den går vidare till nästa order i kön. */
@@ -1765,6 +1795,38 @@ export class World {
       this.buildings = this.buildings.filter((o) => o !== b);
       this.events.push({ type: 'farmExpired', ...at });
     }
+  }
+
+  /** Räknar trädgrupperna (åtta grannar) – strögträd och skogsdungar, se LONE_TREE_MAX. */
+  private measureGroves(): void {
+    const size = this.map.size;
+    const treeAt = (x: number, z: number): ResourceNode | null => {
+      if (x < 0 || z < 0 || x >= size || z >= size) return null;
+      const id = this.nodeAtTile[z * size + x];
+      const n = id >= 0 ? this.nodes[id] : null;
+      return n && n.kind === 'tree' ? n : null;
+    };
+    for (const start of this.nodes) {
+      if (!start || start.kind !== 'tree' || start.grove !== undefined) continue;
+      const comp: ResourceNode[] = [start];
+      start.grove = 0;
+      for (let i = 0; i < comp.length; i++) {
+        const n = comp[i];
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          const m = treeAt(n.tx + dx, n.tz + dz);
+          if (m && m.grove === undefined) {
+            m.grove = 0;
+            comp.push(m);
+          }
+        }
+      }
+      for (const n of comp) n.grove = comp.length;
+    }
+  }
+
+  /** Fällt träd i en skogsdunge: stammen ligger kvar tills träet är slut och går inte att bygga över. */
+  forestStump(n: ResourceNode | undefined): boolean {
+    return !!n && n.kind === 'tree' && !!n.felled && (n.grove ?? 1) > this.treeTuning.loneMax;
   }
 
   /** Trädet faller: ligger kvar på marken med sitt trä, men blockerar inte längre (går att gå och bygga över). */

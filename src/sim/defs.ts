@@ -176,6 +176,12 @@ export const TREE_FELL_HITS = 2;
 export const TREE_CHOP_SECONDS = 0.9;
 /** Valet av nästa träd föredrar redan fällda träd (poängtillägg för stående). */
 export const TREE_STANDING_PENALTY = 2;
+/**
+ * Ett fällt träd får byggas över bara om det stod för sig själv: högst så många träd i gruppen
+ * (träd som rör varandra, även diagonalt, när kartan skapades). Större grupper är skogsdungar –
+ * där ligger den fällda stammen kvar och går inte att bygga över.
+ */
+export const LONE_TREE_MAX = 3;
 /** Vildsvinet släpper jakten om det är så här långt från där det blev anfallet. */
 export const BOAR_LEASH = 30;
 
@@ -431,7 +437,7 @@ export const HEIGHT_BONUS_FACTOR = 1.25;
 export type BuildingCategory = 'eco' | 'mil';
 export type BuildingKind =
   | 'house' | 'mill' | 'farm' | 'lumber' | 'mine' | 'market'
-  | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower';
+  | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall';
 
 export interface BuildingDef {
   name: string;
@@ -455,6 +461,8 @@ export interface BuildingDef {
   walkable?: boolean;
   /** Tidigaste epok (saknas = mörka tiden). */
   age?: Age;
+  /** Mur: läggs ut som en rad rutor (start och slut), kostnaden gäller per ruta. */
+  wall?: boolean;
 }
 
 /** Stadshusets (TC) skyddsplatser. */
@@ -474,11 +482,47 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
   blacksmith: { name: 'Smedja', category: 'mil', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 }, age: 'feudal' },
   tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 35, stone: 125 }, sight: 8, age: 'feudal' },
+  // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel
+  // som för de andra byggnaderna. Stenmuren kommer i borgtiden (ägarens val; i AoE2 redan i feodaltiden).
+  palisade: { name: 'Palissad', category: 'mil', size: 1, buildTime: 2, icon: '🚧', cost: { wood: 3 }, sight: 2, wall: true },
+  stoneWall: { name: 'Stenmur', category: 'mil', size: 1, buildTime: 3, icon: '🧱', cost: { stone: 5 }, sight: 2, age: 'castle', wall: true },
 };
+
+/** Högst så många rutor mur i en utläggning. */
+export const WALL_MAX_TILES = 40;
+
+/**
+ * Murens rutor från a till b: en trappa där varje ruta delar en sida med nästa (inga diagonala glipor
+ * som enheter kan smita igenom). Rak linje när a och b ligger på samma rad eller kolumn.
+ */
+export function wallLine(ax: number, az: number, bx: number, bz: number): { tx: number; tz: number }[] {
+  const out: { tx: number; tz: number }[] = [{ tx: ax, tz: az }];
+  const dx = bx - ax;
+  const dz = bz - az;
+  const n = Math.abs(dx) + Math.abs(dz);
+  let x = ax;
+  let z = az;
+  // Gå ett steg i taget, i den riktning som håller oss närmast den raka linjen.
+  for (let i = 0; i < n && out.length < WALL_MAX_TILES; i++) {
+    const sx = Math.sign(bx - x);
+    const sz = Math.sign(bz - z);
+    if (sx === 0) z += sz;
+    else if (sz === 0) x += sx;
+    else {
+      // Avstånd till linjen för de två möjliga stegen (kryssprodukt).
+      const ex = Math.abs((x + sx - ax) * dz - (z - az) * dx);
+      const ez = Math.abs((x - ax) * dz - (z + sz - az) * dx);
+      if (ex <= ez) x += sx;
+      else z += sz;
+    }
+    out.push({ tx: x, tz: z });
+  }
+  return out;
+}
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
   eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'market'],
-  mil: ['barracks', 'archery', 'stable', 'blacksmith', 'tower'],
+  mil: ['barracks', 'archery', 'stable', 'blacksmith', 'tower', 'palisade', 'stoneWall'],
 };
 
 // ---------- Resurser ----------

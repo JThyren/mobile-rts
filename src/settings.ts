@@ -162,7 +162,8 @@ export const SETTINGS = [
 
   // --- Tempo ---
   { key: 'tempoMove', section: 'Tempo', label: 'Gånghastighet', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.6, unit: '×', help: 'Alla enheters fart. 1 = de ursprungliga värdena (snabbare än AoE2).' },
-  { key: 'treeFellHits', section: 'Tempo', label: 'Fälla träd: antal hugg', type: 'range', min: 1, max: 6, step: 1, default: 2, help: 'Ett träd måste fällas innan det går att hugga trä (som i AoE2). Det fällda trädet ligger kvar, blockerar inte och försvinner om man bygger över det.' },
+  { key: 'treeFellHits', section: 'Tempo', label: 'Fälla träd: antal hugg', type: 'range', min: 1, max: 6, step: 1, default: 2, help: 'Ett träd måste fällas innan det går att hugga trä (som i AoE2). Det fällda trädet ligger kvar och blockerar inte. Stod det för sig självt försvinner det om man bygger över det (se Byggande).' },
+  { key: 'loneTreeMax', section: 'Byggande', label: 'Bygga över fällda träd: högst så stor trädgrupp', type: 'range', min: 0, max: 10, step: 1, default: 3, unit: 'träd', help: 'Ett fällt träd som stod för sig självt (eller i en grupp med högst så många träd) försvinner om du bygger över det. Fällda träd i en skogsdunge ligger kvar tills träet är slut och går inte att bygga över. 0 = inga fällda träd går att bygga över.' },
   { key: 'treeChopTime', section: 'Tempo', label: 'Fälla träd: tid per hugg', type: 'range', min: 0.2, max: 3, step: 0.1, default: 0.9, unit: 's', help: 'Före insamlingstempot. Flera villagers på samma träd fäller det fortare.' },
   { key: 'tempoGather', section: 'Tempo', label: 'Insamlingstakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.55, unit: '×' },
   { key: 'tempoDamage', section: 'Tempo', label: 'Skada i strid', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.5, unit: '×', help: 'Lägre = enheter tål mer och striderna tar längre tid. Kontringarna är desamma.' },

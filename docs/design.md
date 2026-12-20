@@ -219,11 +219,21 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 - Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), motståndar-AI.
 
+### Murar: palissad och stenmur (byggt – ägarens önskan, kostnader som i AoE2 DE)
+- **Palissad** 🚧 (mörka tiden): 3 trä per ruta, 2 s byggtid per ruta. Spetsade stockar i rad med en tvärslå.
+- **Stenmur** 🧱 (**borgtiden** – ägarens val; i AoE2 kommer den redan i feodaltiden): 5 sten per ruta, 3 s per ruta. Murbitar med tinnar och en pelare (med lagfärg) i ändar, hörn och korsningar.
+- Finns i byggmenyn under Militär. Kostnaden visas per ruta ("3🪵/ruta").
+- **Läggs ut med två tryck:** första trycket sätter startrutan, andra trycket slutrutan, och raden däremellan läggs ut. I korshårslägena siktar man med korshåret (båda tummarna placerar), i direkt-läget trycker man på kartan (eller drar spöket och trycker 🔨). Mellan trycken visar spöket hela raden: grön ruta = läggs ut, röd = går inte (träd, byggnad, fyndighet) eller pengarna räcker inte. Texten överst visar antal rutor och vad de kostar. ✕ Avbryt backar först startrutan, sedan stängs spöket. Spöket ligger kvar efter placeringen (nästa mur kan börja där den förra slutade – egen mur räknas som giltig start/slut och hoppas över).
+- **Raden** går i en trappa där varje ruta delar en sida med nästa (inga diagonala glipor), rak när start och slut ligger på samma rad. Högst 40 rutor per utläggning. Rutor där muren inte får stå hoppas över, som i AoE2, och bara så många som spelaren har råd med läggs ut (betalas direkt, full återbetalning om bygget avbryts).
+- Villagers bygger bitarna i ordning; alla markerade villagers hjälps åt. Varje bit är en egen byggnad (går att markera, avbryta och riva). Modellen kopplar ihop sig med grannbitarna av egen mur.
+- **Inte ännu:** portar (egna enheter kommer inte igenom en mur – riv en bit för att öppna), och murar går inte att anfalla (byggnader har ännu ingen hälsa).
+
 ### Fälla träd (byggt – som i AoE2)
 Ägarens önskan: ett träd måste fällas innan det går att hugga trä, och fällda träd ska gå att bygga över (det finns ensamma träd utanför skogsbrynen som står i vägen).
 - **Två hugg** (⚙ Tempo → *Fälla träd: antal hugg*, 1–6, och *tid per hugg*, standard 0,9 s × insamlingstempot): villagern hugger trädet stående och får inget trä förrän det fallit. Flera villagers på samma träd fäller det fortare.
 - **Ny modell:** stammen ligger på marken med kronan i ena änden (åt trädets eget slumpade håll) och stubben står kvar. Det liggande trädet krymper när träet tas; när det är slut syns bara stubben.
-- **Fällt träd blockerar inte:** enheter går över det och **en byggnad kan placeras över det** – då försvinner trädet och träet som låg kvar (åkrar också). Stående träd blockerar som förut.
+- **Fällt träd blockerar inte:** enheter går över det. **Ett fällt strögträd kan byggas över** – då försvinner trädet och träet som låg kvar (åkrar och murar också). Stående träd blockerar som förut.
+- **Fällda träd i en skogsdunge kan inte byggas över** (ändrat – ägarens önskan): stammen ligger kvar tills träet är slut, och först då går det att bygga där. Vad som är en dunge räknas när kartan skapas: träd som rör varandra (även diagonalt) bildar en grupp, och en grupp med högst 3 träd räknas som strögträd (⚙ Byggande → *Bygga över fällda träd: högst så stor trädgrupp*, 0–10). På den genererade kartan är grupperna antingen enstaka träd eller dungar på 12+ träd, så gränsen är tydlig. Snäppningen hoppar över sådana rutor.
 - Villagers väljer helst ett redan fällt träd när de letar nästa (poängtillägg 2 för stående träd), så de hugger färdigt innan de fäller nytt.
 - Uppmätt: 3 villagers i 3 minuter ger 310 trä mot 330 utan fällning (fällningen kostar ca 6 %).
 

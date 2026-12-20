@@ -355,6 +355,7 @@ function frame(): void {
   world.animalTuning.deerScare = settings.deerScareRadius;
   world.treeTuning.fellHits = settings.treeFellHits;
   world.treeTuning.chopSeconds = settings.treeChopTime;
+  world.treeTuning.loneMax = settings.loneTreeMax;
   world.popTuning.house = settings.housePop;
   world.popTuning.townCenter = settings.tcPop;
   while (simAcc >= TICK_SECONDS) {

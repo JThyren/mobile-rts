@@ -231,6 +231,8 @@ interface BuildingObj {
   bar: HealthBar;
   /** Ägarens epok när modellen byggdes (byggnaderna byter utseende med epoken, som i AoE2). */
   age: Age;
+  /** Mur: vilka grannrutor som också är mur (1 = +x, 2 = −x, 4 = +z, 8 = −z). Modellen byggs om när den ändras. */
+  mask: number;
   /** Markeringsram på marken runt grunden (skapas när byggnaden markeras första gången). */
   sel?: THREE.Mesh;
   /** Åker: grödan (växer när den är klar, krymper när den skördas) och jorden. */
@@ -265,6 +267,7 @@ export class UnitsView {
   private tcSel: THREE.Mesh | null = null;
   private ghostObj: THREE.Group | null = null;
   private ghostKind: BuildingKind | null = null;
+  private wallGhosts: THREE.Group[] = [];
   private pingMeshes: THREE.Mesh[] = [];
   /**
    * Fog of war: syns punkten för spelaren? Fiender och djur i dimman ritas inte (egna alltid).
@@ -365,16 +368,25 @@ export class UnitsView {
 
     // --- Byggnader ---
     const aliveB = new Set<number>();
+    // Murrutor per ägare, så att varje murbit kan kopplas ihop med sina grannar.
+    const size = this.world.map.size;
+    const wallAt = new Map<number, number>();
+    for (const b of this.world.buildings) if (BUILDING_TYPES[b.kind].wall) wallAt.set(b.tz * size + b.tx, b.owner);
+    const wallMask = (b: Building): number => {
+      const at = (x: number, z: number) => x >= 0 && z >= 0 && x < size && z < size && wallAt.get(z * size + x) === b.owner;
+      return (at(b.tx + 1, b.tz) ? 1 : 0) | (at(b.tx - 1, b.tz) ? 2 : 0) | (at(b.tx, b.tz + 1) ? 4 : 0) | (at(b.tx, b.tz - 1) ? 8 : 0);
+    };
     for (const b of this.world.buildings) {
       aliveB.add(b.id);
       let o = this.buildings.get(b.id);
-      if (o && o.age !== this.world.age[b.owner]) {
-        // Ägaren har avancerat: bygg om modellen i den nya epokens stil.
+      const mask = BUILDING_TYPES[b.kind].wall ? wallMask(b) : 0;
+      if (o && (o.age !== this.world.age[b.owner] || o.mask !== mask)) {
+        // Ägaren har avancerat (ny epoks stil) eller muren har fått nya grannar: bygg om modellen.
         this.root.remove(o.root);
         o = undefined;
       }
       if (!o) {
-        o = createBuildingObj(b, this.world.age[b.owner]);
+        o = createBuildingObj(b, this.world.age[b.owner], mask);
         o.root.position.set(b.tx + b.size / 2, footprintHeight(this.world, b.tx, b.tz, b.size), b.tz + b.size / 2);
         this.buildings.set(b.id, o);
         this.root.add(o.root);
@@ -415,7 +427,9 @@ export class UnitsView {
     }
 
     // --- Spökbyggnad ---
-    this.setGhost(ghost?.kind ?? null);
+    const wallGhost = !!ghost && !!BUILDING_TYPES[ghost.kind].wall;
+    this.setGhost(ghost && !wallGhost ? ghost.kind : null);
+    this.syncWallGhost(wallGhost ? ghost!.tiles : []);
     if (ghost && this.ghostObj) {
       const s = BUILDING_TYPES[ghost.kind].size;
       this.ghostObj.position.set(ghost.tx + s / 2, footprintHeight(this.world, ghost.tx, ghost.tz, s) + 0.02, ghost.tz + s / 2);
@@ -481,6 +495,27 @@ export class UnitsView {
       const mat = m.material as THREE.MeshBasicMaterial;
       mat.color.setHex(p.color);
       mat.opacity = 1 - t;
+    });
+  }
+
+  /** Murens spöke: en genomskinlig bit per ruta i raden (grön = läggs ut, röd = går inte/räcker inte). */
+  private syncWallGhost(tiles: { tx: number; tz: number; ok: boolean }[]): void {
+    while (this.wallGhosts.length < tiles.length) {
+      const g = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.7).translate(0, 0.45, 0), MAT.ghostOk);
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), MAT.ghostOk);
+      plate.position.y = 0.03;
+      g.add(post, plate);
+      this.root.add(g);
+      this.wallGhosts.push(g);
+    }
+    this.wallGhosts.forEach((g, i) => {
+      const t = tiles[i];
+      g.visible = !!t;
+      if (!t) return;
+      g.position.set(t.tx + 0.5, footprintHeight(this.world, t.tx, t.tz, 1) + 0.02, t.tz + 0.5);
+      const m = t.ok ? MAT.ghostOk : MAT.ghostBad;
+      for (const c of g.children) (c as THREE.Mesh).material = m;
     });
   }
 
@@ -716,9 +751,9 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
   return { root, body, ring, bar, carry, legs, owner, kind, carcass };
 }
 
-function createBuildingObj(b: Building, age: Age): BuildingObj {
+function createBuildingObj(b: Building, age: Age, mask = 0): BuildingObj {
   const root = new THREE.Group();
-  const body = buildBuildingModel(b.kind, b.owner, age);
+  const body = buildBuildingModel(b.kind, b.owner, age, mask);
   root.add(body);
   const bar = new HealthBar();
   bar.group.scale.setScalar(buildBarScale(b.kind));
@@ -732,7 +767,7 @@ function createBuildingObj(b: Building, age: Age): BuildingObj {
   });
   const crops = body.getObjectByName('crops') ?? undefined;
   const soil = (body.getObjectByName('soil') as THREE.Mesh | undefined) ?? undefined;
-  return { root, body, roofs, spinners, bar, crops, soil, age };
+  return { root, body, roofs, spinners, bar, crops, soil, age, mask };
 }
 
 const FARM_MAT = {
@@ -882,18 +917,19 @@ const MODEL_SCALE: Partial<Record<BuildingKind, number>> = { house: 1.3, mill: 1
 
 /** Höjd över marken för byggets förloppsmätare (och avbryt-knappen bredvid). */
 export function buildBarY(kind: BuildingKind): number {
-  return kind === 'tower' ? 2.7 : kind === 'farm' ? 0.9 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
+  return kind === 'tower' ? 2.7 : kind === 'farm' ? 0.9 : BUILDING_TYPES[kind].wall ? 1.5 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
 }
 
 /** Förloppsmätarens skala (bredd = 0.6 × skala). */
 export function buildBarScale(kind: BuildingKind): number {
-  return Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
+  return BUILDING_TYPES[kind].wall ? 1 : Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
 }
 
-function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'): THREE.Group {
+function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark', mask = 0): THREE.Group {
   const team = TEAM_COLORS[owner] ?? TEAM_COLORS[0];
   const s = BUILDING_TYPES[kind].size;
   if (kind === 'farm') return buildFarmModel(s);
+  if (BUILDING_TYPES[kind].wall) return buildWallModel(kind, team, mask);
   const base = new Kit();
   foundation(base, s);
   const k = new Kit(base.g);
@@ -922,6 +958,67 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
   }
   applyAgeStyle(base, kind, team, age);
   return base.g;
+}
+
+// ---------- Murar ----------
+// En bit per ruta. Biten sträcker sig från rutans mitt mot varje granne som också är mur, så att
+// raden hänger ihop (trappor och hörn också). En ensam bit ligger längs x.
+// Geometrin slås ihop per färg (få ritanrop även för långa murar).
+
+const WALL_DIRS: [number, number, number][] = [[1, 1, 0], [2, -1, 0], [4, 0, 1], [8, 0, -1]];
+
+function buildWallModel(kind: BuildingKind, team: number, mask: number): THREE.Group {
+  const g = new THREE.Group();
+  let dirs = WALL_DIRS.filter(([bit]) => mask & bit).map(([, dx, dz]) => [dx, dz] as [number, number]);
+  if (dirs.length === 0) dirs = [[1, 0], [-1, 0]];
+  const straight = dirs.length === 2 && dirs[0][0] === -dirs[1][0] && dirs[0][1] === -dirs[1][1];
+  const parts = new Map<number, THREE.BufferGeometry[]>();
+  const add = (color: number, geo: THREE.BufferGeometry, x: number, y: number, z: number, ry = 0) => {
+    if (ry) geo.rotateY(ry);
+    geo.translate(x, y, z);
+    if (!parts.has(color)) parts.set(color, []);
+    parts.get(color)!.push(geo);
+  };
+  if (kind === 'palisade') {
+    // Spetsade stockar tätt i rad, en tvärslå på insidan.
+    const stake = (x: number, z: number, i: number) => {
+      const h = 0.92 + ((i * 7) % 5) * 0.035;
+      add(C.trunk, new THREE.CylinderGeometry(0.085, 0.095, h, 6), x, h / 2 - 0.08, z);
+      add(C.wood, new THREE.ConeGeometry(0.085, 0.18, 6), x, h - 0.08 + 0.09, z);
+    };
+    stake(0, 0, 0);
+    dirs.forEach(([dx, dz], d) => {
+      for (let i = 1; i <= 2; i++) stake(dx * 0.2 * i, dz * 0.2 * i, i + d * 2 + 1);
+      const rail = new THREE.BoxGeometry(0.5, 0.07, 0.06);
+      add(C.woodDark, rail, dx * 0.25, 0.42, dz * 0.25, dz !== 0 ? Math.PI / 2 : 0);
+    });
+  } else {
+    // Stenmur: murbitar mot grannarna med tinnar, en pelare i ändar och hörn.
+    const h = 1.0;
+    dirs.forEach(([dx, dz]) => {
+      const ry = dz !== 0 ? Math.PI / 2 : 0;
+      add(AGE_STONE, new THREE.BoxGeometry(0.52, h, 0.44), dx * 0.25, h / 2 - 0.1, dz * 0.25, ry);
+      add(AGE_STONE_DARK, new THREE.BoxGeometry(0.52, 0.16, 0.5), dx * 0.25, -0.02, dz * 0.25, ry);
+      for (const t of [0.14, 0.38]) add(AGE_STONE, new THREE.BoxGeometry(0.12, 0.16, 0.44), dx * t, h - 0.1 + 0.08, dz * t, ry);
+    });
+    if (straight) {
+      add(AGE_STONE, new THREE.BoxGeometry(0.44, h, 0.44), 0, h / 2 - 0.1, 0);
+    } else {
+      const ph = h + 0.3;
+      add(AGE_STONE, new THREE.BoxGeometry(0.58, ph, 0.58), 0, ph / 2 - 0.1, 0);
+      add(AGE_STONE_DARK, new THREE.BoxGeometry(0.66, 0.1, 0.66), 0, ph - 0.1, 0);
+      add(team, new THREE.BoxGeometry(0.3, 0.12, 0.3), 0, ph + 0.05, 0);
+    }
+  }
+  for (const [color, geos] of parts) {
+    const m = new THREE.Mesh(mergeGeometries(geos.map((x) => x.toNonIndexed())), mat(color));
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.wall = true;
+    m.userData.finalMat = m.material;
+    g.add(m);
+  }
+  return g;
 }
 
 // ---------- Epokernas stil (som i AoE2: alla byggnader byter utseende när spelaren avancerar) ----------

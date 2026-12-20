@@ -251,7 +251,7 @@ export class ActionBar {
       b.classList.toggle('locked', !!lock);
       b.classList.toggle('poor', !lock && !canAfford(stock, BUILDING_TYPES[kind].cost));
       const cost = b.querySelector('.cost');
-      const txt = lock ?? costText(BUILDING_TYPES[kind].cost);
+      const txt = lock ?? costText(BUILDING_TYPES[kind].cost) + (BUILDING_TYPES[kind].wall ? '/ruta' : '');
       if (cost && cost.textContent !== txt) cost.textContent = txt;
     }
     if (this.ctrl.ghost) {
@@ -261,7 +261,15 @@ export class ActionBar {
       if (g.missingReq) this.summary.textContent = `${name}: ${g.missingReq.toLowerCase()}`;
       else if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
       else if (g.unexplored) this.summary.textContent = `${name}: outforskad mark – spana dit först`;
-      else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
+      else if (BUILDING_TYPES[g.kind].wall) {
+        // Mur: två tryck (start och slut). Visar hur många rutor och vad de kostar.
+        const plan = this.ctrl.wallPlan();
+        const n = plan?.count ?? 0;
+        this.summary.textContent = !g.wallStart
+          ? `${name}: tryck där muren börjar`
+          : `${name}: tryck där den slutar · ${n} ${n === 1 ? 'ruta' : 'rutor'} · ${costText(plan?.cost ?? {})}` +
+            (plan && plan.count < plan.total ? ` · ${plan.total - plan.count} går inte` : '');
+      } else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
     } else if (this.deleteArmedAt >= 0) {
       this.summary.textContent = 'Tryck 🗑️ igen för att riva';
     } else if (this.ctrl.armed) {
@@ -611,7 +619,7 @@ export class ActionBar {
       const def = BUILDING_TYPES[kind];
       const el = document.createElement('button');
       el.className = 'build-item';
-      el.innerHTML = `<span class="icon">${def.icon}</span><span class="label">${def.name}</span><span class="cost">${costText(def.cost)}</span>`;
+      el.innerHTML = `<span class="icon">${def.icon}</span><span class="label">${def.name}</span><span class="cost">${costText(def.cost)}${def.wall ? '/ruta' : ''}</span>`;
       let x: number;
       let y: number;
       if (fan) {

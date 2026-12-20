@@ -8,7 +8,7 @@ import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
 import {
-  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine,
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine, wallLine, RESOURCE_KINDS,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind,
 } from '../sim/defs';
@@ -52,6 +52,10 @@ export interface Ghost {
   /** Någon ruta under byggnaden är outforskad (byggs bara på mark man sett, som i AoE2). */
   unexplored: boolean;
   placed: number;
+  /** Mur: startrutan (första trycket), null innan den är satt. */
+  wallStart: { tx: number; tz: number } | null;
+  /** Mur: rutorna som skulle läggas ut, ok = får stå där och spelaren har råd. */
+  tiles: { tx: number; tz: number; ok: boolean }[];
 }
 
 /** Tryck på en egen byggnad markerar en enhet som står där bara om trycket landar så här nära enheten. */
@@ -1026,7 +1030,7 @@ export class Controller {
       buzz([20, 40, 20]);
       return;
     }
-    this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, missingReq: null, unexplored: false, placed: 0 };
+    this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, missingReq: null, unexplored: false, placed: 0, wallStart: null, tiles: [] };
     this.armed = null;
     // Börjar mitt på skärmen. I direkt-läget flyttas den sedan med fingret.
     this.rig.crosshairGroundPoint(this.hit);
@@ -1039,7 +1043,13 @@ export class Controller {
     if (g) this.moveGhostTo(g.x, g.z);
   }
 
+  /** ✕ Avbryt: en mur som har en startruta backar ett steg (startrutan tas bort), annars stängs spökbyggnaden. */
   cancelGhost(): void {
+    if (this.ghost?.wallStart) {
+      this.ghost.wallStart = null;
+      this.refreshGhost();
+      return;
+    }
     this.ghost = null;
   }
 
@@ -1064,7 +1074,8 @@ export class Controller {
     const s = BUILDING_TYPES[g.kind].size;
     g.tx = Math.round(x - s / 2);
     g.tz = Math.round(z - s / 2);
-    if (settings.ghostSnap && !this.world.fits(g.kind, g.tx, g.tz)) {
+    // Murar snäpper inte: ändarna ska hamna precis där man siktar.
+    if (settings.ghostSnap && !BUILDING_TYPES[g.kind].wall && !this.world.fits(g.kind, g.tx, g.tz)) {
       const spot = this.snapSpot(g.kind, x, z);
       if (spot) {
         g.tx = spot.tx;
@@ -1126,6 +1137,34 @@ export class Controller {
     const size = BUILDING_TYPES[g.kind].size;
     g.unexplored = false;
     for (let z = g.tz; z < g.tz + size; z++) for (let x = g.tx; x < g.tx + size; x++) if (!this.world.isExplored(PLAYER, x, z)) g.unexplored = true;
+    if (!BUILDING_TYPES[g.kind].wall) return;
+    // Mur: före första trycket bara rutan vid siktet, sedan hela raden från startrutan.
+    const cost = BUILDING_TYPES[g.kind].cost;
+    const left = { ...this.world.stock[PLAYER] };
+    // Rutor där det redan står egen mur hoppas över, så att en ny mur kan börja (eller sluta) i en gammal.
+    const ownWall = (tx: number, tz: number) => {
+      const b = this.world.buildingAtTile(tx, tz);
+      return !!b && b.owner === PLAYER && !!BUILDING_TYPES[b.kind].wall;
+    };
+    const line = g.wallStart ? wallLine(g.wallStart.tx, g.wallStart.tz, g.tx, g.tz) : [{ tx: g.tx, tz: g.tz }];
+    const lock = g.missingReq !== null;
+    g.tiles = line.filter((t) => !ownWall(t.tx, t.tz)).map((t) => {
+      const ok = !lock && this.world.fits(g.kind, t.tx, t.tz) && canAfford(left, cost);
+      if (ok) for (const k of RESOURCE_KINDS) left[k] -= cost[k] ?? 0;
+      return { ...t, ok };
+    });
+    if (!g.wallStart) g.valid = !lock && g.affordable && (g.valid || ownWall(g.tx, g.tz));
+    else g.valid = g.tiles.some((t) => t.ok);
+  }
+
+  /** Mur: antal rutor som skulle läggas ut och vad de kostar tillsammans. */
+  wallPlan(): { count: number; total: number; cost: Partial<Record<ResourceKind, number>> } | null {
+    const g = this.ghost;
+    if (!g || !BUILDING_TYPES[g.kind].wall) return null;
+    const count = g.tiles.filter((t) => t.ok).length;
+    const cost: Partial<Record<ResourceKind, number>> = {};
+    for (const [k, v] of Object.entries(BUILDING_TYPES[g.kind].cost)) cost[k as ResourceKind] = (v ?? 0) * count;
+    return { count, total: g.tiles.length, cost };
   }
 
   private placeGhost(): void {
@@ -1135,6 +1174,27 @@ export class Controller {
       return;
     }
     const villagers = this.selectedUnits().filter((u) => u.kind === 'villager').map((u) => u.id);
+    if (BUILDING_TYPES[g.kind].wall) {
+      // Mur i två tryck: första trycket sätter startrutan, andra lägger ut raden dit.
+      if (!g.wallStart) {
+        g.wallStart = { tx: g.tx, tz: g.tz };
+        this.ping(g.tx + 0.5, g.tz + 0.5, 0xffe08a);
+        this.lastTap = 'mur: start';
+        buzz(8);
+        this.refreshGhost();
+        return;
+      }
+      const tiles = g.tiles.filter((t) => t.ok).map(({ tx, tz }) => ({ tx, tz }));
+      this.issue({ type: 'placeWall', unitIds: villagers, kind: g.kind, tiles, queue: g.placed > 0 || this.queueHeld });
+      this.ping(g.tx + 0.5, g.tz + 0.5, 0xffe08a);
+      this.lastTap = `mur: ${tiles.length} rutor`;
+      buzz(10);
+      g.wallStart = null;
+      g.placed++;
+      if (!settings.ghostRepeat && !this.queueHeld) this.ghost = null;
+      else this.refreshGhost();
+      return;
+    }
     this.issue({ type: 'place', unitIds: villagers, kind: g.kind, tx: g.tx, tz: g.tz, queue: g.placed > 0 || this.queueHeld });
     const s = BUILDING_TYPES[g.kind].size;
     this.ping(g.tx + s / 2, g.tz + s / 2, 0xffe08a);
