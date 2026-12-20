@@ -1,6 +1,6 @@
 // Kontrollpanelen byggs automatiskt från SETTINGS. Öppnas med kugghjulet uppe till höger.
 
-import { SETTINGS, settings, setSetting, resetSettings, onSettingChange, type SettingDef, type SettingKey } from '../settings';
+import { SETTINGS, settings, setSetting, resetSettings, onSettingChange, settingRelevant, type SettingDef, type SettingKey } from '../settings';
 
 export interface PanelActions {
   randomMap(): void;
@@ -33,6 +33,9 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
 
   const updaters = new Map<SettingKey, () => void>();
   let currentSection = '';
+  // Rader och rubriker som döljs när inställningen inte gäller det valda styrsystemet.
+  const rows: { key: SettingKey; el: HTMLElement }[] = [];
+  const sections: { h: HTMLElement; keys: SettingKey[] }[] = [];
 
   for (const def of SETTINGS as readonly SettingDef[]) {
     if (def.section !== currentSection) {
@@ -40,7 +43,9 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
       const h = document.createElement('h3');
       h.textContent = def.section;
       body.appendChild(h);
+      sections.push({ h, keys: [] });
     }
+    sections[sections.length - 1].keys.push(def.key as SettingKey);
     const row = document.createElement('label');
     row.className = 'panel-row';
     const title = document.createElement('div');
@@ -104,6 +109,7 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
       row.appendChild(help);
     }
     body.appendChild(row);
+    rows.push({ key, el: row });
 
     if (key === 'gameMode') {
       const nm = document.createElement('button');
@@ -153,9 +159,19 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
   });
   body.appendChild(reset);
 
-  const refreshAll = () => updaters.forEach((u) => u());
+  const refreshVisible = () => {
+    for (const r of rows) r.el.style.display = settingRelevant(r.key) ? '' : 'none';
+    for (const sec of sections) sec.h.style.display = sec.keys.some(settingRelevant) ? '' : 'none';
+  };
+  const refreshAll = () => {
+    updaters.forEach((u) => u());
+    refreshVisible();
+  };
   refreshAll();
-  onSettingChange((k) => updaters.get(k)?.());
+  onSettingChange((k) => {
+    updaters.get(k)?.();
+    if (k === 'controlScheme') refreshVisible();
+  });
 
   const setOpen = (open: boolean) => {
     panel.hidden = !open;

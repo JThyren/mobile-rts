@@ -49,6 +49,8 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 ### Kamera
 - **Låst skala:** ingen zoom, ingen rotation. Skalan (antal synliga rutor) bestäms genom test och låses sedan.
 - **Fast korshår i skärmens mitt** = spelets markör. Man flyttar världen under korshåret.
+- **Joystickens panoreringshastighet** (⚙ Joystick → *Panoreringshastighet*, 4–80 rutor/s, standard 28): ägaren ville kunna ställa in den. Joystickens läge, kurva och mjukhet ligger i samma sektion (flyttade från Kamera).
+- **Kontrollpanelen visar bara det som gäller det valda styrsystemet:** två-fingers-panoreringen bara för Två fingrar, kantscrollen bara för Kantscroll, joystick, tumzoner och box-ytan bara för Korshår. Byts styrsystem uppdateras listan direkt.
 - **Höger tumme: joystick** som styr kameran. Två lägen att testa (kontrollpanelen):
   - *Konstant hastighet* – bara riktningen räknas.
   - *Proportionell* – snabbare ju längre ut tummen dras (justerbar kurva).

@@ -46,21 +46,21 @@ export const SETTINGS = [
   { key: 'edgeGhost', section: 'Kantscroll', label: 'Scrolla när spökbyggnaden dras mot kanten', type: 'toggle', default: true },
 
   // --- Kamera ---
+  { key: 'camViewWidth', section: 'Kamera', label: 'Låst skala: rutor synliga på bredden', type: 'range', min: 12, max: 50, step: 1, default: 26, help: 'Låses i det färdiga spelet. Här för att hitta rätt värde.' },
+  { key: 'camPitch', section: 'Kamera', label: 'Kameravinkel', type: 'range', min: 35, max: 85, step: 1, default: 55, unit: '°' },
+
+  // --- Joystick ---
   {
-    key: 'camMode', section: 'Kamera', label: 'Joystick-läge (korshår)', type: 'select', default: 'proportional',
+    key: 'camMode', section: 'Joystick', label: 'Joystick-läge (korshår)', type: 'select', default: 'proportional',
     options: [
       { value: 'constant', label: 'Konstant hastighet' },
       { value: 'proportional', label: 'Snabbare ju längre ut' },
     ],
     help: 'Konstant: bara riktningen räknas. Proportionell: hastigheten följer hur långt ut du drar.',
   },
-  { key: 'camMaxSpeed', section: 'Kamera', label: 'Maxhastighet', type: 'range', min: 4, max: 80, step: 1, default: 28, unit: 'rutor/s' },
-  { key: 'camCurve', section: 'Kamera', label: 'Kurva (proportionell)', type: 'range', min: 0.5, max: 3, step: 0.1, default: 1.6, help: '1 = linjär. Högre = långsamt nära mitten, snabbt längst ut.' },
-  { key: 'camSmoothing', section: 'Kamera', label: 'Mjukhet', type: 'range', min: 0, max: 0.4, step: 0.01, default: 0.08, unit: 's', help: 'Hur lång tid kameran tar att nå full fart och att stanna. 0 = direkt.' },
-  { key: 'camViewWidth', section: 'Kamera', label: 'Låst skala: rutor synliga på bredden', type: 'range', min: 12, max: 50, step: 1, default: 26, help: 'Låses i det färdiga spelet. Här för att hitta rätt värde.' },
-  { key: 'camPitch', section: 'Kamera', label: 'Kameravinkel', type: 'range', min: 35, max: 85, step: 1, default: 55, unit: '°' },
-
-  // --- Joystick ---
+  { key: 'camMaxSpeed', section: 'Joystick', label: 'Panoreringshastighet', type: 'range', min: 4, max: 80, step: 1, default: 28, unit: 'rutor/s', help: 'Hur fort kameran åker när joysticken är helt utdragen. Högre = snabbare.' },
+  { key: 'camCurve', section: 'Joystick', label: 'Kurva (proportionell)', type: 'range', min: 0.5, max: 3, step: 0.1, default: 1.6, help: '1 = linjär. Högre = långsamt nära mitten, snabbt längst ut.' },
+  { key: 'camSmoothing', section: 'Joystick', label: 'Mjukhet', type: 'range', min: 0, max: 0.4, step: 0.01, default: 0.08, unit: 's', help: 'Hur lång tid kameran tar att nå full fart och att stanna. 0 = direkt.' },
   {
     key: 'joyPlacement', section: 'Joystick', label: 'Placering', type: 'select', default: 'floating',
     options: [
@@ -246,6 +246,31 @@ type Defs = typeof SETTINGS;
 type ValueOf<D> = D extends { type: 'range' | 'number' } ? number : D extends { type: 'toggle' } ? boolean : string;
 export type Settings = { [D in Defs[number] as D['key']]: ValueOf<D> };
 export type SettingKey = keyof Settings;
+
+/**
+ * Inställningar som bara gäller vissa styrsystem. Kontrollpanelen visar dem bara när ett av dem är valt
+ * (direct = två fingrar, edge = kantscroll, crosshair = joystick + korshår). Saknas = gäller alla.
+ */
+const D = ['direct'];
+const DE = ['direct', 'edge'];
+const E = ['edge'];
+const C = ['crosshair'];
+export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
+  panGain: D, panInertia: D, glideMinSpeed: D, glideStrength: D, glideMaxSpeed: D, panFriction: D, panAnchorSlop: D,
+  ghostOffset: DE, edgeGhost: DE, holdAttack: DE, holdAttackTime: DE, holdStyle: DE,
+  edgeWidth: E, edgeDelay: E, edgeSpeed: E, edgeRamp: E, edgeDir: E, edgeCorner: E,
+  camMode: C, camMaxSpeed: C, camCurve: C, camSmoothing: C,
+  joyPlacement: C, joyRadius: C, joyDeadzone: C, joyZoneWidth: C, joyHaptics: C, joyTapOrder: C,
+  zoneHeight: C, padWidth: C,
+  boxMode: C, boxGain: C, boxWorldAnchor: C, padTapAction: C, thumbTapSelect: C, padBoxMin: C,
+  aimAssist: C, directTaps: C, crossBarPlace: C, showZones: C,
+};
+
+/** Ska inställningen synas med det valda styrsystemet? */
+export function settingRelevant(key: SettingKey): boolean {
+  const only = SETTING_SCHEMES[key];
+  return !only || only.includes(settings.controlScheme as string);
+}
 
 const STORAGE_KEY = 'mobile-rts.settings.v1';
 /**
