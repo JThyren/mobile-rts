@@ -54,6 +54,13 @@ export interface Ghost {
   placed: number;
 }
 
+/** En kontrollgrupp (som Ctrl+1 i AoE2): enheter, eller en byggnad/ett stadshus. */
+export interface ControlGroup {
+  units: number[];
+  /** Byggnadens id (stadshus negativt), eller null. */
+  structure: number | null;
+}
+
 export interface Ping {
   x: number;
   z: number;
@@ -82,12 +89,14 @@ export class Controller {
   peekBuilding: number | null = null;
   /** Tryckdiagnos: vad senaste direkta trycket gjorde. */
   lastTap = '';
-  /** Kö-knappen hålls in (som shift i AoE2): ordrar läggs sist i kön. */
+  /** Ordrar läggs sist i kön (som shift i AoE2). Ingen knapp för det just nu; finns kvar för tester och tangentbord. */
   queueHeld = false;
   private hit = new THREE.Vector3();
   private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
   private tcCycle = -1;
+  /** Kontrollgrupperna (index 0 = grupp 1). */
+  groups: (ControlGroup | null)[] = [];
 
   constructor(
     private world: World,
@@ -118,7 +127,73 @@ export class Controller {
     this.armed = null;
     this.following = null;
     this.selectedBuilding = null;
+    this.groups = [];
     this.startWorld();
+  }
+
+  // ---------- Kontrollgrupper ----------
+
+  /** Gruppens levande enheter (också de i skydd) och om byggnaden finns kvar. */
+  groupMembers(i: number): { units: Unit[]; structure: Producer | undefined } {
+    const g = this.groups[i];
+    if (!g) return { units: [], structure: undefined };
+    const units = g.units
+      .map((id) => this.world.unitById(id))
+      .filter((u): u is Unit => !!u && u.owner === PLAYER && !u.carcass && u.hp > 0);
+    const structure = g.structure !== null ? this.world.producerById(g.structure) : undefined;
+    return { units, structure };
+  }
+
+  /** Sparar det som är markerat i gruppen. Inget markerat = gruppen töms. Returnerar en text att visa. */
+  assignGroup(i: number): string {
+    const units = this.selectedUnits();
+    const shown = this.shownStructureId();
+    if (units.length > 0 && this.peekBuilding === null) {
+      this.groups[i] = { units: units.map((u) => u.id), structure: null };
+      return `Grupp ${i + 1}: ${describeUnits(units)}`;
+    }
+    if (shown !== null) {
+      this.groups[i] = { units: [], structure: shown };
+      const p = this.world.producerById(shown);
+      return `Grupp ${i + 1}: ${p ? structureLabel(p.kind).name.toLowerCase() : 'byggnad'}`;
+    }
+    this.groups[i] = null;
+    return `Grupp ${i + 1} tömd`;
+  }
+
+  /** Markerar gruppen (som att trycka siffran i AoE2). jump = kameran dit (som två tryck). */
+  recallGroup(i: number, jump: boolean): boolean {
+    const { units, structure } = this.groupMembers(i);
+    const out = units.filter((u) => u.garrisonedIn === null);
+    if (out.length > 0) {
+      this.setSelection(out);
+      if (jump) {
+        // Kameran till gruppens mitt (den enhet som står närmast mitten, så att man inte hamnar mitt emellan).
+        let cx = 0;
+        let cz = 0;
+        for (const u of out) {
+          cx += u.x;
+          cz += u.z;
+        }
+        cx /= out.length;
+        cz /= out.length;
+        const c = out.reduce((a, b) => (Math.hypot(a.x - cx, a.z - cz) <= Math.hypot(b.x - cx, b.z - cz) ? a : b));
+        this.jumpTo(c.x, c.z);
+      }
+      return true;
+    }
+    if (structure) {
+      this.selectBuilding(structure.id);
+      if (jump) this.jumpTo(structure.tx + structure.size / 2, structure.tz + structure.size / 2);
+      return true;
+    }
+    return false;
+  }
+
+  private jumpTo(x: number, z: number): void {
+    this.stopFollow();
+    this.rig.stopGlide();
+    this.rig.lookAt(x, z);
   }
 
   private get crosshairMode(): boolean {
@@ -527,6 +602,30 @@ export class Controller {
     this.rig.crosshairGroundPoint(this.hit);
     this.issue({ type: 'move', unitIds: ids, x: this.hit.x, z: this.hit.z, attackMove: order === 'attackMove' });
     this.ping(this.hit.x, this.hit.z, order === 'attackMove' ? 0xff7a5c : 0xbfe3ff);
+  }
+
+  /**
+   * Korshårsläget, vänster tumme (box-ytan) med "som joysticken": order när något är markerat
+   * (precis som höger tumme), annars markera under korshåret. Andra trycket i ett dubbeltryck på
+   * en egen enhet under korshåret markerar fortfarande alla av sorten.
+   */
+  padTapSmart(now = performance.now()): void {
+    if (this.ghost || this.selection.size === 0) {
+      if (this.ghost) this.executeContext();
+      else this.selectAtCrosshair(now);
+      return;
+    }
+    const last = this.lastUnitTap;
+    if (last && now - last.at <= settings.doubleTapTime * 1000) {
+      const u = this.unitNearScreen(window.innerWidth / 2, window.innerHeight / 2, Math.max(30, settings.aimAssist), (x) => x.owner === PLAYER && !x.carcass);
+      if (u && u.kind === last.kind) {
+        this.selectAtCrosshair(now);
+        return;
+      }
+    }
+    this.lastUnitTap = null;
+    this.executeContext();
+    this.lastTap = 'box-ytan: order';
   }
 
   /**
@@ -1085,4 +1184,13 @@ function buzz(pattern: number | number[]): void {
 /** Namn och ikon för en byggnad eller ett stadshus. */
 export function structureLabel(kind: ProducerKind): { icon: string; name: string } {
   return kind === 'townCenter' ? { icon: TOWN_CENTER_ICON, name: 'Stadshus' } : { icon: BUILDING_TYPES[kind].icon, name: BUILDING_TYPES[kind].name };
+}
+
+/** "1 spejare", "5 villagers", "3 svärdsmän · 2 bågskyttar". */
+export function describeUnits(units: Unit[]): string {
+  const counts = new Map<UnitKind, number>();
+  for (const u of units) counts.set(u.kind, (counts.get(u.kind) ?? 0) + 1);
+  return [...counts]
+    .map(([k, n]) => `${n} ${n === 1 ? UNIT_TYPES[k].name.toLowerCase() : UNIT_TYPES[k].plural}`)
+    .join(' · ');
 }

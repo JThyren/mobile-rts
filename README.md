@@ -27,18 +27,18 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Producera:** tryck på stadshuset, kasernen, skyttebanan eller stallet och tryck på en enhet (smedjan: uppgraderingar, marknaden: köp och sälj). Kön syns ovanför fältet – tryck på en sak i kön för att ta bort den. Tryck på marken (eller en fyndighet) = samlingsplats. 👥 visar befolkningen; bygg hus när det är fullt.
 - **Åkrar:** bygg en kvarn, sedan 🌱 Åker under Ekonomi. En bonde per åker; när den är slut sås den om för 60 trä.
 - **Stadshuset:** 🔁 Auto tränar villagers av sig själv (en i taget). 📍 Samling → välj 🍖 🪵 🪙 🪨 så går nya villagers till närmaste säkra fyndighet. **TC-kortet** uppe till vänster: ett tryck = stadshusets knappar utan att släppa markerade soldater, dubbeltryck = kameran till stadshuset. Linjen och kortets ram har resursens färg.
-- **🛖 Skydd** (villagers): de springer in i stadshuset eller ett torn. Tryck på "🛖 n ⬆" ovanför byggnaden för att släppa ut dem.
+- **🛖 Skydd** (villagers): de springer in i stadshuset eller ett torn. Tryck på "🛖 n ⬆" ovanför byggnaden, eller markera byggnaden och tryck **⬆️ Släpp ut**, för att släppa ut dem.
 - **Bygga:** markera villager → Ekonomi/Militär → byggnad → tryck där den ska stå (eller dra den och tryck 🔨). Hamnar den där den inte får stå hoppar den till närmaste lediga plats – ett sågverk som dras in i skogen fastnar mot skogskanten.
 - **Match** (standard, ⚙ → Match): som i AoE2 – stadshus, 3 villagers och en spejare i mörka tiden. Avancera i stadshuset: feodaltiden kostar 500 mat och kräver 2 av kasern/kvarn/sågverk/gruvläger, borgtiden 800 mat + 200 guld och 2 av skyttebana/stall/smedja/marknad. Låsta knappar visar 🔒 och vad som saknas. Epok och tid står under minikartan. *Sandlåda* ger den gamla starten med armé och träningsdockor.
-- **Ny karta och startplats varje match**, och **krigsdimma** som i AoE2: svart tills du utforskat, mörkt där ingen ser. Fiender och djur syns bara där du ser, och du bygger bara på mark du sett (⚙ Match → *Avslöja karta* för att slå av).
+- **Ny karta och startplats varje match** (120×120 rutor, ⚙ Karta → *Kartstorlek*), och **krigsdimma** som i AoE2: svart tills du utforskat, mörkt där ingen ser. Fiender och djur syns bara där du ser, och du bygger bara på mark du sett (⚙ Match → *Avslöja karta* för att slå av).
 - **Får, hjortar och vildsvin:** 4 egna får står vid stadshuset; fler vilda får finns ute på kartan och blir dina när en enhet hittar dem – markera dem och för hem dem. Villager + tryck på ett får = 🔪 slakta, på hjort/vildsvin = 🏹 jaga, på ett kadaver = samla mat. Kadaver ruttnar. Rid upp bakom en hjort med spejaren för att driva den till stadshuset. Vildsvinet anfaller den som skjuter – lock hem det till stadshuset.
 - **Minikartan** uppe till höger: tryck eller dra = kameran dit.
-- **⤵︎ Kö** (vänster kant): håll med vänster tumme medan du ger ordrar, så läggs de i kö (gå hit, sen hit …), som shift i AoE2.
+- **Kontrollgrupper** (rutorna 1–4 under epok och tid): **håll** på en ruta = spara det som är markerat där (tryck räcker på en tom ruta). **Tryck** = markera gruppen, **dubbeltryck** = hoppa dit med kameran. T.ex. spejaren på 1 och stadshuset på 2. Antal, storlek och sida i ⚙ Kontrollgrupper.
 - **⊘ Avmarkera** (stor rund knapp vid vänster kant) syns när något är markerat.
 
 **Korshår**
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.
-- **Vänster tumme:** dra på box-ytan så ritas en box vid korshåret. Snabbt tryck = markera enheten/byggnaden under korshåret, dubbeltryck = alla av sorten på skärmen.
+- **Vänster tumme:** dra på box-ytan så ritas en box vid korshåret. Snabbt tryck = som joysticken: order (gå, anfall, samla …) till korshåret när något är markerat, annars markera det under korshåret. Dubbeltryck på en egen enhet = alla av sorten på skärmen.
 - **Båda tummarna:** ett snabbt tryck rakt på en egen enhet markerar den (dubbeltryck = alla av sorten).
 - **Kontextknappen:** tryck = order, håll inne = cirkelmeny med reträtt, anfall-gå och stopp.
 

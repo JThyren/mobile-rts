@@ -152,7 +152,8 @@ export class ActionBar {
     const p = mode === 'building' ? this.ctrl.structure() : undefined;
     // Epoken ingår: stadshuset visar bara nästa epok, så knapparna byts när man avancerar.
     const age = this.ctrl.world_().age[0];
-    const base = `${mode}|${p ? `${p.id}:${p.done}` : ''}|${this.ctrl.peekBuilding !== null}|${settings.actionLayout}|${gridPlacement().cols}|${age}`;
+    const inside = p ? this.ctrl.world_().garrisoned(p.id).length > 0 : false;
+    const base = `${mode}|${p ? `${p.id}:${p.done}:${inside}` : ''}|${this.ctrl.peekBuilding !== null}|${settings.actionLayout}|${gridPlacement().cols}|${age}`;
     // Ny markering: tillbaka till grundknapparna.
     if (base !== this.baseKey) {
       this.baseKey = base;
@@ -360,6 +361,10 @@ export class ActionBar {
             for (const r of TRADEABLES) out.push({ id: `sell:${r}`, icon: RESOURCES[r].icon, label: 'Sälj', cost: {}, action: () => this.ctrl.trade(r, 'sell') });
             for (const r of TRADEABLES) out.push({ id: `buy:${r}`, icon: RESOURCES[r].icon, label: 'Köp', cost: {}, action: () => this.ctrl.trade(r, 'buy') });
           }
+        }
+        // Enheter inne (stadshus, torn): släpp ut dem (som AoE2:s knapp i stadshuset).
+        if (p && this.ctrl.world_().garrisoned(p.id).length > 0) {
+          out.push({ id: 'ungarrison', icon: '⬆️', label: 'Släpp ut', action: () => this.ctrl.ungarrison(p.id) });
         }
         if (p?.kind === 'townCenter') {
           out.push({ id: 'auto', icon: '🔁', label: 'Auto', action: () => this.ctrl.toggleAuto() });

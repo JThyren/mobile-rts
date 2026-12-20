@@ -12,8 +12,10 @@
 import { createRng, fbm, randInt, randRange, type Rng } from './rng';
 import { growClump, smooth01, MAX_HILL_HEIGHT, type GameMap, type MapAnimal, type MapObject, type ObjectKind } from './testMap';
 
-/** Standardstorlek (rutor per sida). */
-export const MATCH_MAP_SIZE = 88;
+/** Standardstorlek (rutor per sida), som AoE2:s karta för två spelare. */
+export const MATCH_MAP_SIZE = 120;
+/** Från den här storleken läggs fler resurser och djur ut längre från baserna. */
+const LARGE_MAP = 104;
 
 export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
   const rng = createRng(seed ^ 0x5bd1e995);
@@ -163,6 +165,12 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
   placeCluster('gold', 4, 17, 23, 7);
   placeCluster('gold', 4, 19, 25, 7);
   placeCluster('stone', 4, 18, 24, 7);
+  if (size >= LARGE_MAP) {
+    // Stor karta: fler guld- och stenfält ute på kartan att expandera till.
+    placeCluster('gold', 5, 28, 36, 8);
+    placeCluster('stone', 4, 30, 38, 8);
+    placeCluster('gold', 5, 36, 44, 8);
+  }
 
   // Neutralt guld nära mitten, som spelarna slåss om.
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -230,6 +238,15 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
   }
   // Hjortflock (3–4) och två vildsvin åt olika håll.
   herd('deer', randInt(rng, 3, 4), 16, 22, false, pairs);
+  if (size >= LARGE_MAP) {
+    // Stor karta: mer att hitta för spejaren längre ut.
+    for (let i = 0; i < 2; i++) {
+      const p = herd('sheep', 2, 34, 44, false, pairs);
+      if (p) pairs.push(p);
+    }
+    const d = herd('deer', randInt(rng, 3, 4), 28, 38, false, pairs);
+    if (d) pairs.push(d);
+  }
   const boars: { x: number; z: number }[] = [];
   for (let i = 0; i < 2; i++) {
     const p = herd('boar', 1, 14, 19, false, boars);

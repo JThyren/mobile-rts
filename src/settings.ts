@@ -91,13 +91,14 @@ export const SETTINGS = [
   { key: 'boxWorldAnchor', section: 'Markering', label: 'Lås boxens start i världen', type: 'toggle', default: true, help: 'Hörn-läget: startpunkten sitter fast på marken, så boxen växer när du flyttar kameran med höger tumme.' },
   { key: 'boxSoldierPriority', section: 'Markering', label: 'Prioritera soldater', type: 'toggle', default: true, help: 'Om boxen innehåller både soldater och villagers väljs bara soldaterna.' },
   {
-    key: 'padTapAction', section: 'Markering', label: 'Snabbt tryck på box-ytan', type: 'select', default: 'select',
+    key: 'padTapAction', section: 'Markering', label: 'Snabbt tryck på box-ytan', type: 'select', default: 'smart',
     options: [
+      { value: 'smart', label: 'Som joysticken: order (Gå) när något är markerat, annars markera under korshåret' },
       { value: 'select', label: 'Markera det under korshåret' },
       { value: 'deselect', label: 'Avmarkera' },
       { value: 'order', label: 'Ge order (dubbeltryck avmarkerar)' },
     ],
-    help: 'Korshårsläget. "Markera": ett tryck markerar enheten eller byggnaden under korshåret (inget där = avmarkera), dubbeltryck markerar alla av samma sort på skärmen.',
+    help: 'Korshårsläget. Standard: vänster tumme ger order (Gå, Anfall, Samla …) precis som ett tryck på joystickytan, så båda tummarna kan ge order; utan markering markerar trycket det under korshåret. Ett tryck rakt på en egen enhet markerar den alltid. "Markera": trycket markerar alltid det under korshåret.',
   },
   { key: 'thumbTapSelect', section: 'Markering', label: 'Korshårsläget: tryck på enhet markerar (båda tummarna)', type: 'toggle', default: true, help: 'Ett snabbt tryck rakt på en egen enhet markerar den, både på box-ytan och joystickytan. Dubbeltryck markerar alla av samma sort på skärmen. Annars gäller ytornas vanliga tryck.' },
   { key: 'deselectButton', section: 'Markering', label: 'Stor avmarkera-knapp', type: 'toggle', default: true, help: 'En stor ⊘-knapp vid vänster kant medan något är markerat.' },
@@ -134,9 +135,6 @@ export const SETTINGS = [
   { key: 'retreatEnemyRadius', section: 'Ordrar', label: 'Smart: fiender inom', type: 'range', min: 4, max: 20, step: 1, default: 10, unit: 'rutor', help: 'Bara fiender som laget ser och som är så här nära gruppen räknas. Inga fiender nära = alltid anfall-gå.' },
   { key: 'followSmoothing', section: 'Ordrar', label: 'Följ-läge: mjukhet', type: 'range', min: 0, max: 1, step: 0.05, default: 0.25, unit: 's', help: '🎥 Följ: hur mjukt kameran glider efter enheterna. 0 = låst på dem. Panorerar du själv slutar följet.' },
   { key: 'directTaps', section: 'Ordrar', label: 'Direkta tryck på kartan', type: 'toggle', default: true, help: 'Tryck ovanför tumzonerna: egen enhet = markera, fiende = anfall, mark = gå dit.' },
-  { key: 'queueButton', section: 'Ordrar', label: 'Kö-knapp (som shift i AoE2)', type: 'toggle', default: true, help: 'Håll knappen vid vänster kant med vänster tumme: ordrar läggs i kö i stället för att ersätta den förra (gå hit, sen hit, sen hit). Gäller gå, anfall, samla, odla, bygga och placera byggnader.' },
-  { key: 'queueButtonSize', section: 'Ordrar', label: 'Kö-knappens storlek', type: 'range', min: 44, max: 110, step: 2, default: 70, unit: 'px' },
-  { key: 'queueButtonY', section: 'Ordrar', label: 'Kö-knappens höjd', type: 'range', min: 0.15, max: 0.85, step: 0.01, default: 0.56, help: 'Andel av skärmens höjd, räknat uppifrån (mitten av knappen).' },
   { key: 'waypointLines', section: 'Ordrar', label: 'Visa köade ordrar', type: 'toggle', default: true, help: 'Linjer och prickar från markerade enheter genom deras köade mål.' },
   { key: 'orderHaptics', section: 'Ordrar', label: 'Vibration vid order', type: 'toggle', default: true, help: 'Fungerar bara på Android.' },
 
@@ -218,6 +216,20 @@ export const SETTINGS = [
   },
   { key: 'ageBannerTime', section: 'Match', label: 'Epok-banderoll', type: 'range', min: 1, max: 8, step: 0.5, default: 4, unit: 's' },
 
+  // --- Kontrollgrupper ---
+  { key: 'controlGroups', section: 'Kontrollgrupper', label: 'Antal grupper', type: 'range', min: 0, max: 6, step: 1, default: 4, help: 'Som Ctrl+1 i AoE2. Tryck på en tom plats med något markerat = spara (enheter, eller en byggnad/ett stadshus). Tryck = markera gruppen, dubbeltryck = markera och flytta kameran dit. Håll inne = spara om med det som är markerat (inget markerat = töm). 0 = av.' },
+  { key: 'groupSize', section: 'Kontrollgrupper', label: 'Platsernas storlek', type: 'range', min: 34, max: 70, step: 2, default: 44, unit: 'px' },
+  { key: 'groupColumns', section: 'Kontrollgrupper', label: 'Kolumner', type: 'range', min: 1, max: 6, step: 1, default: 2 },
+  {
+    key: 'groupSide', section: 'Kontrollgrupper', label: 'Placering', type: 'select', default: 'right',
+    options: [
+      { value: 'right', label: 'Höger, under minikartan' },
+      { value: 'left', label: 'Vänster, under stadshuskorten' },
+    ],
+  },
+  { key: 'groupHoldTime', section: 'Kontrollgrupper', label: 'Håll inne för att spara om', type: 'range', min: 0.25, max: 1.2, step: 0.05, default: 0.5, unit: 's' },
+  { key: 'groupJumpOnTap', section: 'Kontrollgrupper', label: 'Kameran hoppar redan vid ett tryck', type: 'toggle', default: false, help: 'Av (som AoE2): ett tryck markerar, dubbeltryck hoppar dit. På: varje tryck hoppar.' },
+
   // --- Djur och jakt ---
   { key: 'carcassDecay', section: 'Djur och jakt', label: 'Kadaver ruttnar', type: 'range', min: 0, max: 1, step: 0.05, default: 0.2, unit: 'mat/s', help: 'Ett dödat djur förlorar så här mycket mat per sekund (som i AoE2). Slakta ett får i taget och låt flera villagers dela på det.' },
   { key: 'deerScareRadius', section: 'Djur och jakt', label: 'Hjortar flyr inom', type: 'range', min: 1, max: 5, step: 0.1, default: 2.6, unit: 'rutor', help: 'Hjortar springer bort från enheter som kommer så här nära. Rid upp bakom en hjort med spejaren för att driva den till stadshuset.' },
@@ -229,6 +241,7 @@ export const SETTINGS = [
 
   // --- Karta ---
   { key: 'randomMap', section: 'Karta', label: 'Ny karta varje match', type: 'toggle', default: true, help: 'Varje ny match får en ny slumpad karta och en ny startplats (som i AoE2). Fröet nedan visar vilken; slå av och skriv in ett frö för att spela samma karta igen.' },
+  { key: 'mapSize', section: 'Karta', label: 'Kartans storlek', type: 'range', min: 80, max: 160, step: 8, default: 120, unit: 'rutor', help: 'Matchens karta, rutor per sida. 120 är som AoE2:s karta för två spelare. Ändrar du startar en ny match på samma frö.' },
   { key: 'mapSeed', section: 'Karta', label: 'Frö', type: 'number', default: 1234, help: 'Samma frö ger alltid samma karta och startplats.' },
 ] as const satisfies readonly SettingDef[];
 
@@ -238,6 +251,15 @@ export type Settings = { [D in Defs[number] as D['key']]: ValueOf<D> };
 export type SettingKey = keyof Settings;
 
 const STORAGE_KEY = 'mobile-rts.settings.v1';
+/**
+ * Sparade inställningar har ett versionsnummer. När ett standardvärde ändras med flit läggs
+ * inställningen här, så att den återställs en gång hos den som har en äldre sparning.
+ */
+const SETTINGS_VERSION = 2;
+const RESET_AT_VERSION: Record<number, string[]> = {
+  // Vänster tumme ger order igen (box-ytans tryck).
+  2: ['padTapAction'],
+};
 
 function defaults(): Settings {
   const out: Record<string, unknown> = {};
@@ -251,6 +273,8 @@ function load(): Settings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as Record<string, unknown>;
+      const ver = typeof saved._v === 'number' ? saved._v : 1;
+      for (let v = ver + 1; v <= SETTINGS_VERSION; v++) for (const k of RESET_AT_VERSION[v] ?? []) delete saved[k];
       for (const d of SETTINGS) {
         const v = saved[d.key];
         if (v !== undefined && typeof v === typeof d.default) (s as Record<string, unknown>)[d.key] = v;
@@ -270,9 +294,15 @@ export const settings: Settings = load();
 
 export function setSetting<K extends SettingKey>(key: K, value: Settings[K]): void {
   settings[key] = value;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  save();
   for (const l of listeners) l(key);
 }
+
+function save(): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...settings, _v: SETTINGS_VERSION }));
+}
+// Sparar med det nya versionsnumret direkt, så att en återställning bara görs en gång.
+if (localStorage.getItem(STORAGE_KEY)) save();
 
 export function resetSettings(): void {
   const d = defaults();

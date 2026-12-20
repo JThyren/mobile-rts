@@ -1015,7 +1015,6 @@ body {
 }
 .thumb-btn .icon { line-height: 1; }
 .thumb-btn .label { font-size: 10px; font-weight: 700; line-height: 1; }
-.thumb-btn.held { background: #f2c14e; box-shadow: 0 0 0 3px #b98c35, 0 2px 8px rgba(0, 0, 0, 0.3); }
 .deselect-btn { background: rgba(255, 238, 232, 0.85); }
 .deselect-btn:active { background: #e8a090; }
 
@@ -1029,4 +1028,55 @@ body {
   border: 2px solid rgba(255, 250, 240, 0.9);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   touch-action: none;
+}
+
+/* --- Kontrollgrupper (under minikartan) --- */
+.control-groups {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right));
+  display: grid;
+  gap: 6px;
+  z-index: 5;
+}
+.control-groups.left {
+  right: auto;
+  left: max(6px, env(safe-area-inset-left));
+}
+.group-slot {
+  position: relative;
+  width: var(--slot);
+  height: var(--slot);
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: rgba(255, 250, 240, 0.88);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.group-slot.empty { background: rgba(255, 250, 240, 0.45); }
+.group-slot.active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #3f7be0; }
+.group-slot:active { transform: scale(0.94); }
+.group-slot .num {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5a4a36;
+}
+.group-slot .icon {
+  display: block;
+  font-size: calc(var(--slot) * 0.46);
+  line-height: var(--slot);
+  text-align: center;
+}
+.group-slot .count {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2b2620;
 }

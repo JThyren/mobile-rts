@@ -62,7 +62,8 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
   - *Förstärkning:* hur stor boxen blir per tumrörelse.
   - *Kombinerat med kameran:* boxens startpunkt låses i världen, så den växer när kameran flyttas.
   - *Soldatprioritet:* vid blandat urval väljs bara soldaterna (av/på).
-- **Tryck på box-ytan = markera det under korshåret** (standard, ⚙ Markering): egen enhet (inom sikthjälpens radie) eller egen byggnad/stadshus/åker. **Dubbeltryck** på samma sort = alla av sorten på skärmen. Inget under korshåret = avmarkera. För att tryck och box inte ska störa varandra måste tummen dras minst **20 px** (inställning) innan det blir en box. Gamla valen (tryck = avmarkera / tryck = order) finns kvar.
+- **Tryck på box-ytan = som joysticken** (standard sedan v2, ⚙ Markering): ägaren ville kunna trycka *Gå* med både vänster och höger tumme. Är något markerat ger trycket order till korshåret, precis som ett tryck på joystickytan. Är inget markerat markeras det under korshåret: egen enhet (inom sikthjälpens radie) eller egen byggnad/stadshus/åker. **Dubbeltryck** på en egen enhet = alla av sorten på skärmen (första trycket markerar, andra väljer alla av sorten i stället för att ge order). För att tryck och box inte ska störa varandra måste tummen dras minst **20 px** (inställning) innan det blir en box. Gamla valen (tryck = markera / avmarkera / order) finns kvar.
+- **Inställningar med version:** sparade inställningar har ett versionsnummer. När en standard ändras med flit (som box-ytans tryck ovan) nollställs just den inställningen hos gamla sparningar, så att ägaren får den nya standarden utan att allt annat nollställs.
 - **Tryck rakt på en egen enhet markerar den med båda tummarna** (korshårsläget, ⚙ Markering, standard på): ett snabbt tryck på box-ytan *eller* joystickytan som landar på en egen enhet (inom 30 px från tummen) markerar den, dubbeltryck = alla av sorten på skärmen. Landar trycket inte på en egen enhet gäller ytans vanliga tryck (box-ytan: markera under korshåret, joystickytan: order).
 - **Stor ⊘ Avmarkera-knapp** vid vänster kant (64 px, rund) medan något är markerat. Reagerar direkt när tummen landar. Stänger spökbyggnaden eller TC-panelen först om de är öppna. Storlek och höjd i ⚙ Markering. Den lilla ⊘ i rutnätet finns kvar.
 - Alla knappar i åtgärdsfältet reagerar nu på tryck även om tummen glider upp till 28 px (iOS släppte annars trycket vid minsta rörelse, så de kändes som om de hade liten träffyta).
@@ -72,10 +73,10 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - **Kontextknapp** precis ovanför joysticken. Ikonen följer vad korshåret pekar på (svärd över fiende, yxa över träd, hacka över guld, stövel över mark). Tryck = order till korshåret.
 - Snabbt tryck på joystickytan (utan dragning) = samma sak.
 - Långtryck på kontextknappen = cirkelmeny: gå utan att anfalla (reträtt), anfall-gå, patrullera, stopp.
-- Alternativ att testa: tryck på box-ytan (vänster) = order, så att höger tumme aldrig släpper joysticken.
+- Tryck på box-ytan (vänster) = order när något är markerat (standard), så att båda tummarna kan trycka *Gå*.
 - Kvittens: kort vibration + markering på marken.
 - **Direkta tryck på kartan** finns som alternativ: tryck på egen enhet = markera, annars order dit.
-- **Kö-knapp (som shift i AoE2)**, byggd: en rund ⤵︎ Kö-knapp vid vänster kant (syns när enheter är markerade). Håll den med vänster tumme och ge ordrar med höger: gå, anfall, samla, odla, bygga och placera byggnader läggs sist i enheternas kö (spejaren går hit, sen hit, sen hit). Medan knappen hålls ligger spökbyggnaden kvar efter placering. Köade mål ritas som en tunn linje med gula prickar från varje markerad enhet. Storlek och höjd i ⚙ Ordrar.
+- ~~Kö-knapp (som shift i AoE2)~~ – **borttagen**. Ägaren tyckte inte om den (den låg där vänster tumme trycker). Själva kön finns kvar i simuleringen (byggare som placerar flera byggnader köar dem, köade mål ritas med gula prickar), men det finns ingen knapp för att köa ordrar. Ny idé får komma senare om behovet finns.
 - Senare: formationsriktning (dra efter order), "klibbigt" korshår (svag sikthjälp).
 
 ### Ergonomi och layout
@@ -83,8 +84,9 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 ┌────────────────────────────────────────────────┐
 │ [TC-kort]          resurser            [meny]  │
 │ (⊘ avmarkera)                      [minikarta] │
-│ (⤵︎ kö)                              epok · tid  │
-│                                                │
+│                                     epok · tid  │
+│                                   [1][2]       │
+│                                   [3][4] grupp │
 │                       ┼                        │
 │                                                │
 │   (åtgärdsfält)                    [⚔ kontext] │
@@ -96,6 +98,17 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - Det man gör ofta ligger i tummarnas bågar i de nedre hörnen. Sällan använt (minikarta, meny) ligger högre upp.
 - **Minikarta** (byggd) uppe till höger under ⚙: terräng efter höjd, träd mörkgröna, bär/guld/sten i resursfärg, byggnader och enheter i lagfärg (markerade vita), kamerans synfält som vit fyrhörning. Dimman som i 3D: svart där man aldrig varit, mörkare där ingen ser. Fiender och djur syns bara där man ser (vilda djur som ljusa små prickar). Tryck eller dra på den = kameran dit. Rakt uppifrån med samma riktning som kameran (inte vriden som i AoE2, eftersom kameran inte vrids). Storlek och genomskinlighet i ⚙ Minikarta. Epok och matchtid står under minikartan.
 - Håll knappar utanför Android/iOS systemgester vid kanterna.
+
+### Kontrollgrupper (byggt)
+Ersätter Ctrl+1–4 i AoE2. Ägaren ville kunna hoppa till spejaren och tillbaka till basen.
+- **4 rutor** (⚙ Kontrollgrupper: 0–6, storlek, kolumner, höger/vänster sida) under epok och tid uppe till höger.
+- **Håll** på en ruta (0,5 s) = spara det som är markerat i gruppen (enheter, eller en byggnad/stadshus). Tryck på en **tom** ruta med något markerat = spara direkt.
+- **Tryck** = markera gruppen. **Dubbeltryck** = markera och flytta kameran dit (till den enhet som står närmast gruppens mitt, eller byggnaden). Val: hoppa redan vid ett tryck.
+- Rutan visar vanligaste enhetens ikon och antal (eller byggnadens ikon). Lyser när gruppen är markerad. Döda enheter faller bort av sig själva. Grupperna nollställs med ny karta.
+- Typiskt: spejaren på 1, stadshuset på 2 → dubbeltryck 1 för att se spejaren, dubbeltryck 2 för att hoppa hem.
+
+### Släpp ut ur stadshuset
+- Sitter villagers inne i stadshuset (eller ett torn) visar dess åtgärdsfält **⬆️ Släpp ut**, som släpper ut alla.
 
 ## 3. Kontextberoende åtgärdsfält
 
@@ -316,13 +329,13 @@ Pipeline:
 7. **Resurser** – identiskt startpaket per spelare (TC, villagers, spejare, får, bär, vildsvin, guld, sten på fasta avstånd), sedan neutrala resurser längre ut.
 8. **Rättvisekontroll** – mät resurser inom radie, avstånd till skog m.m. För stor skillnad → nytt frö.
 
-- Kartstorlek 1v1: ca **70–90 rutor**, så att en armé korsar kartan på ~60–90 s.
+- Kartstorlek 1v1: **120 rutor** (ändrat från 70–90: ägaren tyckte kartan var för liten; 120 är ungefär AoE2:s minsta 1v1-karta). Det tar ~80 rutor mellan baserna.
 - Genereras i en Web Worker, mål < 1 s på telefon.
 - Kartyper att börja med: **Slätten** (öppen), **Storskogen** (tät skog, passager), **Floden** (flod med vadställen). Öar senare (kräver flottor).
 - Kontrollpanelen: frö, generera om, kartyp, storlek, överlägg för områden/resurser/rättvisa.
 
 **Byggt nu – "Slätten" (`src/sim/mapGen.ts`), används i matchen:**
-- 88×88 rutor. **Slumpad startplats:** en slumpad vinkel runt mitten, 31–35 % av kartans storlek från mitten. Spelare 2 är spelare 1 speglad genom mitten (rättvist). Nytt frö varje match (⚙ Karta → *Ny karta varje match*, fröet visas och kan skrivas in för att spela samma karta igen). Fröet slumpas utanför simuleringen; simuleringen själv är deterministisk.
+- **120×120 rutor** (⚙ Karta → *Kartstorlek*, 80–160, ny karta när den ändras). **Slumpad startplats:** en slumpad vinkel runt mitten, 31–35 % av kartans storlek från mitten. Spelare 2 är spelare 1 speglad genom mitten (rättvist). Nytt frö varje match (⚙ Karta → *Ny karta varje match*, fröet visas och kan skrivas in för att spela samma karta igen). Fröet slumpas utanför simuleringen; simuleringen själv är deterministisk.
 - Låga kullar från brus, platt kring baserna. Skog: dungar från brus (speglade), tät skog längs kanten, öppet kring baserna (10 rutor) och i mitten, en garanterad skogskant 10–18 rutor från varje bas, några strögträd nära stadshuset.
 - **Startpaket per spelare (samma avstånd från stadshuset för båda):**
 
@@ -339,8 +352,15 @@ Pipeline:
 | Sten | 4 | 18–24 |
 | Får, vilda par längre ut | 2 × 2 | 24–32 |
 | Guld i mitten (neutralt) | 6 | mitten |
+| *Bara på stora kartor (från 104):* | | |
+| Guld | 5 | 28–36 |
+| Sten | 4 | 30–38 |
+| Guld | 5 | 36–44 |
+| Får, vilda par | 2 × 2 | 34–44 |
+| Hjortar | 3–4 i en flock | 28–38 |
 
-- **Vägkontroll:** allt (fyndigheter med en fri sida, djur) ska gå att nå från stadshuset, och spelarna ska nå varandra – annars huggs en 3 rutor bred passage upp. Testat med 200 frön: 0 fel.
+- **Vägkontroll:** allt (fyndigheter med en fri sida, djur) ska gå att nå från stadshuset, och spelarna ska nå varandra – annars huggs en 3 rutor bred passage upp. Testat med 200 frön vid 88, 120 och 160 rutor: 0 fel.
+- 120×120: ~4000 träd, 62 guld, 26 sten, 32 får, 14 hjortar. Genereras på ~20 ms, 30 s simulering ~80 ms (på datorn).
 - Den gamla testkartan (`src/sim/testMap.ts`, 80×80, fast) används bara i sandlådan.
 
 ## 7. Stil
@@ -374,7 +394,8 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2b** | Produktion i byggnader och stadshus med kö och samlingsplats, befolkning (hus), fyra nya enheter (svärdsman, spjutbärare, bågskytt, spejare) med rustning/bonus och pilar, smedja, marknad · del 2: auto-produktion, smart samlingsplats med färgade rally-linjer, TC-kort | 🟡 Del 1 och 2 byggda – testas |
 | **M2c** | Åkrar, jakt/får, lediga villagers, marknad | 🟡 Åkrar, får, hjortar, vildsvin och jakt byggda |
 | **M2e** | AoE2-starten: slumpad karta och startplats varje match, krigsdimma med utforskning, får att hitta och föra hem, hjortar att driva med spejaren, vildsvin att locka, kadaver som ruttnar | 🟡 Byggd – testas |
-| **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, kö-knapp (shift), snäpp vid placering, stor avmarkera-knapp | 🟡 Byggd – testas |
+| **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, snäpp vid placering, stor avmarkera-knapp (kö-knappen togs bort igen) | 🟡 Byggd – testas |
+| **M2f** | Större karta (120×120), kontrollgrupper med hopp, Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | 🟡 Första kartypen (Slätten) byggd, recept och fler kartyper kvar |
 
@@ -384,6 +405,6 @@ Mål: testa **kontrollkänslan**, inte spelet.
 - Multiplayer som mål, eller singleplayer mot AI först?
 - Android eller iOS först?
 - Varningar som går att trycka på (minikartan är byggd).
-- Kontrollgrupper / "markera hela armén" utan tangentbord.
+- ~~Kontrollgrupper~~ – byggda (se 2). Kvar: "markera hela armén" med en knapp?
 - Murar på pekskärm.
 - Rättvisa mellan skärmstorlekar (ser en surfplatta mer?).

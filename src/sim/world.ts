@@ -2,7 +2,7 @@
 // av rendering. Allt som ändrar spelet går via issue(command) – förberett för multiplayer.
 
 import { generateTestMap, heightAt, type GameMap } from './testMap';
-import { generateMap } from './mapGen';
+import { generateMap, MATCH_MAP_SIZE } from './mapGen';
 import { findPath, nearestFreeTile, isBlocked, type Grid, type Point } from './pathfinding';
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
@@ -292,14 +292,14 @@ export class World {
   private readonly statsCache = new Map<string, UnitStats>();
   private respawns: { at: number; x: number; z: number; owner: number }[] = [];
 
-  constructor(seed: number, mode: GameMode = 'sandbox') {
+  constructor(seed: number, mode: GameMode = 'sandbox', mapSize = MATCH_MAP_SIZE) {
     this.mode = mode;
     const start = mode === 'match' ? MATCH_START_STOCK : START_STOCK;
     this.stock = [{ ...start }, { ...start }];
     // Sandlådan börjar i borgtiden så att allt går att prova.
     this.age = mode === 'match' ? ['dark', 'dark'] : ['castle', 'castle'];
     // Matchen: riktig slumpad karta. Sandlådan: den gamla testkartan (samma för testerna).
-    this.map = mode === 'match' ? generateMap(seed) : generateTestMap(seed);
+    this.map = mode === 'match' ? generateMap(seed, mapSize) : generateTestMap(seed);
     this.grid = { size: this.map.size, blocked: this.map.blocked.slice() };
     this.nodes = this.map.objects.map((o, i) => {
       if (o.kind === 'townCenter') return null;
