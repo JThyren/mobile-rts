@@ -41,7 +41,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.
 - **Åtgärdsfältet** (bygg, produktion, stadshusets knappar) ligger nere till vänster, ovanpå box-ytans nedre del (⚙ Visning → *Åtgärdsfältets plats* för den gamla platsen i mitten).
 - **Vänster tumme:** dra på box-ytan (ovanför knapparna) så ritas en box vid korshåret. Snabbt tryck = som joysticken: order (gå, anfall, samla …) till korshåret när något är markerat, annars markera det under korshåret. Dubbeltryck på en egen enhet = alla av sorten på skärmen.
-- **Båda tummarna:** ett snabbt tryck rakt på en egen enhet markerar den (dubbeltryck = alla av sorten).
+- **Båda tummarna:** ett snabbt tryck rakt på en egen enhet eller byggnad markerar den (dubbeltryck på en enhet = alla av sorten).
 
 ## Utveckling
 

@@ -666,7 +666,37 @@ export class Controller {
    */
   selectUnderThumb(sx: number, sy: number, now = performance.now()): boolean {
     if (this.ghost || !settings.thumbTapSelect) return false;
-    return this.tapSelectUnit(sx, sy, 30, now, true, 'tumme: ');
+    if (this.tapSelectUnit(sx, sy, 30, now, true, 'tumme: ')) return true;
+    return this.tapSelectBuilding(sx, sy, 'tumme: ');
+  }
+
+  /**
+   * Markera en egen byggnad eller ett stadshus under skärmpunkten (som direkta tryck).
+   * Undantag: med villagers markerade gäller tryck på ofärdiga byggen och åkrar villagerna, och från
+   * en markerad byggnad är en åker en samlingsplats.
+   */
+  private tapSelectBuilding(sx: number, sy: number, prefix: string): boolean {
+    const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+    if (!ground) return false;
+    const tx = Math.floor(ground.x);
+    const tz = Math.floor(ground.z);
+    const units = this.selectedUnits();
+    const vill = units.some((u) => u.kind === 'villager');
+    const b = this.world.buildingAtTile(tx, tz);
+    if (b && b.owner === PLAYER) {
+      if (b.kind === 'farm' && (units.length > 0 || this.rallyProducer())) return false;
+      if (b.progress < 1 && vill) return false;
+      this.selectBuilding(b.id);
+      this.lastTap = `${prefix}markera ${BUILDING_TYPES[b.kind].name.toLowerCase()}`;
+      return true;
+    }
+    const tc = this.world.townCenterAtTile(tx, tz);
+    if (tc && tc.owner === PLAYER) {
+      this.selectBuilding(tc.id);
+      this.lastTap = `${prefix}markera stadshus`;
+      return true;
+    }
+    return false;
   }
 
   /** Markera en egen enhet nära skärmpunkten (dubbeltryck = alla av sorten i bild). */

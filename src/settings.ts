@@ -100,7 +100,7 @@ export const SETTINGS = [
     ],
     help: 'Korshårsläget. Standard: vänster tumme ger order (Gå, Anfall, Samla …) precis som ett tryck på joystickytan, så båda tummarna kan ge order; utan markering markerar trycket det under korshåret. Ett tryck rakt på en egen enhet markerar den alltid. "Markera": trycket markerar alltid det under korshåret.',
   },
-  { key: 'thumbTapSelect', section: 'Markering', label: 'Korshårsläget: tryck på enhet markerar (båda tummarna)', type: 'toggle', default: true, help: 'Ett snabbt tryck rakt på en egen enhet markerar den, både på box-ytan och joystickytan. Dubbeltryck markerar alla av samma sort på skärmen. Annars gäller ytornas vanliga tryck.' },
+  { key: 'thumbTapSelect', section: 'Markering', label: 'Korshårsläget: tryck på enhet/byggnad markerar (båda tummarna)', type: 'toggle', default: true, help: 'Ett snabbt tryck rakt på en egen enhet eller byggnad markerar den, både på box-ytan och joystickytan (med villagers markerade gäller tryck på ofärdiga byggen och åkrar villagerna). Dubbeltryck markerar alla av samma sort på skärmen. Annars gäller ytornas vanliga tryck.' },
   { key: 'deselectButton', section: 'Markering', label: 'Stor avmarkera-knapp', type: 'toggle', default: true, help: 'En stor ⊘-knapp vid vänster kant medan något är markerat.' },
   { key: 'deselectSize', section: 'Markering', label: 'Avmarkera-knappens storlek', type: 'range', min: 44, max: 96, step: 2, default: 64, unit: 'px' },
   { key: 'deselectY', section: 'Markering', label: 'Avmarkera-knappens höjd', type: 'range', min: 0.15, max: 0.85, step: 0.01, default: 0.35, help: 'Andel av skärmens höjd, räknat uppifrån (mitten av knappen).' },
