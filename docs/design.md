@@ -396,6 +396,7 @@ Pipeline:
 **Byggt nu – "Slätten" (`src/sim/mapGen.ts`), används i matchen:**
 - **120×120 rutor** (⚙ Karta → *Kartstorlek*, 80–160, ny karta när den ändras). **Slumpad startplats:** en slumpad vinkel runt mitten, 31–35 % av kartans storlek från mitten. Spelare 2 är spelare 1 speglad genom mitten (rättvist). Nytt frö varje match (⚙ Karta → *Ny karta varje match*, fröet visas och kan skrivas in för att spela samma karta igen). Fröet slumpas utanför simuleringen; simuleringen själv är deterministisk.
 - Låga kullar från brus, platt kring baserna. Skog som på Arabia: utspridda dungar med öppen mark emellan (ändrat – ägaren ville inte ha skog runt hela kartkanten). Brus ger en mask med en fast andel skog (20 % av den fria marken), masken jämnas ut så att det blir samlade dungar i stället för tunna slingor, och plättar under 10 rutor tas bort. Ingen extra skog längs kanten; öppet kring baserna (10 rutor) och i mitten, en garanterad skogskant 10–18 rutor från varje bas, några strögträd nära stadshuset.
+- **Resurser nuddar inte varandra** (ägarens önskemål): runt varje guld-, sten- och bärgrupp (och det neutrala guldet) ska alla rutor runt om, även diagonalt, vara fria – inga träd, ingen annan resurs. Generatorn försöker först hitta en sådan plats; går det inte efter många försök huggs de träd som skulle nudda gruppen bort. Kontrollerat på 200 frön × 88/120/160: 0 nuddande par (före: ~90 % av kartorna hade guld/sten/bär som nuddade skog).
 - **Startpaket per spelare (samma avstånd från stadshuset för båda):**
 
 | Vad | Antal | Avstånd (rutor) |

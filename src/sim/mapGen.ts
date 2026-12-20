@@ -5,6 +5,7 @@
 // 2. Höjd: mjuka, låga kullar, platt kring baserna.
 // 3. Skog: utspridda dungar från brus (som Arabia – ingen extra skog längs kartkanten), en garanterad skogskant nära varje bas och strögträd.
 // 4. Startpaket per spelare på fasta avstånd (som i AoE2): bär, guld, sten, får, hjortar, vildsvin.
+//    Resursgrupperna nuddar aldrig skog eller varandra (en fri ruta runt om).
 // 5. Neutrala resurser längre ut (guld i mitten, fler får).
 // 6. Vägkontroll: allt ska gå att nå från stadshuset, och spelarna ska nå varandra.
 // Ingen Three.js och ingen Math.random här.
@@ -196,6 +197,41 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
   const clusterCenters: { x: number; z: number }[] = [];
   const farFromClusters = (x: number, z: number, min: number) => clusterCenters.every((p) => Math.hypot(p.x - x, p.z - z) >= min);
 
+  /** Resurser ska inte nudda varandra: rutorna runt en grupp (även diagonalt) måste vara fria.
+   *  Med cutTrees räknas träd där som fria och huggs bort (reservläge om det inte går annars).
+   *  Svarar med träden som ska bort, eller null om gruppen inte får plats. */
+  const ringClear = (tiles: [number, number][], cutTrees: boolean): MapObject[] | null => {
+    const own = new Set<number>();
+    for (const [x, z] of tiles) {
+      own.add(z * size + x);
+      own.add((size - z - 1) * size + (size - x - 1));
+    }
+    const cut = new Set<MapObject>();
+    for (const i of own) {
+      const x = i % size;
+      const z = (i - x) / size;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const nz = z + dz;
+        if (!inside(nx, nz)) continue;
+        const j = nz * size + nx;
+        if (own.has(j) || !blocked[j]) continue;
+        if (!cutTrees) return null;
+        const t = objects.find((o) => o.kind === 'tree' && o.tx === nx && o.tz === nz);
+        if (!t) return null;
+        cut.add(t);
+      }
+    }
+    return [...cut];
+  };
+  const removeTrees = (trees: MapObject[]) => {
+    for (const t of trees) {
+      const idx = objects.indexOf(t);
+      if (idx >= 0) objects.splice(idx, 1);
+      blocked[t.tz * size + t.tx] = 0;
+    }
+  };
+
   const placeCluster = (kind: ObjectKind, count: number, dMin: number, dMax: number, spacing = 5): boolean => {
     for (let attempt = 0; attempt < 300; attempt++) {
       const a = rng() * Math.PI * 2;
@@ -207,6 +243,10 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
       const ok = tiles.every(([x, z]) =>
         isFree(x, z) && isFree(size - x - 1, size - z - 1) && distTc(x + 0.5, z + 0.5) >= 4 && Math.hypot(x - c, z - c) >= 5);
       if (!ok || !tiles.some(([x, z]) => hasReachableSide(x, z)) || !tiles.some(([x, z]) => hasReachableSide(size - x - 1, size - z - 1))) continue;
+      // Först försöken med en fri ring runt gruppen; går det inte huggs träd som nuddar den.
+      const cut = ringClear(tiles, attempt >= 200);
+      if (!cut) continue;
+      removeTrees(cut);
       for (const [x, z] of tiles) placeMirrored(res(kind, x, z));
       clusterCenters.push({ x: cx, z: cz });
       return true;
@@ -232,6 +272,9 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
     const tiles = growClump(rng, Math.round(c + Math.cos(a) * 4), Math.round(c + Math.sin(a) * 4), 6);
     if (!tiles.every(([x, z]) => isFree(x, z) && isFree(size - x - 1, size - z - 1))) continue;
     if (!tiles.some(([x, z]) => hasReachableSide(x, z))) continue;
+    const cut = ringClear(tiles, attempt >= 25);
+    if (!cut) continue;
+    removeTrees(cut);
     for (const [x, z] of tiles) placeMirrored(res('gold', x, z));
     break;
   }
