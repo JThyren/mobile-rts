@@ -15,7 +15,7 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 **Direkt (standard)**
 - **Höger tumme** i högra tredjedelen av skärmen: dra = flytta kartan (som Google Maps). Tryck där = markera/order som vanligt.
 - **Två fingrar** drar kartan, förstärkt så att kameran rör sig längre än fingrarna Efter en tydlig snärt glider den vidare, ett tryck bromsar. Lugna justeringar stannar där du släpper. Skönast: låt ena tummen vila som ankare och styr med den andra – lyft och sätt ner styrtummen igen för att fortsätta.
-- **Ett finger** som drar ritar en box. En tom box ändrar inte markeringen – avmarkera med ⊘.
+- **Ett finger** som drar ritar en box (⚙ Markering → *Box: förstärkning* gör den större än tumrörelsen). En tom box ändrar inte markeringen – avmarkera med ⊘.
 - **Tryck** på en egen enhet = markera, **dubbeltryck** = alla av den typen i bild.
 - **Tryck på ett träd, en buske, guld eller sten** med villagers markerade = samla. De lämnar vid stadshuset eller närmaste kvarn/sågverk/gruvläger. Resurserna syns överst.
 - **✕ ovanför ett bygge** = avbryt bygget (resurserna kommer tillbaka).

@@ -207,11 +207,16 @@ export class DirectTouch {
   currentRect(): Rect | null {
     if (this.mode !== 'box' || this.fingers.size !== 1) return null;
     const f = this.fingers.values().next().value!;
+    // Förstärkt box: hörnet flyttas en fast faktor längre än fingret (linjärt, ingen acceleration),
+    // inom skärmen. 1 = hörnet följer fingret exakt.
+    const g = settings.directBoxGain;
+    const ex = Math.min(window.innerWidth, Math.max(0, f.startX + (f.x - f.startX) * g));
+    const ey = Math.min(window.innerHeight, Math.max(0, f.startY + (f.y - f.startY) * g));
     return {
-      x0: Math.min(f.startX, f.x),
-      y0: Math.min(f.startY, f.y),
-      x1: Math.max(f.startX, f.x),
-      y1: Math.max(f.startY, f.y),
+      x0: Math.min(f.startX, ex),
+      y0: Math.min(f.startY, ey),
+      x1: Math.max(f.startX, ex),
+      y1: Math.max(f.startY, ey),
     };
   }
 

@@ -83,6 +83,7 @@ export const SETTINGS = [
   { key: 'padWidth', section: 'Zoner', label: 'Box-ytans bredd', type: 'range', min: 0.2, max: 0.5, step: 0.01, default: 0.36, help: 'Andel av skärmens bredd, räknat från vänster kant.' },
 
   // --- Markering ---
+  { key: 'directBoxGain', section: 'Markering', label: 'Box: förstärkning', type: 'range', min: 1, max: 4, step: 0.1, default: 1, unit: '×', help: 'Boxens hörn flyttas så här många gånger längre än fingret – jämnt, ingen acceleration. 1 = boxen följer fingret exakt. Högre = stora boxar med en kort tumrörelse.' },
   {
     key: 'boxMode', section: 'Markering', label: 'Box-läge', type: 'select', default: 'corner',
     options: [
@@ -260,7 +261,7 @@ const C = ['crosshair'];
 const J = ['crosshair', 'joystick'];
 const DEJ = ['direct', 'edge', 'joystick'];
 export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
-  thumbPanZone: D, thumbPanGain: D, panGain: D, panInertia: D, glideMinSpeed: D, glideStrength: D, glideMaxSpeed: D, panFriction: D, panAnchorSlop: D,
+  directBoxGain: DEJ, thumbPanZone: D, thumbPanGain: D, panGain: D, panInertia: D, glideMinSpeed: D, glideStrength: D, glideMaxSpeed: D, panFriction: D, panAnchorSlop: D,
   ghostOffset: DEJ, edgeGhost: DEJ, holdAttack: DEJ, holdAttackTime: DEJ, holdStyle: DEJ,
   edgeWidth: E, edgeDelay: E, edgeSpeed: E, edgeRamp: E, edgeDir: E, edgeCorner: E,
   camMode: J, camMaxSpeed: J, camCurve: J, camSmoothing: J,
