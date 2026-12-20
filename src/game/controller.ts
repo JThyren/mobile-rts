@@ -10,7 +10,7 @@ import { heightAt } from '../sim/testMap';
 import {
   BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine, wallLine, RESOURCE_KINDS, RELIC_ICON,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
-  type ResourceKind,
+  type ResourceKind, type Age,
 } from '../sim/defs';
 import type { Building, Command, Producer, Relic, ResourceNode, Unit, World } from '../sim/world';
 import { notify } from './notices';
@@ -93,6 +93,11 @@ export class Controller {
   /** Ordrar läggs sist i kön (som shift i AoE2). Ingen knapp för det just nu; finns kvar för tester och tangentbord. */
   queueHeld = false;
   private hit = new THREE.Vector3();
+  /**
+   * Byggnadsmodellens höjd över marken (renderingen sätter den från de riktiga modellerna).
+   * Används för att träffa byggnader på skärmen precis som enheter – även på taket.
+   */
+  structureTop: (kind: ProducerKind, age: Age) => number = (kind) => (kind === 'townCenter' ? 2.4 : 0.9 + (BUILDING_TYPES[kind].size ?? 2) * 0.35);
   private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
   private tcCycle = -1;
@@ -648,7 +653,8 @@ export class Controller {
     if (relicCtx) return relicCtx;
 
     this.rig.crosshairGroundPoint(this.hit);
-    const b = this.world.buildingAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z));
+    const ct = this.structureTileAt(cx, cy) ?? { tx: Math.floor(this.hit.x), tz: Math.floor(this.hit.z) };
+    const b = this.world.buildingAtTile(ct.tx, ct.tz);
     const deliver = this.deliverContext(b, units);
     if (deliver) return deliver;
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
@@ -706,8 +712,8 @@ export class Controller {
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
       const own = this.unitNearScreen(cx, cy, Math.max(30, settings.aimAssist), (x) => x.owner === PLAYER && !x.carcass && !isAnimal(x.kind));
-      this.rig.crosshairGroundPoint(this.hit);
-      const b = this.world.buildingAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z)) ?? this.world.townCenterAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z));
+      const t = this.structureTileAt(cx, cy);
+      const b = t ? this.world.buildingAtTile(t.tx, t.tz) ?? this.world.townCenterAtTile(t.tx, t.tz) : undefined;
       // Åkrar räknas inte: samlingsplats på en åker = nya villagers odlar där.
       if (own || (b && b.owner === PLAYER && b.kind !== 'farm')) this.selectAtCrosshair(now);
       else this.executeContext();
@@ -741,9 +747,10 @@ export class Controller {
     const sy = window.innerHeight / 2;
     if (this.tapSelectUnit(sx, sy, this.unitTapRadius(sx, sy, Math.max(30, settings.aimAssist)), now, false, 'box-ytan: ')) return;
     this.lastUnitTap = null;
-    this.rig.crosshairGroundPoint(this.hit);
-    const tx = Math.floor(this.hit.x);
-    const tz = Math.floor(this.hit.z);
+    // Byggnader under korshåret träffas på hela modellen (tak och väggar), precis som enheter.
+    const t = this.structureTileAt(sx, sy);
+    const tx = t?.tx ?? -1;
+    const tz = t?.tz ?? -1;
     const b = this.world.buildingAtTile(tx, tz);
     if (b && b.owner === PLAYER) {
       this.selectBuilding(b.id);
@@ -779,10 +786,9 @@ export class Controller {
    * en markerad byggnad är en åker en samlingsplats.
    */
   private tapSelectBuilding(sx: number, sy: number, prefix: string): boolean {
-    const ground = this.rig.screenToGround(sx, sy, new THREE.Vector3());
-    if (!ground) return false;
-    const tx = Math.floor(ground.x);
-    const tz = Math.floor(ground.z);
+    const t = this.structureTileAt(sx, sy);
+    if (!t) return false;
+    const { tx, tz } = t;
     const units = this.selectedUnits();
     const vill = units.some((u) => u.kind === 'villager');
     const b = this.world.buildingAtTile(tx, tz);
@@ -891,7 +897,8 @@ export class Controller {
       this.lastTap = 'hämta relik';
       return;
     }
-    const tapped = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
+    const tile = this.structureTileAt(sx, sy) ?? { tx: Math.floor(ground.x), tz: Math.floor(ground.z) };
+    const tapped = this.world.buildingAtTile(tile.tx, tile.tz);
     // Munk med relik: tryck på eget kloster = ställ in reliken (i stället för att markera klostret).
     const deliver = this.deliverContext(tapped, units0);
     if (deliver) {
@@ -908,7 +915,7 @@ export class Controller {
       this.lastTap = `markera ${BUILDING_TYPES[tapped.kind].name.toLowerCase()}`;
       return;
     }
-    const tc = this.world.townCenterAtTile(Math.floor(ground.x), Math.floor(ground.z));
+    const tc = this.world.townCenterAtTile(tile.tx, tile.tz);
     if (tc && tc.owner === PLAYER) {
       this.selectBuilding(tc.id);
       this.lastTap = 'markera stadshus';
@@ -1360,6 +1367,11 @@ export class Controller {
       this.selectedBuilding = this.peekBuilding;
       this.peekBuilding = null;
     }
+    // Ett färdigt stadshusbygge blir ett stadshus med nytt id: markeringen följer med.
+    if (this.selectedBuilding !== null && this.selectedBuilding > 0) {
+      const tc = this.world.promotedTownCenter(this.selectedBuilding);
+      if (tc !== undefined) this.selectedBuilding = tc;
+    }
     if (this.selectedBuilding !== null && !this.world.producerById(this.selectedBuilding)) this.selectedBuilding = null;
     this.updateGhost();
     const now = performance.now();
@@ -1377,12 +1389,56 @@ export class Controller {
    * som står vid stadshuset ska inte "stjäla" trycket på stadshuset).
    */
   private unitTapRadius(sx: number, sy: number, radius: number): number {
-    const g = this.rig.screenToGround(sx, sy, new THREE.Vector3());
-    if (!g) return radius;
-    const tx = Math.floor(g.x);
-    const tz = Math.floor(g.z);
-    const b = this.world.buildingAtTile(tx, tz) ?? this.world.townCenterAtTile(tx, tz);
+    const t = this.structureTileAt(sx, sy, 0);
+    if (!t) return radius;
+    const b = this.world.buildingAtTile(t.tx, t.tz) ?? this.world.townCenterAtTile(t.tx, t.tz);
     return b && b.owner === PLAYER && b.kind !== 'farm' ? Math.min(radius, UNIT_ON_BUILDING_TAP_PX) : radius;
+  }
+
+  /**
+   * Byggnaden eller stadshuset som syns under skärmpunkten, som en ruta i den. Hela modellen räknas
+   * (fot till tak), så ett korshår eller tryck på taket träffar byggnaden och inte marken bakom –
+   * precis som enheterna. Inom `slack` px från modellen räknas också (sikthjälp). Ligger flera över
+   * varandra på skärmen vinner den som står närmast kameran (ritas framför). Ingen byggnad = rutan
+   * på marken under punkten (null utanför kartan).
+   */
+  structureTileAt(sx: number, sy: number, slack = settings.buildingAimAssist): { tx: number; tz: number } | null {
+    const map = this.world.map;
+    let best: { tx: number; tz: number } | null = null;
+    let bestD = Infinity;
+    let bestBase = -Infinity;
+    const consider = (tx: number, tz: number, size: number, top: number): void => {
+      const cx = tx + size / 2;
+      const cz = tz + size / 2;
+      const y0 = heightAt(map, cx, cz);
+      let x0 = Infinity, x1 = -Infinity, y0s = Infinity, y1s = -Infinity;
+      for (const x of [tx, tx + size]) for (const z of [tz, tz + size]) for (const y of [y0, y0 + top]) {
+        const p = this.rig.worldToScreen(x, y, z);
+        x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
+        y0s = Math.min(y0s, p.y); y1s = Math.max(y1s, p.y);
+      }
+      const d = Math.hypot(Math.max(x0 - sx, 0, sx - x1), Math.max(y0s - sy, 0, sy - y1s));
+      if (d > slack) return;
+      const base = this.rig.worldToScreen(cx, y0, cz).y;
+      if (d < bestD - 0.5 || (d <= bestD + 0.5 && base > bestBase)) {
+        best = { tx: Math.floor(cx), tz: Math.floor(cz) };
+        bestD = d;
+        bestBase = base;
+      }
+    };
+    for (const b of this.world.buildings) {
+      if (b.owner !== PLAYER && !this.world.isExplored(PLAYER, b.tx, b.tz)) continue;
+      const top = this.structureTop(b.kind, this.world.age[b.owner] ?? 'dark');
+      consider(b.tx, b.tz, b.size, b.progress < 1 ? Math.max(0.35, top * b.progress) : top);
+    }
+    for (const o of map.objects) {
+      if (o.kind !== 'townCenter') continue;
+      if (o.owner !== PLAYER && !this.world.isExplored(PLAYER, o.tx, o.tz)) continue;
+      consider(o.tx, o.tz, o.size, this.structureTop('townCenter', this.world.age[o.owner] ?? 'dark'));
+    }
+    if (best) return best;
+    const g = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+    return g ? { tx: Math.floor(g.x), tz: Math.floor(g.z) } : null;
   }
 
   private unitNearScreen(sx: number, sy: number, radius: number, filter: (u: Unit) => boolean): Unit | undefined {

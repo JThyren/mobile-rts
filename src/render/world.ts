@@ -140,6 +140,7 @@ export function buildWorld(map: GameMap): WorldView {
   }
 
   const tcs: { tc: MapObject; g: THREE.Group; age: Age }[] = [];
+  let objectCount = map.objects.length;
   const placeTc = (tc: MapObject, age: Age): THREE.Group => {
     const g = buildTownCenter(tc.owner, age, track);
     const cx = tc.tx + tc.size / 2;
@@ -151,6 +152,11 @@ export function buildWorld(map: GameMap): WorldView {
   };
   for (const tc of byKind.get('townCenter') ?? []) tcs.push({ tc, g: placeTc(tc, 'dark'), age: 'dark' });
   const updateAges = (ages: readonly Age[]) => {
+    // Nya stadshus (färdigbyggda under matchen) läggs till på kartan.
+    for (const o of map.objects.slice(objectCount)) {
+      if (o.kind === 'townCenter') tcs.push({ tc: o, g: placeTc(o, ages[o.owner] ?? 'dark'), age: ages[o.owner] ?? 'dark' });
+    }
+    objectCount = map.objects.length;
     for (const t of tcs) {
       const age = ages[t.tc.owner] ?? 'dark';
       if (age === t.age) continue;
@@ -264,11 +270,23 @@ function buildGridGeometry(map: GameMap): THREE.BufferGeometry {
   return geo;
 }
 
+const tcTop = new Map<Age, number>();
+
+/** Stadshusmodellens höjd över marken (för att träffa den på skärmen). */
+export function townCenterModelTop(age: Age): number {
+  let top = tcTop.get(age);
+  if (top === undefined) {
+    top = new THREE.Box3().setFromObject(buildTownCenter(0, age, (x) => x)).max.y;
+    tcTop.set(age, top);
+  }
+  return top;
+}
+
 /**
  * Stadshuset i epokens stil: mörka tiden trä, feodaltiden kalkat korsvirke med stenfot och knutar,
  * borgtiden sten med krenelering och fyra hörntorn med spiror i lagfärg.
  */
-function buildTownCenter(owner: number, age: Age, track: <T extends { dispose(): void }>(x: T) => T): THREE.Group {
+export function buildTownCenter(owner: number, age: Age, track: <T extends { dispose(): void }>(x: T) => T): THREE.Group {
   const g = new THREE.Group();
   const team = TEAM_COLORS[owner] ?? 0xffffff;
   const add = (geo: THREE.BufferGeometry, color: number, y: number) => {

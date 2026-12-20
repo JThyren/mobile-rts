@@ -82,6 +82,7 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
   - *Kombinerat med kameran:* boxens startpunkt låses i världen, så den växer när kameran flyttas.
   - *Soldatprioritet:* vid blandat urval väljs bara soldaterna (av/på).
 - **Tryck på box-ytan = som joysticken** (standard sedan v2, ⚙ Markering): ägaren ville kunna trycka *Gå* med både vänster och höger tumme. Är något markerat ger trycket order till korshåret, precis som ett tryck på joystickytan. Är inget markerat markeras det under korshåret: egen enhet (inom sikthjälpens radie) eller egen byggnad/stadshus/åker. **Dubbeltryck** på en egen enhet = alla av sorten på skärmen (första trycket markerar, andra väljer alla av sorten i stället för att ge order). För att tryck och box inte ska störa varandra måste tummen dras minst **20 px** (inställning) innan det blir en box. Gamla valen (tryck = markera / avmarkera / order) finns kvar.
+- **Byggnader markeras med korshåret precis som enheter** (ägarens önskan): byggnaden räknas på hela sin modell, från foten till taket – inte bara rutorna på marken. Korshåret (eller ett tryck) på taket träffar alltså byggnaden, inte marken bakom den. Ligger flera byggnader över varandra på skärmen vinner den som står närmast kameran. Lite sikthjälp även här: inom 10 px från modellen räknas (⚙ Ordrar → *Sikthjälp för byggnader*). Samma träff gäller direkta tryck, tumtryck, samlingsplatsen och kontextknappen (Bygg/Odla/Lämna relik). Enheter går fortfarande före byggnaden de står framför. **Boxen markerar aldrig byggnader** – de markeras bara med tryck eller korshåret.
 - **Inställningar med version:** sparade inställningar har ett versionsnummer. När en standard ändras med flit (som box-ytans tryck ovan) nollställs just den inställningen hos gamla sparningar, så att ägaren får den nya standarden utan att allt annat nollställs.
 - **Tryck rakt på en egen enhet markerar den med båda tummarna** (korshårsläget, ⚙ Markering, standard på): ett snabbt tryck på box-ytan *eller* joystickytan som landar på en egen enhet (inom 30 px från tummen) markerar den, dubbeltryck = alla av sorten på skärmen. **Byggnader också** (ägarens önskan): landar trycket på en egen byggnad eller ett stadshus markeras den, som med direkta tryck. Med villagers markerade gäller tryck på ofärdiga byggen och åkrar fortfarande villagerna, och med en byggnad markerad är en åker en samlingsplats. Landar trycket inte på en egen enhet gäller ytans vanliga tryck (box-ytan: markera under korshåret, joystickytan: order).
 - **Stor ⊘ Avmarkera-knapp** vid vänster kant (64 px, rund) medan något är markerat. Reagerar direkt när tummen landar. Stänger spökbyggnaden eller TC-panelen först om de är öppna. Storlek och höjd i ⚙ Markering. Den lilla ⊘ i rutnätet finns kvar.
@@ -172,7 +173,7 @@ Rutorna 1–4 under klockan låg där ägaren har tummen för joysticken, och h�
 | Fyndigheter | träd 80 · bärbuske 100 · guld 450 · sten 350 |
 | Byggnadskostnader (som AoE2) | Hus 25 trä · Kvarn/Sågverk/Gruvläger 100 trä · Åker 60 trä · Kasern/Skyttebana/Stall/Marknad 175 trä · Smedja 150 trä · Torn 35 trä + 125 sten |
 
-**Kostnader stämda mot AoE2** (ägaren pekade på AoE2-teknikträdet; jämfört mot teknikträdets öppna data): alla byggnader, enheter, uppgraderingar och epoker kostar som i AoE2 DE. Rättat: svärdsman 50 mat · 20 guld (var 60 mat), guld-/stenschakt 175 mat · 75 trä (var 200 · 100), torn 35 trä + 125 sten (var 25 trä). **Tiderna** är medvetet kortare än i AoE2 (ungefär hälften, och ⚙ Tempo skalar dem), eftersom matcherna ska vara 10–15 minuter.
+**Kostnader stämda mot AoE2** (ägaren pekade på AoE2-teknikträdet; jämfört mot teknikträdets öppna data): alla byggnader, enheter, uppgraderingar och epoker kostar som i AoE2 DE. Rättat: svärdsman 50 mat · 20 guld (var 60 mat), guld-/stenschakt 175 mat · 75 trä (var 200 · 100), torn 35 trä + 125 sten (var 25 trä). **Tiderna** är medvetet kortare än i AoE2 (ungefär hälften, och ⚙ Tempo skalar dem), eftersom matcherna ska vara 10–15 minuter. Värdena slås upp med skillen `.claude/skills/aoe2-techtree` (läser aoe2techtree.net:s öppna data från GitHub; den beskriver också omräkningen: kostnader lika, tider ~½, byggtider ~⅓, fart ~3×).
 
 Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 0,5 trä/s (gångtiden inräknad), alltså ungefär 1,5× AoE2. Ett sågverk vid skogen höjer det. Målet "2–3× AoE2" nås troligen med kortare avstånd och snabbare villager-produktion – testas när produktionen finns.
 
@@ -203,6 +204,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana och stall (**kräver en färdig kasern**, som i AoE2 – ägarens önskan; knappen visar "🔒 Kasern" och placeringen vägras), smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare, linjeuppgraderingarna i kasern/skyttebana/stall och smedjans andra nivå (se *Borgtiden* nedan).
 - **Låsta knappar** är grå med 🔒 och vad som saknas under namnet ("🔒 Feodaltiden", "🔒 Kvarn", "🔒 1/2 byggn."). Ett tryck visar en rad överst, t.ex. "Skyttebana: kräver feodaltiden".
 - **Texter:** "Du har avancerat till feodaltiden!" som stor banderoll (tid i ⚙ Match). Under minikartan: "Mörka tiden · 3:12", och medan nästa epok forskas "Mörka tiden → Feodaltiden 45 % · 3:12" med en stapel. Klar uppgradering: "🛒 Skottkärra klar".
+- **Uppgraderingar i nivåer, som i AoE2** (ägarens önskan; gäller smedjan, sågverk, kvarn, gruvläger och stadshuset): bara **nästa nivå** i varje kedja syns. Det man redan har visas inte (ingen grön ✓-knapp längre), och nivå 2 syns först när nivå 1 är klar – t.ex. Fjällbrynja → Ringbrynja. Saknas epoken visas nästa nivå låst ("🔒 Borgtiden"), så man ser vad som kommer. Epokerna visas som förut: bara nästa.
 - **Ekonomiuppgraderingar** (kostnader och effekter som AoE2):
 
 | Byggnad | Uppgradering | Epok | Kostnad | Tid | Effekt |
@@ -227,6 +229,12 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - **Guld:** varje relik i ett färdigt kloster ger ägaren **1 guld/s** (⚙ Tempo → *Reliker: guld per sekund*). AoE2 DE ger 0,5 guld/s, men ekonomin här går ungefär dubbelt så fort (insamling, träning), så 1 guld/s ger samma vikt. Klostrets text visar antal reliker och guldet ("🏺 2 (+2 🪙/s)"); relikerna står på rad på klostrets trappa. En notis när en relik ställs in.
 - **Dör munken** tappar den reliken där den står. **Rivs klostret** hamnar relikerna på marken bredvid.
 - **Inte ännu:** stjäla reliker ur fiendens kloster, omvändelse, helande.
+
+### Fler stadshus (byggt – som i AoE2 DE)
+- **Stadshus** 🏛️ i ekonomimenyn från **borgtiden**: 275 trä + 100 sten (som AoE2 DE), 4×4 rutor, byggtid 50 s (ungefär en tredjedel av AoE2:s 150 s, som de andra byggnaderna). Före borgtiden "🔒 Borgtiden".
+- Medan det byggs är det ett vanligt bygge (stadshusets modell som växer, Riv och ✕ fungerar). **När det är klart blir det ett stadshus precis som det från start:** tränar villagers, forskar, auto-produktion, avlämning för allt, skydd för 15, +5 befolkning (⚙ Match), sikt och ett eget TC-kort. Är bygget markerat följer markeringen med till stadshuset. Byggarna börjar samla närmaste resurs (som efter en avlämningsbyggnad). Notis: "🏛️ Nytt stadshus klart".
+- Epokerna kan forskas i vilket stadshus som helst, men bara en gång åt gången. Stadshuset räknas inte som borgtidsbyggnad för imperietiden (som i AoE2).
+- Kommer senare: att stadshus kan förstöras (när byggnader får hälsa), avståndsregel mellan stadshus.
 
 ### Murar: palissad och stenmur (byggt – ägarens önskan, kostnader som i AoE2 DE)
 - **Palissad** 🚧 (mörka tiden): 3 trä per ruta, 2 s byggtid per ruta. Spetsade stockar i rad med en tvärslå.
@@ -345,7 +353,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
   - Kastarlinjen (mot-skytt): Kastare (feodal) → Elitkastare (borg) → Tungkastare (sista epoken). Räknas som skytt och får skyttarnas uppgraderingar i smedjan.
   - Spjutlinjen: Spjutbärare → Pikenerare (borg) → Hellebardiär (sista epoken).
   - Svärdslinjen: Svärdsman (mörk och feodal) → Långsvärdsman (borg) → två steg i sista epoken: Tvåhandssvärdsman → Mästersvärdsman.
-- **Smedjan** (⚒️, 150 trä, militärmenyn, feodaltiden), första nivån av uppgraderingarna (kostnader som AoE2, tider halva AoE2:s). En uppgradering i taget per byggnad, aldrig två gånger. Klar = grön knapp med ✓.
+- **Smedjan** (⚒️, 150 trä, militärmenyn, feodaltiden), första nivån av uppgraderingarna (kostnader som AoE2, tider halva AoE2:s). En uppgradering i taget per byggnad, aldrig två gånger. Klar uppgradering försvinner ur menyn och nästa nivå tar dess plats (se *Uppgraderingar i nivåer*).
 
 | Uppgradering | Effekt | Kostnad | Tid |
 |---|---|---|---|
@@ -383,7 +391,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Kvar i borgtiden** (som i AoE2 DE): borg, kloster med munk, universitet, belägringsverkstad (murbräcka, slunga), riddarlinjens hästbågskytt, stadshusets borgtidsteknik, murar och portar. När två av borgtidens byggnader finns låses imperietiden upp.
 
 - **Marknaden** (som i AoE2): sälj eller köp mat/trä/sten i partier om 100 mot guld. Startpris 100 guld per parti, priserna gemensamma för alla spelare. Varje köp höjer priset med 6, varje försäljning sänker det med 6 (25–400). Säljer man får man 70 % av priset. Knapparna visar aktuell kurs, t.ex. "100→70🪙" och "100🪙→100".
-- Modeller: svärdsman med svärd och rund sköld; spjutbärare med långt spjut, spetsig hjälm och smal sköld; bågskytt med luva, båge och koger (rycker bakåt när den skjuter); kastare med läderhätta, kastspjut i handen och på ryggen och liten flätad sköld (kastspjuten syns i luften); spejare till häst med lätt lans (benen galopperar); pansarryttare på mörk häst med täcke i lagfärg och pannplåt, ryttare i plåt med tunnhjälm och plym, lång lans och sköld (lite större än spejaren). Smedjan är en stenbyggnad med stor skorsten, glöd från ässjan, städ och vattenho.
+- Modeller: svärdsman med svärd och rund sköld; spjutbärare med långt spjut, spetsig hjälm och smal sköld; bågskytt med luva, båge och koger (rycker bakåt när den skjuter); kastare med läderhätta, kastspjut i handen och på ryggen och liten flätad sköld (kastspjuten syns i luften); spejare till häst med lätt lans (benen galopperar); pansarryttare på mörk häst med täcke i lagfärg och pannplåt, ryttare i plåt med tunnhjälm och plym, lång lans och sköld (lite större än spejaren). Smedjan (ny modell – ägaren tyckte att den gamla såg ut som ett stort hus) är en öppen verkstad: en låg ässja i sten med skiffertak, en hög kraftig skorsten med glöd i kronan, en glödande eldstad med blåsbälg mot kameran, ett skjul med plankat snedtak (kant och vimpel i lagfärg) över en slipsten, och framför det ett städ på en stubbe och ett kylkar. Framför ässjan står ett vapenställ med svärd, spjut och en sköld i lagfärg.
 
 ### Modeller för ekonomibyggnaderna
 Procedurella low-poly-modeller i Becastled-anda, alla med tak eller detaljer i lagfärg:

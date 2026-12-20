@@ -6,3 +6,4 @@
 - Allt som påverkar spelkänslan ska vara en inställning i `src/settings.ts` så att det kan justeras i kontrollpanelen på telefonen.
 - Kör `npm run build` (typkontroll + bygge) innan commit. Testa gärna i headless Chromium med mobil-emulering och touch.
 - Push till `main` publiceras automatiskt till https://jthyren.github.io/mobile-rts/.
+- AoE2 DE är förebilden. Slå upp kostnader, tider och uppgraderingskedjor med skillen `aoe2-techtree` (`.claude/skills/aoe2-techtree/`) i stället för att gissa.

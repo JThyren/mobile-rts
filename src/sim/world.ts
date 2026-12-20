@@ -128,6 +128,8 @@ export type SimEvent =
   /** En munk tog upp en relik / ställde in den i ett kloster / tappade den (munken dog, klostret revs). */
   | { type: 'relicPicked'; owner: number; x: number; z: number }
   | { type: 'relicStored'; owner: number; x: number; z: number; count: number }
+  /** Ett nytt stadshus är färdigbyggt. */
+  | { type: 'townCenterBuilt'; owner: number; x: number; z: number }
   | { type: 'relicDropped'; owner: number; x: number; z: number }
   /** En uppgradering är klar (inte epoker – de har ageUp). */
   | { type: 'researched'; owner: number; tech: TechId }
@@ -316,6 +318,8 @@ export class World {
   readonly relics: Relic[];
   /** Reliker: guld per sekund och relik i ett kloster, och om munken själv bär reliken till klostret. */
   relicTuning = { goldPerSecond: RELIC_GOLD_PER_SECOND, autoDeliver: true };
+  /** Färdiga stadshusbyggen (bygg-id → bygget och stadshusets producent-id). */
+  private readonly promotedSites = new Map<number, { site: Building; tcId: number }>();
   /** Fyndigheter, index = index i map.objects (null för stadshusen). */
   readonly nodes: (ResourceNode | null)[];
   /** Hur mycket varje fyndighet innehåller just nu (samma index). Läses av renderingen. */
@@ -466,6 +470,8 @@ export class World {
       if (o.kind === 'townCenter') out.push({ id: -(i + 1), kind: 'townCenter', owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, done: true });
     });
     for (const b of this.buildings) {
+      // Ett stadshusbygge producerar inget förrän det blivit ett stadshus (då med eget id).
+      if (b.kind === 'townCenter') continue;
       if (TRAINS[b.kind] || RESEARCHES[b.kind] || b.kind === 'market') {
         out.push({ id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, done: b.progress >= 1 });
       }
@@ -996,6 +1002,7 @@ export class World {
     }
     if (removed) this.units = this.units.filter((u) => (u.carcass ? u.food > 0 : u.hp > 0));
     this.updateRelics(dt);
+    this.promoteTownCenters();
     if (this.ticks % VISIBILITY_TICKS === 0) this.updateVisibility();
     for (let i = this.respawns.length - 1; i >= 0; i--) {
       const r = this.respawns[i];
@@ -1093,6 +1100,28 @@ export class World {
     this.buildings.push(b);
     this.blockFootprint(b);
     return b;
+  }
+
+  /**
+   * Färdiga stadshusbyggen blir riktiga stadshus (som det från start): ett objekt på kartan med
+   * producent-id −(index+1). Marken förblir blockerad. Bygget sparas så att byggarna hittar det
+   * (de går vidare och samlar) och så att en markering kan följa med till stadshuset.
+   */
+  private promoteTownCenters(): void {
+    for (const b of this.buildings) {
+      if (b.kind !== 'townCenter' || b.progress < 1) continue;
+      this.map.objects.push({ kind: 'townCenter', tx: b.tx, tz: b.tz, size: b.size, owner: b.owner, scale: 1, rot: 0 });
+      this.nodes.push(null);
+      const tcId = -this.map.objects.length;
+      this.promotedSites.set(b.id, { site: b, tcId });
+      this.events.push({ type: 'townCenterBuilt', owner: b.owner, x: b.tx + b.size / 2, z: b.tz + b.size / 2 });
+    }
+    if (this.promotedSites.size > 0) this.buildings = this.buildings.filter((b) => !(b.kind === 'townCenter' && b.progress >= 1));
+  }
+
+  /** Stadshuset ett färdigt stadshusbygge blev (producent-id), annars undefined. */
+  promotedTownCenter(buildingId: number): number | undefined {
+    return this.promotedSites.get(buildingId)?.tcId;
   }
 
   /** Tar bort en byggnad som inte är färdig. Villagers som byggde den går vidare till nästa order i kön. */
@@ -1240,7 +1269,8 @@ export class World {
         break;
       }
       case 'build': {
-        const b = this.buildingById(o.buildingId);
+        // Ett färdigt stadshusbygge har blivit ett stadshus: byggarna ser det som färdigt och börjar samla.
+        const b = this.buildingById(o.buildingId) ?? this.promotedSites.get(o.buildingId)?.site;
         if (!b || b.progress >= 1) {
           // Byggde villagern en åker börjar den odla den (om ingen annan redan gör det), som i AoE2.
           // Byggde flera villagers åkern tillsammans stannar en (den första) och resten går vidare

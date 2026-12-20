@@ -2,7 +2,7 @@
 // små rader för klara uppgraderingar och låsta knappar.
 
 import type { World } from '../sim/world';
-import { AGE_INFO, TECHS, RELIC_ICON } from '../sim/defs';
+import { AGE_INFO, TECHS, RELIC_ICON, TOWN_CENTER_ICON } from '../sim/defs';
 import { notices, notify } from '../game/notices';
 import { settings } from '../settings';
 
@@ -32,6 +32,8 @@ export class Banner {
         // Som i AoE2: varje relik i klostret ger guld hela tiden.
         const rate = world.relicTuning.goldPerSecond * e.count;
         notify(`${RELIC_ICON} ${e.count} ${e.count === 1 ? 'relik' : 'reliker'} i klostret – +${rate.toLocaleString('sv-SE')} 🪙/s`);
+      } else if (e.type === 'townCenterBuilt') {
+        notify(`${TOWN_CENTER_ICON} Nytt stadshus klart – +${world.popTuning.townCenter} 👥, avlämning och skydd`);
       } else if (e.type === 'ageUp') notify(`Du har avancerat till ${AGE_INFO[e.age].name.toLowerCase()}!`, true);
       else if (e.type === 'researched') {
         const up = TECHS[e.tech].upgrade;

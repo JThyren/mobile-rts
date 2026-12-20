@@ -113,6 +113,7 @@ export const SETTINGS = [
 
   // --- Ordrar ---
   { key: 'tapMaxTime', section: 'Ordrar', label: 'Max tid för ett snabbt tryck', type: 'range', min: 0.15, max: 0.6, step: 0.05, default: 0.3, unit: 's', help: 'Gäller tryck på joystickytan, box-ytan och kartan. Längre = tryck som varar längre räknas ändå som tryck.' },
+  { key: 'buildingAimAssist', section: 'Ordrar', label: 'Sikthjälp för byggnader', type: 'range', min: 0, max: 40, step: 2, default: 10, unit: 'px', help: 'Hur nära byggnadens modell (tak och väggar, inte bara marken) korshåret eller trycket får vara för att markera den.' },
   { key: 'aimAssist', section: 'Ordrar', label: 'Sikthjälp (radie runt korshåret)', type: 'range', min: 0, max: 80, step: 2, default: 36, unit: 'px', help: 'Hur nära korshåret en fiende måste vara för att räknas som mål.' },
   {
     // Ny nyckel (var groundTapMode, groundTap, groundOrder) så att den nya standarden gäller även om gamla inställningar finns sparade.
@@ -287,7 +288,7 @@ export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
   zoneHeight: [...J, ...P], padWidth: [...C, ...P],
   boxMode: [...C, ...P], boxGain: [...C, ...P], boxWorldAnchor: [...C, ...P], padTapAction: [...C, ...P], thumbTapSelect: [...C, ...P], padBoxMin: [...C, ...P],
   leftThumbPlace: [...C, ...P], leftThumbPlaceMove: [...C, ...P],
-  aimAssist: [...C, ...P], directTaps: [...C, ...P], crossBarPlace: [...C, ...P], showZones: [...J, ...P],
+  aimAssist: [...C, ...P], buildingAimAssist: [...C, ...P], directTaps: [...C, ...P], crossBarPlace: [...C, ...P], showZones: [...J, ...P],
 };
 
 /** Ska inställningen synas med det valda styrsystemet? */

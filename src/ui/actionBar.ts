@@ -371,8 +371,12 @@ export class ActionBar {
             const d = TECHS[t];
             // Epoker: bara nästa (som i AoE2). I sista epoken ingen.
             if (d.advance && d.advance !== next) continue;
-            // Klar linjeuppgradering försvinner (som i AoE2) – träningsknappen visar redan den nya enheten.
-            if (d.upgrade && this.ctrl.world_().techs[0].has(t)) continue;
+            // Tekniknivåer som i AoE2: det vi redan har försvinner (en klar linjeuppgradering syns redan på
+            // träningsknappen), och nästa nivå visas först när föregående är klar. Bara nästa nivå i varje
+            // kedja syns alltså – med epoklås om epoken saknas.
+            const have = this.ctrl.world_().techs[0];
+            if (!d.advance && have.has(t)) continue;
+            if (d.requiresTech && !have.has(d.requiresTech)) continue;
             out.push({ id: `tech:${t}`, icon: d.icon, label: d.upgrade ? `⬆ ${d.name}` : d.name, cost: d.cost, action: () => this.ctrl.research(t) });
           }
           if (p.kind === 'market') {
@@ -384,12 +388,12 @@ export class ActionBar {
         if (p && this.ctrl.world_().garrisoned(p.id).length > 0) {
           out.push({ id: 'ungarrison', icon: '⬆️', label: 'Släpp ut', action: () => this.ctrl.ungarrison(p.id) });
         }
-        if (p?.kind === 'townCenter') {
+        if (p?.kind === 'townCenter' && p.done) {
           out.push({ id: 'auto', icon: '🔁', label: 'Auto', action: () => this.ctrl.toggleAuto() });
           // Samlingsplatsen sätts som en Gå-order (tryck på kartan / joysticken med stadshuset markerat).
           // Den smarta auto-samlingsplatsen (📍 välj resurs) är borttagen.
         }
-        if (p && p.kind !== 'townCenter') out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
+        if (p && (p.kind !== 'townCenter' || !p.done)) out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
         // Öppnad från TC-kortet med enheter markerade: ⊘ stänger bara panelen.
         if (this.ctrl.peekBuilding !== null) out.push({ icon: '↩️', label: 'Stäng', pin: true, action: () => this.ctrl.closePanel() });
         else out.push(deselect);

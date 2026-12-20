@@ -8,6 +8,7 @@ import { heightAt } from '../sim/testMap';
 import type { Building, World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
 import { PALETTE, TEAM_COLORS } from './palette';
+import { buildTownCenter } from './world';
 
 /** Spelaren vid den här skärmen (samma som controllerns PLAYER). */
 const PLAYER = 0;
@@ -1032,11 +1033,26 @@ export function buildBarScale(kind: BuildingKind): number {
   return BUILDING_TYPES[kind].wall ? 1 : Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
 }
 
+const topCache = new Map<string, number>();
+
+/** Modellens höjd över marken (färdig byggnad), så att ett tryck på taket träffar byggnaden. */
+export function buildingModelTop(kind: BuildingKind, age: Age): number {
+  const key = `${kind}:${age}`;
+  let top = topCache.get(key);
+  if (top === undefined) {
+    top = new THREE.Box3().setFromObject(buildBuildingModel(kind, 0, age)).max.y;
+    topCache.set(key, top);
+  }
+  return top;
+}
+
 function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark', mask = 0): THREE.Group {
   const team = TEAM_COLORS[owner] ?? TEAM_COLORS[0];
   const s = BUILDING_TYPES[kind].size;
   if (kind === 'farm') return buildFarmModel(s);
   if (BUILDING_TYPES[kind].wall) return buildWallModel(kind, team, mask);
+  // Nytt stadshus under bygge: samma modell som stadshusen på kartan (väggarna växer under bygget).
+  if (kind === 'townCenter') return buildTownCenter(owner, age, (x) => x);
   const base = new Kit();
   foundation(base, s);
   const k = new Kit(base.g);
@@ -1062,6 +1078,9 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
       break;
     case 'monastery':
       buildMonastery(k, team);
+      break;
+    case 'blacksmith':
+      buildBlacksmith(k, team);
       break;
     default:
       buildGeneric(k, kind, team, age);
@@ -1173,7 +1192,8 @@ function applyAgeStyle(base: Kit, kind: BuildingKind, team: number, age: Age): v
   });
   if (box.isEmpty()) return;
   // Klostret är byggt i sten och har ett eget torn: sockel, hörnkedjor och fana passar inte dess form.
-  if (kind === 'monastery') return;
+  // Smedjan är en öppen verkstad med lös skorsten: inte heller den passar formen.
+  if (kind === 'monastery' || kind === 'blacksmith') return;
   const k = new Kit(base.g);
   const w = box.max.x - box.min.x;
   const d = box.max.z - box.min.z;
@@ -1347,19 +1367,81 @@ function buildGeneric(k: Kit, kind: BuildingKind, team: number, age: Age = 'dark
   } else {
     k.gable(w + 0.25, w + 0.2, st.roofH, team, 0, roofY, 0);
   }
-  if (kind === 'blacksmith') {
-    // Smedja: stor skorsten med glöd, städ och vattenho framför.
-    k.box(0.4, 1.2, 0.4, C.stone, w / 2 - 0.3, FOOT, -w / 2 + 0.3, 'roof');
-    k.box(0.26, 0.08, 0.26, 0x3a3330, w / 2 - 0.3, FOOT + 1.2, -w / 2 + 0.3, 'roof');
-    k.box(0.5, 0.3, 0.04, 0xff8a3c, -0.3, FOOT + 0.12, w / 2 + 0.01, 'wall'); // glöd från ässjan
-    k.box(0.22, 0.22, 0.16, 0x3a3330, 0.35, FOOT, w / 2 + 0.35, 'roof'); // städets fot
-    k.box(0.34, 0.08, 0.16, C.metal, 0.35, FOOT + 0.22, w / 2 + 0.35, 'roof'); // städ
-    k.box(0.42, 0.18, 0.22, C.woodDark, -0.4, FOOT, w / 2 + 0.4, 'roof'); // vattenho
-  }
   if (kind === 'barracks' || kind === 'tower') {
     k.box(0.06, 0.8, 0.06, PALETTE.woodDark, 0, roofY + st.roofH - 0.2, 0, 'roof');
     k.box(0.4, 0.25, 0.03, team, 0.2, roofY + st.roofH + 0.3, 0, 'roof');
   }
+}
+
+/**
+ * Smedja – ska inte se ut som ett stort hus: en låg ässja i mörk sten med en kraftig, hög skorsten
+ * och en glödande eldstad mot kameran, plus ett öppet verkstadsskjul (stolpar och snedtak i lagfärg)
+ * med städ, slipsten och kylkar. Framför: ett vapenställ med svärd, spjut och sköld, och en kolhög.
+ */
+function buildBlacksmith(base: Kit, team: number): void {
+  // Allt lite framåt på tomten, så att framkanten inte blir tom.
+  const k = new Kit(base.g);
+  k.g.position.z = 0.2;
+  const dark = 0x6f665c;
+  const soot = 0x3a3330;
+  const glow = 0xff8a3c;
+  const slate = 0x5b5550;
+  // Ässjan (bak till vänster): låg stenbyggnad med snedtak i skiffer.
+  const fx = -0.55;
+  const fz = -0.45;
+  const fw = 1.25;
+  const fd = 1.25;
+  const fh = 0.85;
+  k.box(fw, fh, fd, C.stone, fx, FOOT, fz, 'wall');
+  k.leanTo(fw + 0.15, fd + 0.15, slate, fx, FOOT + fh + 0.35, FOOT + fh, fz);
+  // Eldstaden: välvd öppning mot kameran med glöd och en blåsbälg bredvid.
+  const front = fz + fd / 2;
+  k.box(0.56, 0.5, 0.05, soot, fx + 0.1, FOOT + 0.05, front + 0.01, 'roof');
+  k.box(0.42, 0.32, 0.06, glow, fx + 0.1, FOOT + 0.08, front + 0.02, 'roof');
+  k.cyl(0.28, 0.28, 0.05, 10, soot, fx + 0.1, FOOT + 0.42, front + 0.01, 'roof').rotation.x = Math.PI / 2;
+  k.box(0.24, 0.14, 0.3, 0x7a4e2c, fx - 0.4, FOOT + 0.12, front + 0.18, 'roof'); // blåsbälg
+  // Skorstenen: bred fot, smalare topp, sotig krona med glöd – syns på långt håll.
+  const cx = fx - 0.32;
+  const cz = fz - 0.32;
+  k.box(0.6, 1.35, 0.6, dark, cx, FOOT, cz, 'wall');
+  k.box(0.44, 0.9, 0.44, dark, cx, FOOT + 1.35, cz, 'roof');
+  k.box(0.54, 0.1, 0.54, soot, cx, FOOT + 2.25, cz, 'roof');
+  k.box(0.26, 0.06, 0.26, glow, cx, FOOT + 2.33, cz, 'roof');
+  // Verkstadsskjulet (bak till höger): stolpar och plankat snedtak med kant i lagfärg och en vimpel.
+  const sx = 0.62;
+  const sw = 1.1;
+  const zBack = -1.05;
+  const zFront = 0.0;
+  for (const x of [sx - sw / 2 + 0.06, sx + sw / 2 - 0.06]) {
+    k.box(0.09, 1.25, 0.09, C.woodDark, x, FOOT, zBack + 0.08);
+    k.box(0.09, 1.0, 0.09, C.woodDark, x, FOOT, zFront - 0.06);
+  }
+  k.leanTo(sw + 0.2, zFront - zBack + 0.2, C.wood, sx, FOOT + 1.3, FOOT + 1.03, (zBack + zFront) / 2);
+  k.box(sw + 0.2, 0.12, 0.05, team, sx, FOOT + 0.92, zFront + 0.1, 'roof');
+  k.box(0.05, 0.75, 0.05, C.woodDark, sx + sw / 2, FOOT + 1.2, zBack + 0.1, 'roof');
+  k.box(0.32, 0.2, 0.03, team, sx + sw / 2 - 0.17, FOOT + 1.7, zBack + 0.1, 'roof');
+  // Slipsten (stående hjul) i en ram under skjulet.
+  k.box(0.05, 0.3, 0.05, C.woodDark, sx + 0.08, FOOT, -0.3);
+  k.box(0.05, 0.3, 0.05, C.woodDark, sx + 0.32, FOOT, -0.3);
+  k.cyl(0.2, 0.2, 0.08, 12, 0xb9b2a6, sx + 0.2, FOOT + 0.12, -0.3).rotation.z = Math.PI / 2;
+  // Framför skjulet: städ på en stubbe (med horn) och kylkar med vatten.
+  k.cyl(0.13, 0.15, 0.22, 7, C.woodDark, sx - 0.12, FOOT, 0.5);
+  k.box(0.34, 0.1, 0.16, C.metal, sx - 0.12, FOOT + 0.22, 0.5);
+  k.cone(0.06, 0.16, 6, C.metal, sx + 0.12, FOOT + 0.25, 0.5).rotation.z = -Math.PI / 2;
+  k.cyl(0.16, 0.14, 0.26, 8, C.woodDark, sx + 0.38, FOOT, 0.72);
+  k.cyl(0.14, 0.14, 0.02, 8, 0x5c7f95, sx + 0.38, FOOT + 0.25, 0.72);
+  // Vapenställ framför ässjan: två stolpar, en slå, lutande svärd och spjut, och en sköld i lagfärg.
+  const rz = front + 0.55;
+  k.box(0.06, 0.5, 0.06, C.woodDark, fx - 0.4, FOOT, rz);
+  k.box(0.06, 0.5, 0.06, C.woodDark, fx + 0.4, FOOT, rz);
+  k.box(0.86, 0.05, 0.06, C.woodDark, fx, FOOT + 0.42, rz);
+  [-0.25, -0.05, 0.15].forEach((x, i) => {
+    const blade = k.box(0.05, i === 2 ? 0.7 : 0.5, 0.02, C.metal, fx + x, FOOT + 0.02, rz - 0.05);
+    blade.rotation.x = -0.18;
+  });
+  k.cyl(0.16, 0.16, 0.04, 10, team, fx + 0.3, FOOT + 0.1, rz - 0.06).rotation.x = Math.PI / 2 - 0.2;
+  // Kolhög bakom ässjan.
+  k.cone(0.22, 0.18, 7, soot, fx + 0.45, FOOT, fz - 0.55);
 }
 
 /**

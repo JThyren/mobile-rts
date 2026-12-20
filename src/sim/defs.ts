@@ -447,7 +447,9 @@ export const HEIGHT_BONUS_FACTOR = 1.25;
 export type BuildingCategory = 'eco' | 'mil';
 export type BuildingKind =
   | 'house' | 'mill' | 'farm' | 'lumber' | 'mine' | 'market'
-  | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall' | 'monastery';
+  | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall' | 'monastery'
+  /** Nytt stadshus (borgtiden). Ett bygge tills det är klart – sedan ett stadshus som det från start. */
+  | 'townCenter';
 
 export interface BuildingDef {
   name: string;
@@ -493,6 +495,8 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   blacksmith: { name: 'Smedja', category: 'mil', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 }, age: 'feudal' },
   tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 35, stone: 125 }, sight: 8, age: 'feudal' },
   // Klostret (som i AoE2 DE: 175 trä, borgtiden). Munkar tränas här och relikerna ställs in här.
+  // Fler stadshus i borgtiden, som i AoE2 DE (275 trä + 100 sten; byggtid ~1/3 av AoE2:s 150 s).
+  townCenter: { name: 'Stadshus', category: 'eco', size: 4, buildTime: 50, icon: '🏛️', cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
   monastery: { name: 'Kloster', category: 'mil', size: 3, buildTime: 13, icon: '⛪', cost: { wood: 175 }, age: 'castle' },
   // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel
   // som för de andra byggnaderna. Stenmuren kommer i borgtiden (ägarens val; i AoE2 redan i feodaltiden).
@@ -545,7 +549,7 @@ export function wallLine(ax: number, az: number, bx: number, bz: number): { tx: 
 }
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
-  eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'market'],
+  eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'market', 'townCenter'],
   mil: ['barracks', 'archery', 'stable', 'blacksmith', 'monastery', 'tower', 'palisade', 'stoneWall'],
 };
 
