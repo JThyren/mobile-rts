@@ -8,7 +8,7 @@ import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
 import {
-  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, canAfford, isMilitary,
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, canAfford, isMilitary,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind,
 } from '../sim/defs';
@@ -863,5 +863,5 @@ function buzz(pattern: number | number[]): void {
 
 /** Namn och ikon för en byggnad eller ett stadshus. */
 export function structureLabel(kind: ProducerKind): { icon: string; name: string } {
-  return kind === 'townCenter' ? { icon: '🏰', name: 'Stadshus' } : { icon: BUILDING_TYPES[kind].icon, name: BUILDING_TYPES[kind].name };
+  return kind === 'townCenter' ? { icon: TOWN_CENTER_ICON, name: 'Stadshus' } : { icon: BUILDING_TYPES[kind].icon, name: BUILDING_TYPES[kind].name };
 }

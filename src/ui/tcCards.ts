@@ -5,7 +5,7 @@
 // Färgen är aldrig enda kännetecknet: ikonen i hörnet visar resursen (🚩 för manuell punkt).
 
 import { settings } from '../settings';
-import { RESOURCES, UNIT_TYPES, TECHS, MANUAL_RALLY_COLOR, canAfford } from '../sim/defs';
+import { RESOURCES, UNIT_TYPES, TECHS, MANUAL_RALLY_COLOR, TOWN_CENTER_ICON, canAfford } from '../sim/defs';
 import type { Controller } from '../game/controller';
 import { PLAYER } from '../game/controller';
 
@@ -84,7 +84,7 @@ export class TcCards {
           <rect class="tc-track" x="3" y="3" width="58" height="58" rx="13" pathLength="${PATH}" />
           <rect class="tc-lit" x="3" y="3" width="58" height="58" rx="13" pathLength="${PATH}" />
         </svg>
-        <span class="icon">🏰</span>
+        <span class="icon">${TOWN_CENTER_ICON}</span>
         <span class="tc-auto">🔁</span>
         <span class="tc-rally"></span>
         <span class="tc-warn"></span>

@@ -164,6 +164,9 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 
+### Ikoner
+- Stadshuset har ikonen 🏛️. 🏰 är reserverad för borgen (castle) som kommer senare.
+
 ### Knappstorlek
 Ägaren tyckte att soldaternas knappar (hållning, följ …) täckte för mycket av skärmen. **Små knappar** (standard, ⚙ Visning): ikonen liten (12 px) bredvid namnet i ett smalt "piller" (30 px högt), raderna ovanför (hållning, samlingsplats) likadant och tätt packade. Kön och TC-kortet är också mindre. I korshårsläget sitter fältet högt, så raderna och kön öppnas *under* fältet i stället för över (de krockade med TC-kortet och resursraden). Nästa steg om det fortfarande är för mycket: dölj ikonerna helt eller flytta fältet.
 
@@ -172,7 +175,7 @@ Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är
 - **🔁 Auto-produktion** per stadshus (av/på i stadshusets fält, grön när den är på). Stadshuset köar en villager i taget när kön är tom, det finns plats i befolkningen och maten räcker – bara en åt gången så att resurser aldrig låses i kön. Manuellt köade saker går först. Inställning *Auto-produktion från start* (standard på).
 - **📍 Smart samlingsplats:** knappen öppnar en rad: 🍖 Mat · 🪵 Trä · 🪙 Guld · 🪨 Sten · ✕ Ingen. Nya villagers går till den bästa fyndigheten av sorten (samma poäng som insamlingen: nära avlämning, kort väg, ingen trängsel) inom **14 rutor** från stadshuset, och hoppar över fyndigheter med en **synlig fiendesoldat inom 6 rutor** ("säker radie"). Hittas inget står villagern kvar vid stadshuset och texten "Inget säkert 🪵 nära" stiger upp. Knappen visar valet (ikon + namn).
 - **Manuell samlingsplats skriver över:** stadshuset markerat + tryck på marken/en fyndighet = manuell punkt (🚩). Väljer man en resurs i raden försvinner den manuella punkten; ✕ Ingen tar bort båda.
-- **TC-kort** vid vänsterkanten, ett per stadshus: 🏰 med 🔁 i hörnet när auto är på, resursikonen (eller 🚩) nere till höger, siffra = antal i kö när det är fler än en. **Enkeltryck** öppnar stadshusets fält *utan att släppa markerade enheter* (⊘ blir ↩️ Stäng; ett tryck på kartan stänger panelen och går till enheterna som vanligt). Utan markering blir det en vanlig markering. **Dubbeltryck** flyttar kameran till stadshuset och cyklar mellan dem om det finns flera. Blinkande 👥 = auto står still för att befolkningen är full, 🍖 = maten räcker inte.
+- **TC-kort** vid vänsterkanten, ett per stadshus: 🏛️ med 🔁 i hörnet när auto är på, resursikonen (eller 🚩) nere till höger, siffra = antal i kö när det är fler än en. **Enkeltryck** öppnar stadshusets fält *utan att släppa markerade enheter* (⊘ blir ↩️ Stäng; ett tryck på kartan stänger panelen och går till enheterna som vanligt). Utan markering blir det en vanlig markering. **Dubbeltryck** flyttar kameran till stadshuset och cyklar mellan dem om det finns flera. Blinkande 👥 = auto står still för att befolkningen är full, 🍖 = maten räcker inte.
 - **Färgkodning** (rally-linje + kortets ram): trä grön · sten grå · guld gul · mat pastellröd · manuell punkt isblå. Ramen är **segmenterad** (12 delar) och delarna tänds när villagern tränas. Färgen är aldrig enda kännetecknet: kortet har resursikonen, linjen har en ikonbricka över fyndigheten, och manuell punkt är **streckad** med flagga. När auto är av dämpas linje och ram (inställning, standard 0,35×).
 - **Rally-linjer** ritas som ett band på marken från byggnadens kant. Stadshusens syns alltid, andra byggnaders när de är markerade (inställning *Rally-linjer*).
 

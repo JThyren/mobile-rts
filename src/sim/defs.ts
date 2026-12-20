@@ -275,6 +275,9 @@ export const RESOURCES: Record<ResourceKind, ResourceDef> = {
   stone: { name: 'Sten', icon: '🪨', color: 0xa9a59c },
 };
 
+/** Stadshusets ikon (🏰 är reserverad för borgen som kommer senare). */
+export const TOWN_CENTER_ICON = '🏛️';
+
 /** Manuell samlingsplats (rally-linje, TC-kortets ram): isblå. */
 export const MANUAL_RALLY_COLOR = 0xbfe3ff;
 
