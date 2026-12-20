@@ -58,6 +58,7 @@ export class Hud {
     if (settings.showZones) {
       place(this.leftZone, padRect());
       place(this.rightZone, joyRect());
+      this.rightZone.textContent = settings.controlScheme === 'crosspan' ? 'Panorera' : 'Joystick';
     }
   }
 }

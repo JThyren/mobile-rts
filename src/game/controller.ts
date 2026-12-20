@@ -2,7 +2,7 @@
 // byggplacering. Översätter inmatning till kommandon till simuleringen.
 
 import * as THREE from 'three';
-import { settings } from '../settings';
+import { settings, crosshairScheme } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
@@ -215,7 +215,7 @@ export class Controller {
   }
 
   private get crosshairMode(): boolean {
-    return settings.controlScheme === 'crosshair';
+    return crosshairScheme();
   }
 
   // ---------- Markering ----------

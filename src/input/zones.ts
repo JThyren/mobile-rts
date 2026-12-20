@@ -21,6 +21,8 @@ export function padRect(): Rect {
 export function joyRect(): Rect {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  // Korshår + panorera: högra delen av skärmen i hela höjden, som Google Maps-panoreringen.
+  if (settings.controlScheme === 'crosspan') return { x0: w * (1 - Math.max(0.05, settings.thumbPanZone)), y0: 0, x1: w, y1: h };
   return { x0: w * (1 - settings.joyZoneWidth), y0: h * (1 - settings.zoneHeight), x1: w, y1: h };
 }
 

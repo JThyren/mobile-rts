@@ -10,7 +10,7 @@ Prototyp av ett RTS för mobil i liggande läge. Styrs med två tummar och ett f
 
 ## Styrning
 
-Två styrsystem, väljs under ⚙ → Styrsystem.
+Flera styrsystem, väljs under ⚙ → Styrsystem.
 
 **Direkt (standard)**
 - **Höger tumme** i högra tredjedelen av skärmen: dra = flytta kartan (som Google Maps). Tryck där = markera/order som vanligt.
@@ -41,6 +41,10 @@ Två styrsystem, väljs under ⚙ → Styrsystem.
 **Joystick med fri box** (⚙ → Styrsystem)
 - **Höger tumme:** joysticken nere till höger flyttar kameran. Ett snabbt tryck där = markera/order precis där tummen är.
 - **Resten av skärmen:** som direkt på kartan – dra ett finger = box där fingret är, tryck = markera eller ge order dit. Inget korshår.
+
+**Korshår + panorera med höger tumme** (⚙ → Styrsystem)
+- **Höger tumme:** dra i högra tredjedelen av skärmen så följer kartan tummen (som Google Maps), en snärt får den att glida. Snabbt tryck där = order till korshåret (eller markera egen enhet/byggnad under tummen).
+- **Vänster tumme och korshåret:** precis som Joystick med korshår nedan – box vid korshåret från box-ytan, tryck = order/markera vid korshåret, byggnader placeras vid korshåret.
 
 **Joystick med korshår**
 - **Höger tumme:** joystick flyttar kameran. Snabbt tryck på joystickytan = order till korshåret.

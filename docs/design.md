@@ -15,7 +15,7 @@ Status: **förproduktion / prototyp (M2a: resursinhämtning + hållningar, följ
 
 ## 2. Styrning
 
-Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard sedan första testet på telefon (korshåret kändes inte bra).
+Fem styrsystem finns och väljs i kontrollpanelen: Två fingrar (direkt), Kantscroll, Joystick med fri box, Korshår + panorera med höger tumme och Joystick med korshår. **Direkt** är standard sedan första testet på telefon (korshåret kändes inte bra).
 
 ### Direkt (standard)
 - **Förstärkt box** (⚙ Markering → *Box: förstärkning*, 1–4×, standard 1×): boxens hörn flyttas en fast faktor längre än fingret – linjärt, ingen acceleration (acceleration kändes inte bra för panoreringen). Gäller alla styrsystem där man boxar med fingret direkt (inte korshåret, som har sin egen förstärkning).
@@ -49,6 +49,14 @@ Två styrsystem finns och väljs i kontrollpanelen. **Direkt** är standard seda
 - Resten av skärmen fungerar som direkt på kartan: dra ett finger = box exakt där fingret är, tryck på egen enhet/byggnad = markera, tryck på mark/fiende/fyndighet = order dit, håll = anfall-gå, spökbyggnaden dras och placeras med fingret. Två fingrar panorerar inte.
 - Ett snabbt tryck på joystickytan gäller också precis där tummen är (markera eller order dit).
 - En box kan inte börja i joystickytan; gör ytan smalare (⚙ Joystick → *Joystickytans bredd*) om den tar för mycket plats.
+
+### Korshår + panorera med höger tumme (alternativ)
+Ägaren ville kombinera panoreringen med höger tumme (Google Maps) med korshårets markering och placering i ett eget styrsystem.
+- ⚙ Styrsystem → **Korshår + panorera med höger tumme** (`crosspan`). Allt från korshårsläget gäller: box-ytan nere till vänster ritar boxen vid korshåret, tryck på box-ytan = order/markering vid korshåret, spökbyggnaden står vid korshåret och placeras med ett tryck, åtgärdsfältets placering och alla Markering-inställningar.
+- **Ingen joystick.** Joystickytan ersätts av panoreringsytan: högra delen av skärmen i hela höjden (samma bredd som *Panorera med höger tumme: ytans bredd*, standard 33 %, minst 5 %). Dra = kartan följer tummen med *förstärkning* (standard 2×), en snärt ger glidning med samma glidinställningar som Två fingrar, ett tryck medan kartan glider bromsar bara.
+- **Snabbt tryck i panoreringsytan** = som joystickytans tryck: egen enhet/byggnad under tummen markeras, annars order till korshåret.
+- Två fingrar panorerar inte. Tryck mitt på kartan (mellan ytorna) följer korshårslägets inställning *Direkta tryck*.
+- Kontrollpanelen visar panorerings-, glid- och korshårsinställningarna men inga joystickinställningar.
 
 ### Korshår (alternativ)
 Nedan beskrivs korshårsmodellen, som finns kvar som val.
@@ -410,7 +418,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2e** | AoE2-starten: slumpad karta och startplats varje match, krigsdimma med utforskning, får att hitta och föra hem, hjortar att driva med spejaren, vildsvin att locka, kadaver som ruttnar | 🟡 Byggd – testas |
 | **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, snäpp vid placering, stor avmarkera-knapp (kö-knappen togs bort igen) | 🟡 Byggd – testas |
 | **M2f** | Större karta (120×120), kontrollgrupper (borttagna igen, ersatta av ⚔️ arméknapp), Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
-| **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers, 🧭 autospaning för spejaren | 🟡 Byggd – testas |
+| **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers, 🧭 autospaning för spejaren, styrsystemet Korshår + panorera med höger tumme | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | 🟡 Första kartypen (Slätten) byggd, recept och fler kartyper kvar |
 

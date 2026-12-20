@@ -16,9 +16,10 @@ export const SETTINGS = [
       { value: 'direct', label: 'Panorera med höger tumme (som Google Maps) eller två fingrar, ett finger boxar' },
       { value: 'edge', label: 'Kantscroll (som AoE2): håll vid kanten, ett finger boxar' },
       { value: 'crosshair', label: 'Joystick med korshår: box och ordrar vid korshåret i mitten' },
+      { value: 'crosspan', label: 'Korshår + panorera med höger tumme: box och ordrar vid korshåret, höger tumme drar kartan som Google Maps' },
       { value: 'joystick', label: 'Joystick med fri box: boxa och tryck exakt där tummen är' },
     ],
-    help: 'Två fingrar, Kantscroll och Joystick med fri box har samma tryck, box och ordrar som direkt på kartan – bara kameran skiljer. I Kantscroll och fri box panorerar två fingrar inte; i fri box styr joysticken nere till höger kameran.',
+    help: 'Två fingrar, Kantscroll och Joystick med fri box har samma tryck, box och ordrar som direkt på kartan – bara kameran skiljer. I Kantscroll och fri box panorerar två fingrar inte; i fri box styr joysticken nere till höger kameran. Korshår + panorera med höger tumme fungerar som korshårsläget, men höger tumme drar kartan i högra delen av skärmen i stället för en joystick.',
   },
   { key: 'thumbPanZone', section: 'Styrsystem', label: 'Panorera med höger tumme: ytans bredd', type: 'range', min: 0, max: 0.5, step: 0.01, default: 0.33, help: 'Som Google Maps: dra ett finger i högra delen av skärmen så följer kartan fingret. Andel av skärmens bredd från höger kant (0 = av, då ritar ett finger box överallt). Tryck i ytan markerar och ger order som vanligt. Box dras i resten av skärmen.' },
   { key: 'thumbPanGain', section: 'Styrsystem', label: 'Panorera med höger tumme: förstärkning', type: 'range', min: 1, max: 5, step: 0.1, default: 2, unit: '×', help: 'Kameran flyttas så här många gånger längre än tummen. 1 = kartan följer tummen exakt.' },
@@ -257,19 +258,23 @@ export type SettingKey = keyof Settings;
  * (direct = två fingrar, edge = kantscroll, crosshair = joystick + korshår). Saknas = gäller alla.
  */
 const D = ['direct'];
+/** Panorering med höger tumme: Två fingrar och Korshår + panorera. */
+const DP = ['direct', 'crosspan'];
+/** Korshår + panorera med höger tumme. */
+const P = ['crosspan'];
 const E = ['edge'];
 const C = ['crosshair'];
 const J = ['crosshair', 'joystick'];
 const DEJ = ['direct', 'edge', 'joystick'];
 export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
-  directBoxGain: DEJ, thumbPanZone: D, thumbPanGain: D, panGain: D, panInertia: D, glideMinSpeed: D, glideStrength: D, glideMaxSpeed: D, panFriction: D, panAnchorSlop: D,
+  directBoxGain: DEJ, thumbPanZone: DP, thumbPanGain: DP, panGain: D, panInertia: DP, glideMinSpeed: DP, glideStrength: DP, glideMaxSpeed: DP, panFriction: DP, panAnchorSlop: D,
   ghostOffset: DEJ, edgeGhost: DEJ, holdAttack: DEJ, holdAttackTime: DEJ, holdStyle: DEJ,
   edgeWidth: E, edgeDelay: E, edgeSpeed: E, edgeRamp: E, edgeDir: E, edgeCorner: E,
   camMode: J, camMaxSpeed: J, camCurve: J, camSmoothing: J,
   joyPlacement: J, joyRadius: J, joyDeadzone: J, joyZoneWidth: J, joyHaptics: J, joyTapOrder: J,
-  zoneHeight: J, padWidth: C,
-  boxMode: C, boxGain: C, boxWorldAnchor: C, padTapAction: C, thumbTapSelect: C, padBoxMin: C,
-  aimAssist: C, directTaps: C, crossBarPlace: C, showZones: J,
+  zoneHeight: [...J, ...P], padWidth: [...C, ...P],
+  boxMode: [...C, ...P], boxGain: [...C, ...P], boxWorldAnchor: [...C, ...P], padTapAction: [...C, ...P], thumbTapSelect: [...C, ...P], padBoxMin: [...C, ...P],
+  aimAssist: [...C, ...P], directTaps: [...C, ...P], crossBarPlace: [...C, ...P], showZones: [...J, ...P],
 };
 
 /** Ska inställningen synas med det valda styrsystemet? */
@@ -344,8 +349,12 @@ export function onSettingChange(l: Listener): () => void {
   return () => listeners.delete(l);
 }
 
+/** Korshårslägena: Joystick med korshår och Korshår + panorera med höger tumme. */
+export const crosshairScheme = (): boolean => settings.controlScheme === 'crosshair' || settings.controlScheme === 'crosspan';
+/** Korshår + panorera med höger tumme: som korshårsläget men höger tumme drar kartan (ingen joystick). */
+export const crossPanScheme = (): boolean => settings.controlScheme === 'crosspan';
 /** Styrsystemen med direkta tryck på kartan (Två fingrar, Kantscroll och Joystick med fri box). */
-export const directScheme = (): boolean => settings.controlScheme !== 'crosshair';
+export const directScheme = (): boolean => !crosshairScheme();
 /** Joystick med fri box: direkta tryck och box där tummen är, kameran med joysticken nere till höger. */
 export const joystickScheme = (): boolean => settings.controlScheme === 'joystick';
 /** Bara Två fingrar panorerar med två fingrar. */

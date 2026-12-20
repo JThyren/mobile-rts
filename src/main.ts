@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { settings, setSetting, onSettingChange, directScheme, joystickScheme } from './settings';
+import { settings, setSetting, onSettingChange, directScheme, joystickScheme, crossPanScheme } from './settings';
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS, type RevealMode } from './sim/world';
 import { buildWorld, type WorldView } from './render/world';
@@ -9,6 +9,7 @@ import { RallyLines } from './render/rallyLines';
 import { CameraRig } from './render/cameraRig';
 import { PALETTE } from './render/palette';
 import { Joystick } from './input/joystick';
+import { ThumbPan } from './input/thumbPan';
 import { BoxSelect } from './input/boxSelect';
 import { DirectTouch } from './input/directTouch';
 import { readKeyboard, onKey } from './input/keyboard';
@@ -129,6 +130,14 @@ const joystick = new Joystick(touchLayer, (x, y, t) => {
   else if (!ctrl.selectUnderThumb(x, y, t)) ctrl.executeContext();
 });
 const box = new BoxSelect(touchLayer, rig);
+// Korshår + panorera: höger tumme drar kartan; ett snabbt tryck gäller som joystickytans tryck.
+const thumbPan = new ThumbPan(
+  rig,
+  (x, y, t) => {
+    if (!ctrl.selectUnderThumb(x, y, t)) ctrl.executeContext();
+  },
+  () => ctrl.stopFollow(),
+);
 const direct = new DirectTouch(touchLayer, rig, ctrl);
 const isDirect = directScheme;
 // Flytande knappar över byggnader (avbryt bygge, släpp ut ur skydd): eget lager ovanför touch-lagret men under åtgärdsfältet och menyerna.
@@ -152,7 +161,7 @@ const panel = createControlPanel(overlay, {
 worldView.grid.visible = settings.showGrid;
 
 // --- Inmatningsrouter: varje beröring tillhör den zon den började i ---
-type Owner = 'joy' | 'pad' | 'map' | 'direct';
+type Owner = 'joy' | 'pad' | 'map' | 'direct' | 'thumb';
 const owners = new Map<number, Owner>();
 const mapTaps = new Map<number, { x: number; y: number; t: number; moved: number }>();
 let lastPadTap = 0;
@@ -173,6 +182,13 @@ touchLayer.addEventListener('pointerdown', (e) => {
     return;
   }
   const zone = zoneAt(e.clientX, e.clientY);
+  if (zone === 'joy' && crossPanScheme()) {
+    if (thumbPan.active) return;
+    touchLayer.setPointerCapture(e.pointerId);
+    owners.set(e.pointerId, 'thumb');
+    thumbPan.down(e);
+    return;
+  }
   if (zone === 'joy' && joystick.active) return;
   if (zone === 'pad' && box.active) return;
   touchLayer.setPointerCapture(e.pointerId);
@@ -185,6 +201,7 @@ touchLayer.addEventListener('pointerdown', (e) => {
 touchLayer.addEventListener('pointermove', (e) => {
   const o = owners.get(e.pointerId);
   if (o === 'direct') direct.move(e);
+  else if (o === 'thumb') thumbPan.move(e);
   else if (o === 'joy') joystick.move(e);
   else if (o === 'pad') box.move(e);
   else if (o === 'map') {
@@ -199,7 +216,8 @@ const onPointerEnd = (e: PointerEvent) => {
   if (o === 'direct') {
     direct.up(e);
     ctrl.setHover(null);
-  } else if (o === 'joy') joystick.up(e);
+  } else if (o === 'thumb') thumbPan.up(e);
+  else if (o === 'joy') joystick.up(e);
   else if (o === 'pad') {
     const res = box.up(e);
     ctrl.setHover(null);
@@ -254,6 +272,7 @@ onSettingChange((key) => {
     case 'controlScheme':
       owners.clear();
       direct.reset();
+      thumbPan.reset();
       ctrl.cancelGhost();
       rig.stopGlide();
       break;
@@ -329,6 +348,7 @@ function frame(): void {
   const directMode = isDirect();
   overlay.classList.toggle('scheme-direct', directMode);
   overlay.classList.toggle('scheme-joystick', joystickScheme());
+  overlay.classList.toggle('scheme-crosspan', crossPanScheme());
   overlay.classList.toggle('ui-compact', settings.compactButtons);
   const kb = readKeyboard();
   if (kb.magnitude > 0) ctrl.stopFollow();
@@ -341,6 +361,10 @@ function frame(): void {
     } else if (kb.magnitude > 0) rig.update(dt, kb);
     else rig.glide(dt, settings.panFriction);
     direct.frame(dt, now);
+  } else if (crossPanScheme()) {
+    // Höger tumme drar kartan direkt (ThumbPan); här bara tangentbordet och glidningen efter en snärt.
+    if (kb.magnitude > 0) rig.update(dt, kb);
+    else rig.glide(dt, settings.panFriction);
   } else {
     const joy = panel.isOpen() ? { dirX: 0, dirY: 0, magnitude: 0 } : joystick.read();
     rig.update(dt, joy.magnitude > 0 ? joy : kb);
