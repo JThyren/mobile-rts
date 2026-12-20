@@ -172,6 +172,25 @@ export class Minimap {
       g.fillRect(u.x * k - rr / 2, u.z * k - rr / 2, rr, rr);
     }
 
+    // Reliker: guldfärgade romber med mörk kant där spelaren har utforskat (som i AoE2).
+    // Burna reliker syns bara när bäraren syns; reliker i kloster ritas inte (klostret syns ju).
+    const rr = Math.max(2.5 * dpr, k * 1.4);
+    for (const rel of world.relics) {
+      if (rel.monastery !== null) continue;
+      const tx = Math.floor(rel.x);
+      const tz = Math.floor(rel.z);
+      if (rel.carrier !== null ? !world.visibleTo(PLAYER, rel.x, rel.z) && world.unitById(rel.carrier)?.owner !== PLAYER : !world.isExplored(PLAYER, tx, tz)) continue;
+      g.save();
+      g.translate(rel.x * k, rel.z * k);
+      g.rotate(Math.PI / 4);
+      g.fillStyle = '#e3b53e';
+      g.strokeStyle = '#3a2a10';
+      g.lineWidth = Math.max(1, dpr);
+      g.fillRect(-rr / 2, -rr / 2, rr, rr);
+      g.strokeRect(-rr / 2, -rr / 2, rr, rr);
+      g.restore();
+    }
+
     // Kamerans synfält: skärmens hörn projicerade på marken.
     const w = window.innerWidth;
     const h = window.innerHeight;

@@ -16,6 +16,20 @@ const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, flatSh
 
 // --- Delade geometrier och material ---
 const GEO = {
+  // Munk: lång kåpa, kal hjässa med krans, rep i lagfärg, stav.
+  robe: new THREE.CylinderGeometry(0.12, 0.22, 0.62, 7).translate(0, 0.31, 0),
+  cowl: new THREE.CylinderGeometry(0.15, 0.13, 0.1, 7).translate(0, 0.62, -0.02),
+  monkHead: new THREE.IcosahedronGeometry(0.11, 0).translate(0, 0.73, 0),
+  tonsure: new THREE.TorusGeometry(0.095, 0.03, 4, 8).rotateX(Math.PI / 2).translate(0, 0.76, 0),
+  rope: new THREE.TorusGeometry(0.155, 0.025, 4, 8).rotateX(Math.PI / 2).translate(0, 0.38, 0),
+  ropeEnd: new THREE.BoxGeometry(0.04, 0.2, 0.04).translate(0.1, 0.28, 0.13),
+  staff: new THREE.CylinderGeometry(0.02, 0.022, 1.05, 4).translate(0.24, 0.52, 0.06),
+  staffTop: new THREE.TorusGeometry(0.06, 0.016, 4, 8).translate(0.24, 1.08, 0.06),
+  // Relik: ett litet gyllene skrin med sadeltak (Kit används inte här, så geometrin finns färdig).
+  relicBox: new THREE.BoxGeometry(0.3, 0.2, 0.2).translate(0, 0.1, 0),
+  relicLid: new THREE.CylinderGeometry(0.115, 0.115, 0.32, 3).rotateZ(Math.PI / 2).rotateX(Math.PI / 6).translate(0, 0.23, 0),
+  relicGem: new THREE.OctahedronGeometry(0.05, 0).translate(0, 0.33, 0),
+  relicGlow: new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2).translate(0, 0.02, 0),
   vBody: new THREE.CylinderGeometry(0.13, 0.17, 0.4, 6).translate(0, 0.2, 0),
   vHead: new THREE.IcosahedronGeometry(0.11, 0).translate(0, 0.5, 0),
   vHat: new THREE.ConeGeometry(0.15, 0.14, 6).translate(0, 0.62, 0),
@@ -169,6 +183,13 @@ const GEO = {
 };
 
 const MAT = {
+  // Munkens kåpa och reliken (guld som guldikonen).
+  robe: lambert(0x8a5a32),
+  robeDark: lambert(0x5e3b20),
+  relic: lambert(0xe3b53e),
+  relicDark: lambert(0xb98a22),
+  relicGem: new THREE.MeshLambertMaterial({ color: 0xc0392b, emissive: 0x6a1010 }),
+  relicGlow: new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.35, depthWrite: false }),
   skin: lambert(0xf0c9a0),
   tunic: lambert(0xc9a06a),
   tool: lambert(PALETTE.woodDark),
@@ -216,6 +237,8 @@ interface UnitObj {
   ring: THREE.Mesh;
   bar: HealthBar;
   carry?: THREE.Mesh;
+  /** Munk: reliken den bär (syns bara då). */
+  relic?: THREE.Group;
   /** Ägaren, typen och kadaver-läget objektet skapades för (fåret byter färg, djuret faller, enheten uppgraderas). */
   owner: number;
   kind: UnitKind;
@@ -268,6 +291,7 @@ export class UnitsView {
   private ghostObj: THREE.Group | null = null;
   private ghostKind: BuildingKind | null = null;
   private wallGhosts: THREE.Group[] = [];
+  private relicObjs: THREE.Group[] = [];
   private pingMeshes: THREE.Mesh[] = [];
   /**
    * Fog of war: syns punkten för spelaren? Fiender och djur i dimman ritas inte (egna alltid).
@@ -292,6 +316,8 @@ export class UnitsView {
 
     // --- Enheter ---
     const alive = new Set<number>();
+    const carriers = new Set<number>();
+    for (const r of this.world.relics) if (r.carrier !== null) carriers.add(r.carrier);
     for (const u of this.world.units) {
       alive.add(u.id);
       let o = this.units.get(u.id);
@@ -340,6 +366,7 @@ export class UnitsView {
       const squash = sinceHit < 0.15 ? 1 - Math.sin((sinceHit / 0.15) * Math.PI) * 0.15 : 1;
       o.body.scale.set(1, squash, 1);
 
+      if (o.relic) o.relic.visible = carriers.has(u.id);
       if (o.carry) {
         o.carry.visible = u.carry > 0.5 && u.carryKind !== null;
         if (o.carry.visible) {
@@ -426,6 +453,9 @@ export class UnitsView {
       }
     }
 
+    // --- Reliker: på marken (där spelaren har utforskat) och på klostrets trappa ---
+    this.syncRelics(time);
+
     // --- Spökbyggnad ---
     const wallGhost = !!ghost && !!BUILDING_TYPES[ghost.kind].wall;
     this.setGhost(ghost && !wallGhost ? ghost.kind : null);
@@ -498,6 +528,48 @@ export class UnitsView {
     });
   }
 
+  /**
+   * Reliker som ligger på marken syns när rutan är utforskad (som fyndigheter), med ett pulserande sken.
+   * Reliker i ett kloster står på rad framför klostret. Burna reliker ritas av munken.
+   */
+  private syncRelics(time: number): void {
+    const map = this.world.map;
+    const perMonastery = new Map<number, number>();
+    let i = 0;
+    for (const r of this.world.relics) {
+      if (r.carrier !== null) continue;
+      let x = r.x;
+      let z = r.z;
+      let glow = true;
+      if (r.monastery !== null) {
+        const b = this.world.buildingById(r.monastery);
+        if (!b) continue;
+        const k = perMonastery.get(b.id) ?? 0;
+        perMonastery.set(b.id, k + 1);
+        // Framsidan (+z), i rader om fem.
+        x = b.tx + 0.55 + (k % 5) * ((b.size - 1.1) / 4);
+        z = b.tz + b.size + 0.25 + Math.floor(k / 5) * 0.4;
+        glow = false;
+      } else if (!this.world.isExplored(PLAYER, Math.floor(x), Math.floor(z))) continue;
+      while (this.relicObjs.length <= i) {
+        const g = createRelicModel(true);
+        this.root.add(g);
+        this.relicObjs.push(g);
+      }
+      const g = this.relicObjs[i++];
+      g.visible = true;
+      g.scale.setScalar(glow ? 1 : 0.8);
+      g.position.set(x, heightAt(map, x, z), z);
+      g.rotation.y = r.id * 1.3;
+      const disc = g.getObjectByName('glow');
+      if (disc) {
+        disc.visible = glow;
+        disc.scale.setScalar(0.85 + 0.15 * Math.sin(time * 2.4 + r.id));
+      }
+    }
+    for (; i < this.relicObjs.length; i++) this.relicObjs[i].visible = false;
+  }
+
   /** Murens spöke: en genomskinlig bit per ruta i raden (grön = läggs ut, röd = går inte/räcker inte). */
   private syncWallGhost(tiles: { tx: number; tz: number; ok: boolean }[]): void {
     while (this.wallGhosts.length < tiles.length) {
@@ -539,7 +611,7 @@ export class UnitsView {
 /** Hälsostapelns höjd per enhetstyp. */
 const BAR_Y: Record<UnitKind, number> = {
   villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, knight: 1.5, dummy: 1.05,
-  longswordsman: 1.2, pikeman: 1.85, crossbowman: 1.05, eliteSkirmisher: 1.05, lightCavalry: 1.35,
+  longswordsman: 1.2, pikeman: 1.85, crossbowman: 1.05, eliteSkirmisher: 1.05, lightCavalry: 1.35, monk: 1.0,
   sheep: 0.7, deer: 1.15, boar: 0.85,
 };
 
@@ -713,6 +785,15 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     add(GEO.riderHead, MAT.skin);
     add(GEO.riderHelm, MAT.metal);
     add(GEO.lance, MAT.tool);
+  } else if (kind === 'monk') {
+    add(GEO.robe, MAT.robe);
+    add(GEO.cowl, MAT.robe);
+    add(GEO.monkHead, MAT.skin);
+    add(GEO.tonsure, MAT.robeDark);
+    add(GEO.rope, team);
+    add(GEO.ropeEnd, team);
+    add(GEO.staff, MAT.tool);
+    add(GEO.staffTop, MAT.tool);
   } else if (kind === 'dummy') {
     add(GEO.dPost, MAT.post);
     add(GEO.dBody, MAT.straw);
@@ -726,6 +807,15 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     carry.castShadow = true;
     carry.visible = false;
     body.add(carry);
+  }
+  let relic: THREE.Group | undefined;
+  if (kind === 'monk') {
+    // Reliken bärs framför bröstet.
+    relic = createRelicModel(false);
+    relic.scale.setScalar(0.9);
+    relic.position.set(0, 0.4, 0.24);
+    relic.visible = false;
+    body.add(relic);
   }
   root.add(body);
   const ring = new THREE.Mesh(GEO.ring, MAT.ring);
@@ -748,7 +838,24 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     body.add(lie);
     bar.group.visible = false;
   }
-  return { root, body, ring, bar, carry, legs, owner, kind, carcass };
+  return { root, body, ring, bar, carry, relic, legs, owner, kind, carcass };
+}
+
+/** Reliken: gyllene skrin, med ett pulserande sken på marken när den ligger ute (glow). */
+function createRelicModel(glow: boolean): THREE.Group {
+  const g = new THREE.Group();
+  for (const [geo, m] of [[GEO.relicBox, MAT.relic], [GEO.relicLid, MAT.relicDark], [GEO.relicGem, MAT.relicGem]] as const) {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.castShadow = true;
+    g.add(mesh);
+  }
+  if (glow) {
+    const disc = new THREE.Mesh(GEO.relicGlow, MAT.relicGlow);
+    disc.name = 'glow';
+    disc.renderOrder = 1;
+    g.add(disc);
+  }
+  return g;
 }
 
 function createBuildingObj(b: Building, age: Age, mask = 0): BuildingObj {
@@ -953,6 +1060,9 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
     case 'market':
       buildMarket(k, team);
       break;
+    case 'monastery':
+      buildMonastery(k, team);
+      break;
     default:
       buildGeneric(k, kind, team, age);
   }
@@ -1062,6 +1172,8 @@ function applyAgeStyle(base: Kit, kind: BuildingKind, team: number, age: Age): v
     } else if (m.userData.roof && !m.parent?.userData.spin) roofBox.expandByObject(m);
   });
   if (box.isEmpty()) return;
+  // Klostret är byggt i sten och har ett eget torn: sockel, hörnkedjor och fana passar inte dess form.
+  if (kind === 'monastery') return;
   const k = new Kit(base.g);
   const w = box.max.x - box.min.x;
   const d = box.max.z - box.min.z;
@@ -1248,6 +1360,33 @@ function buildGeneric(k: Kit, kind: BuildingKind, team: number, age: Age = 'dark
     k.box(0.06, 0.8, 0.06, PALETTE.woodDark, 0, roofY + st.roofH - 0.2, 0, 'roof');
     k.box(0.4, 0.25, 0.03, team, 0.2, roofY + st.roofH + 0.3, 0, 'roof');
   }
+}
+
+/**
+ * Kloster: långhus (nocken längs z) med absid bakåt, klocktorn i ena hörnet, port och ett runt
+ * fönster i gaveln mot kameran. Tak i lagfärg. Stenväggar kommer från borgtidens stil.
+ */
+function buildMonastery(k: Kit, team: number): void {
+  const wallH = 1.0;
+  const nave = { w: 1.3, d: 2.0 };
+  k.box(nave.w, wallH, nave.d, C.plaster, 0.15, FOOT, 0.1, 'wall');
+  k.gable(nave.w + 0.2, nave.d + 0.15, 0.7, team, 0.15, FOOT + wallH, 0.1);
+  // Gaveln mot kameran (+z): port och runt fönster.
+  k.box(0.36, 0.55, 0.04, C.door, 0.15, FOOT, 0.1 + nave.d / 2 + 0.01, 'roof');
+  const rose = k.cyl(0.16, 0.16, 0.04, 10, C.window, 0.15, FOOT + wallH + 0.04, 0.1 + nave.d / 2 + 0.09, 'roof');
+  rose.rotation.x = Math.PI / 2;
+  // Absid bakåt.
+  k.cyl(0.55, 0.55, wallH * 0.85, 10, C.plaster, 0.15, FOOT, 0.1 - nave.d / 2, 'wall');
+  k.cone(0.66, 0.5, 10, team, 0.15, FOOT + wallH * 0.85, 0.1 - nave.d / 2, 'roof');
+  // Klocktorn framme till vänster med en ljudlucka och spetsigt tak.
+  const tx = -0.78;
+  const tz = 0.55;
+  k.box(0.6, 1.9, 0.6, C.plaster, tx, FOOT, tz, 'wall');
+  k.box(0.3, 0.32, 0.04, 0x3a3330, tx, FOOT + 1.45, tz + 0.31, 'roof');
+  k.cone(0.5, 0.75, 4, team, tx, FOOT + 1.9, tz, 'roof').rotation.y = Math.PI / 4;
+  k.box(0.05, 0.3, 0.05, C.gold, tx, FOOT + 2.6, tz, 'roof');
+  // Liten trädgård med bänk framför (rekvisita som kommer mot slutet).
+  k.box(0.5, 0.08, 0.16, C.woodDark, 0.95, FOOT, 1.05, 'roof');
 }
 
 function footprintHeight(world: World, tx: number, tz: number, s: number): number {

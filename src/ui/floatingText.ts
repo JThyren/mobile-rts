@@ -2,7 +2,7 @@
 
 import type { CameraRig } from '../render/cameraRig';
 import type { World } from '../sim/world';
-import { RESOURCES, FARM_RESEED_COST } from '../sim/defs';
+import { RESOURCES, FARM_RESEED_COST, RELIC_ICON } from '../sim/defs';
 import { settings } from '../settings';
 import { heightAt } from '../sim/testMap';
 
@@ -36,6 +36,13 @@ export class FloatingText {
         el.classList.add('warn');
       } else if (e.type === 'herdFound') {
         el.textContent = '🐑 Får hittat!';
+      } else if (e.type === 'relicPicked') {
+        el.textContent = `${RELIC_ICON} Relik upptagen`;
+      } else if (e.type === 'relicStored') {
+        el.textContent = `${RELIC_ICON} Relik i klostret`;
+      } else if (e.type === 'relicDropped') {
+        el.textContent = `${RELIC_ICON} Reliken tappades`;
+        el.classList.add('warn');
       } else {
         // Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står kvar vid stadshuset.
         el.textContent = `Inget säkert ${RESOURCES[e.resource].icon} nära`;

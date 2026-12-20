@@ -219,6 +219,15 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 - Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), motståndar-AI.
 
+### Kloster, munkar och reliker (byggt – som i AoE2)
+- **Kloster** ⛪ (borgtiden, 175 trä, som i AoE2 DE): tränar munkar och är borgtidsbyggnaden som räknas för imperietiden. Eget utseende: långhus i sten med tak i lagfärg, absid, klocktorn och runt fönster över porten. Får ett genvägskort bland de militära.
+- **Munk** 🧙 (100 guld, 30 hälsa, långsam, slåss inte – som i AoE2). Omvändelse och helande kommer senare. Brun kåpa, rep i lagfärg, stav; bär reliken framför sig.
+- **Reliker** 🏺 ligger på kartan: fem på matchkartan (en mitt på kartan och två speglade par långt från baserna, minst ~20 rutor, så att det är rättvist), tre i sandlådan. De syns när marken är utforskad, med ett pulserande sken, och som guldromber på minikartan. Blockerar inte.
+- **Hämta:** markera munken och tryck på reliken (korshåret: sikta på den – kontexten blir "🏺 Hämta"). Bara munkar kan ta reliker, en i taget. Munken bär den själv till närmaste egna kloster (⚙ Ordrar → *Munken bär reliken till klostret själv*, standard på; av = munken står kvar med reliken). Tryck på ett eget kloster med en munk som bär en relik = ställ in den där (kontexten "⛪ Lämna").
+- **Guld:** varje relik i ett färdigt kloster ger ägaren **1 guld/s** (⚙ Tempo → *Reliker: guld per sekund*). AoE2 DE ger 0,5 guld/s, men ekonomin här går ungefär dubbelt så fort (insamling, träning), så 1 guld/s ger samma vikt. Klostrets text visar antal reliker och guldet ("🏺 2 (+2 🪙/s)"); relikerna står på rad på klostrets trappa. En notis när en relik ställs in.
+- **Dör munken** tappar den reliken där den står. **Rivs klostret** hamnar relikerna på marken bredvid.
+- **Inte ännu:** stjäla reliker ur fiendens kloster, omvändelse, helande.
+
 ### Murar: palissad och stenmur (byggt – ägarens önskan, kostnader som i AoE2 DE)
 - **Palissad** 🚧 (mörka tiden): 3 trä per ruta, 2 s byggtid per ruta. Spetsade stockar i rad med en tvärslå.
 - **Stenmur** 🧱 (**borgtiden** – ägarens val; i AoE2 kommer den redan i feodaltiden): 5 sten per ruta, 3 s per ruta. Murbitar med tinnar och en pelare (med lagfärg) i ändar, hörn och korsningar.

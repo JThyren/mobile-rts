@@ -8,9 +8,11 @@
 //    Resursgrupperna nuddar aldrig skog eller varandra (en fri ruta runt om).
 // 5. Neutrala resurser längre ut (guld i mitten, fler får).
 // 6. Vägkontroll: allt ska gå att nå från stadshuset, och spelarna ska nå varandra.
+// 7. Reliker: en i mitten och speglade par långt från baserna (munkar bär dem till klostret).
 // Ingen Three.js och ingen Math.random här.
 
 import { createRng, fbm, randInt, randRange, type Rng } from './rng';
+import { RELIC_COUNT } from './defs';
 import { growClump, smooth01, MAX_HILL_HEIGHT, type GameMap, type MapAnimal, type MapObject, type ObjectKind } from './testMap';
 
 /** Standardstorlek (rutor per sida), som AoE2:s karta för två spelare. */
@@ -370,7 +372,32 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
     }
   }
 
-  return { seed, size, heights, blocked, objects, playerStarts, animals };
+  // --- 7. Reliker (som i AoE2: fem på en karta för två) ---
+  // En mitt på kartan (sin egen spegelbild) och speglade par ute på kartan, långt från baserna.
+  // Läggs sist, så att slumpen för resten av kartan är som förut.
+  reach = flood(blocked, size, p1.tx, p1.tz + 3);
+  const relics: { x: number; z: number }[] = [];
+  const free = (tx: number, tz: number) => reachable(tx, tz) && reachable(size - tx - 1, size - tz - 1);
+  if (free(c - 1, c - 1) || free(c - 1, c)) relics.push({ x: c, z: c });
+  const relicOk = (tx: number, tz: number) => {
+    const x = tx + 0.5;
+    const z = tz + 0.5;
+    if (tx < 5 || tz < 5 || tx >= size - 5 || tz >= size - 5 || !free(tx, tz)) return false;
+    if (toBase(x, z) < Math.max(20, size * 0.18)) return false;
+    // Inte på en fyndighets grannruta (relikerna ska ligga fritt).
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (inside(tx + dx, tz + dz) && blocked[(tz + dz) * size + tx + dx]) return false;
+    return [...relics, ...relics.map((r) => ({ x: size - r.x, z: size - r.z }))].every((r) => Math.hypot(r.x - x, r.z - z) >= 14);
+  };
+  for (let attempt = 0; attempt < 400 && relics.length < RELIC_COUNT; attempt++) {
+    const tx = randInt(rng, 5, size - 6);
+    const tz = randInt(rng, 5, size - 6);
+    if (!relicOk(tx, tz)) continue;
+    // Bara den ena halvan (spegeln ger den andra), och aldrig ett par som ligger för nära sin spegel.
+    if (Math.hypot(tx + 0.5 - (size - tx - 0.5), tz + 0.5 - (size - tz - 0.5)) < 14) continue;
+    relics.push({ x: tx + 0.5, z: tz + 0.5 }, { x: size - tx - 0.5, z: size - tz - 0.5 });
+  }
+
+  return { seed, size, heights, blocked, objects, playerStarts, animals, relics };
 }
 
 /** Fria rutor som går att nå från (sx, sz) (fyra riktningar). Startar på närmaste fria ruta. */

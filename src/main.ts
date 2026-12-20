@@ -356,6 +356,8 @@ function frame(): void {
   world.treeTuning.fellHits = settings.treeFellHits;
   world.treeTuning.chopSeconds = settings.treeChopTime;
   world.treeTuning.loneMax = settings.loneTreeMax;
+  world.relicTuning.goldPerSecond = settings.relicGold;
+  world.relicTuning.autoDeliver = settings.relicAutoDeliver;
   world.popTuning.house = settings.housePop;
   world.popTuning.townCenter = settings.tcPop;
   while (simAcc >= TICK_SECONDS) {

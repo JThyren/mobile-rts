@@ -31,6 +31,8 @@ export interface GameMap {
   playerStarts: { tx: number; tz: number }[];
   /** Djur som ska finnas från start (simuleringen gör enheter av dem). owner -1 = ingen. */
   animals: MapAnimal[];
+  /** Reliker (punkter på marken, blockerar inte). Munkar bär dem till klostret. */
+  relics: { x: number; z: number }[];
 }
 
 export interface MapAnimal {
@@ -154,7 +156,24 @@ export function generateTestMap(seed: number, size = 80): GameMap {
     }
   }
 
-  return { seed, size, heights, blocked, objects, playerStarts, animals: [] };
+  // Reliker: en i mitten och ett speglat par (utan slump, så att resten av kartan är som förut).
+  const relics: { x: number; z: number }[] = [];
+  const freeNear = (x: number, z: number): { x: number; z: number } | null => {
+    for (let r = 0; r < 8; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      const tx = Math.floor(x) + dx;
+      const tz = Math.floor(z) + dz;
+      const mx = size - tx - 1;
+      const mz = size - tz - 1;
+      if (tx < 1 || tz < 1 || tx >= size - 1 || tz >= size - 1 || blocked[tz * size + tx] || blocked[mz * size + mx]) continue;
+      return { x: tx + 0.5, z: tz + 0.5 };
+    }
+    return null;
+  };
+  const mid = freeNear(size / 2 - 0.5, size / 2 - 0.5);
+  if (mid) relics.push(mid);
+  const side = freeNear(p1.tx + 14, p1.tz - 8);
+  if (side) relics.push(side, { x: size - side.x, z: size - side.z });
+  return { seed, size, heights, blocked, objects, playerStarts, animals: [], relics };
 }
 
 /** Odlar en klump av rutor från en startruta (som en fyndighet i AoE). */

@@ -13,7 +13,7 @@ import {
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, unitStats, upgradedKind, baseKind,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
   type Age, type GameMode,
-  isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH, TREE_FELL_HITS, TREE_CHOP_SECONDS, TREE_STANDING_PENALTY, LONE_TREE_MAX, WALL_MAX_TILES,
+  isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH, TREE_FELL_HITS, TREE_CHOP_SECONDS, TREE_STANDING_PENALTY, LONE_TREE_MAX, WALL_MAX_TILES, RELIC_GOLD_PER_SECOND, RELIC_PICKUP_REACH,
   TRADE_AMOUNT, MARKET_START_PRICE, MARKET_PRICE_STEP, MARKET_PRICE_MIN, MARKET_PRICE_MAX, marketBuyPrice, marketSellPrice,
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
   type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
@@ -32,7 +32,12 @@ export type Order =
   /** Odla: gå ut på åkern, arbeta (gå runt på den) tills händerna är fulla, lämna mat, tillbaka. */
   | { type: 'farm'; buildingId: number; phase: 'go' | 'work' | 'return' }
   /** Jaga/slakta: döda djuret (får i närstrid, vilt med kastspjut), samla mat från kadavret, lämna, tillbaka. */
-  | { type: 'hunt'; targetId: number; phase: 'go' | 'work' | 'return' };
+  | { type: 'hunt'; targetId: number; phase: 'go' | 'work' | 'return' }
+  /**
+   * Munk och relik: gå till reliken och ta upp den ('go'), bär den till ett eget kloster ('carry':
+   * det angivna, annars det närmaste färdiga) och ställ in den där.
+   */
+  | { type: 'relic'; relicId: number; phase: 'go' | 'carry'; monasteryId: number | null };
 
 export interface Unit {
   id: number;
@@ -79,6 +84,17 @@ export interface Unit {
   scoutTarget: { x: number; z: number } | null;
 }
 
+/** En relik (som i AoE2). Ligger på marken, bärs av en munk eller står i ett kloster. id = index. */
+export interface Relic {
+  id: number;
+  x: number;
+  z: number;
+  /** Munken som bär den, annars null. */
+  carrier: number | null;
+  /** Klostret den står i, annars null. Ger klostrets ägare guld hela tiden. */
+  monastery: number | null;
+}
+
 /** En fyndighet på kartan (träd, bärbuske, guld, sten). id = index i map.objects. */
 export interface ResourceNode {
   id: number;
@@ -109,6 +125,10 @@ export type SimEvent =
   | { type: 'autoRallyMiss'; owner: number; resource: ResourceKind; x: number; z: number }
   /** Spelaren har avancerat till en ny epok. */
   | { type: 'ageUp'; owner: number; age: Age }
+  /** En munk tog upp en relik / ställde in den i ett kloster / tappade den (munken dog, klostret revs). */
+  | { type: 'relicPicked'; owner: number; x: number; z: number }
+  | { type: 'relicStored'; owner: number; x: number; z: number; count: number }
+  | { type: 'relicDropped'; owner: number; x: number; z: number }
   /** En uppgradering är klar (inte epoker – de har ageUp). */
   | { type: 'researched'; owner: number; tech: TechId }
   /** Spelaren hittade ett får (det byter färg och går att flytta). */
@@ -223,7 +243,11 @@ export type Command =
   | { type: 'hunt'; unitIds: number[]; targetId: number; queue?: boolean }
   | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null }
   /** Autospaning på/av för enheterna (som AoE2 DE:s auto-scout). */
-  | { type: 'autoScout'; unitIds: number[]; on: boolean };
+  | { type: 'autoScout'; unitIds: number[]; on: boolean }
+  /** Munkar: hämta reliken (den första som kommer fram tar den). */
+  | { type: 'relic'; unitIds: number[]; relicId: number; queue?: boolean }
+  /** Munkar som bär reliker: ställ in dem i klostret. */
+  | { type: 'deliverRelic'; unitIds: number[]; buildingId: number };
 
 /**
  * Tempo: multiplikatorer på spelets hastigheter (1 = värdena i defs). Sätts från inställningarna
@@ -288,6 +312,10 @@ export class World {
   readonly stock: Stock[];
   /** Epok per spelare. */
   readonly age: Age[];
+  /** Relikerna på kartan (som i AoE2). */
+  readonly relics: Relic[];
+  /** Reliker: guld per sekund och relik i ett kloster, och om munken själv bär reliken till klostret. */
+  relicTuning = { goldPerSecond: RELIC_GOLD_PER_SECOND, autoDeliver: true };
   /** Fyndigheter, index = index i map.objects (null för stadshusen). */
   readonly nodes: (ResourceNode | null)[];
   /** Hur mycket varje fyndighet innehåller just nu (samma index). Läses av renderingen. */
@@ -349,6 +377,7 @@ export class World {
     this.nodeAtTile = new Int32Array(this.map.size * this.map.size).fill(-1);
     for (const n of this.nodes) if (n) this.nodeAtTile[n.tz * this.map.size + n.tx] = n.id;
     this.measureGroves();
+    this.relics = (this.map.relics ?? []).map((r, id) => ({ id, x: r.x, z: r.z, carrier: null, monastery: null }));
     const cells = this.map.size * this.map.size;
     this.explored = [new Uint8Array(cells), new Uint8Array(cells)];
     this.visible = [new Uint8Array(cells), new Uint8Array(cells)];
@@ -725,9 +754,30 @@ export class World {
         }
         break;
       }
+      case 'relic': {
+        const r = this.relics[cmd.relicId];
+        if (!r || r.monastery !== null) return;
+        for (const u of units) {
+          if (u.kind !== 'monk') continue;
+          // Bär munken redan en annan relik ställer den först in den (bara en i taget).
+          if (this.carriedBy(u)) continue;
+          this.setOrder(u, { type: 'relic', relicId: r.id, phase: 'go', monasteryId: null }, !!cmd.queue);
+        }
+        break;
+      }
+      case 'deliverRelic': {
+        const b = this.buildingById(cmd.buildingId);
+        if (!b || b.kind !== 'monastery') return;
+        for (const u of units) {
+          const r = this.carriedBy(u);
+          if (r && b.owner === u.owner) this.setOrder(u, { type: 'relic', relicId: r.id, phase: 'carry', monasteryId: b.id }, false);
+        }
+        break;
+      }
       case 'attack':
         for (const u of units) {
           if (isAnimal(u.kind)) continue; // får slåss inte
+          if (UNIT_TYPES[u.kind].damage <= 0) continue; // munken slåss inte
           this.setOrder(u, { type: 'attack', targetId: cmd.targetId, auto: false }, !!cmd.queue);
         }
         break;
@@ -934,6 +984,9 @@ export class World {
         continue;
       }
       removed = true;
+      // En munk som dör tappar reliken där den står (som i AoE2).
+      const carried = this.carriedBy(u);
+      if (carried) this.dropRelic(carried, u.x, u.z, u.owner);
       if (u.kind === 'dummy') this.respawns.push({ at: this.time + DUMMY_RESPAWN_SECONDS, x: u.x, z: u.z, owner: u.owner });
     }
     for (const u of this.units) {
@@ -942,6 +995,7 @@ export class World {
       if (u.food <= 0) removed = true;
     }
     if (removed) this.units = this.units.filter((u) => (u.carcass ? u.food > 0 : u.hp > 0));
+    this.updateRelics(dt);
     if (this.ticks % VISIBILITY_TICKS === 0) this.updateVisibility();
     for (let i = this.respawns.length - 1; i >= 0; i--) {
       const r = this.respawns[i];
@@ -1229,6 +1283,9 @@ export class World {
         break;
       case 'hunt':
         this.updateHunt(u, o, dt);
+        break;
+      case 'relic':
+        this.updateRelicOrder(u, o, dt);
         break;
       case 'shelter': {
         let sh = this.shelterById(o.shelterId);
@@ -1797,6 +1854,121 @@ export class World {
     }
   }
 
+  // ---------- Reliker ----------
+
+  /** Reliken som munken bär, om någon. */
+  carriedBy(u: Unit): Relic | undefined {
+    return this.relics.find((r) => r.carrier === u.id);
+  }
+
+  /** Antal reliker i spelarens kloster. */
+  relicsHeld(owner: number): number {
+    let n = 0;
+    for (const r of this.relics) if (r.monastery !== null && this.buildingById(r.monastery)?.owner === owner) n++;
+    return n;
+  }
+
+  /** Reliken hamnar på marken (munken dog eller klostret revs). */
+  private dropRelic(r: Relic, x: number, z: number, owner: number): void {
+    r.carrier = null;
+    r.monastery = null;
+    r.x = x;
+    r.z = z;
+    this.events.push({ type: 'relicDropped', owner, x, z });
+  }
+
+  /** Burna reliker följer munken, och reliker i färdiga kloster ger ägaren guld. */
+  private updateRelics(dt: number): void {
+    for (const r of this.relics) {
+      if (r.carrier !== null) {
+        const u = this.unitById(r.carrier);
+        if (u) {
+          r.x = u.x;
+          r.z = u.z;
+        }
+      } else if (r.monastery !== null) {
+        const b = this.buildingById(r.monastery);
+        if (b && b.progress >= 1) this.stock[b.owner].gold += this.relicTuning.goldPerSecond * dt;
+      }
+    }
+  }
+
+  /** Munkens relikorder (se Order 'relic'). */
+  private updateRelicOrder(u: Unit, o: Extract<Order, { type: 'relic' }>, dt: number): void {
+    const r = this.relics[o.relicId];
+    const def = UNIT_TYPES[u.kind];
+    if (o.phase === 'go') {
+      // Någon annan hann före, eller reliken står redan i ett kloster.
+      if (!r || r.monastery !== null || (r.carrier !== null && r.carrier !== u.id)) {
+        this.nextOrder(u);
+        return;
+      }
+      if (Math.hypot(r.x - u.x, r.z - u.z) <= def.radius + RELIC_PICKUP_REACH) {
+        r.carrier = u.id;
+        u.path = [];
+        this.events.push({ type: 'relicPicked', owner: u.owner, x: r.x, z: r.z });
+        if (this.relicTuning.autoDeliver && u.queue.length === 0) this.startOrder(u, { ...o, phase: 'carry' });
+        else this.nextOrder(u);
+        return;
+      }
+      this.followPath(u, dt);
+      if (u.path.length === 0) {
+        u.path = findPath(this.grid, u.x, u.z, r.x, r.z) ?? [];
+        if (u.path.length === 0) this.nextOrder(u); // går inte att nå
+      }
+      return;
+    }
+    // Bär reliken till klostret.
+    if (!r || r.carrier !== u.id) {
+      this.nextOrder(u);
+      return;
+    }
+    let m = o.monasteryId !== null ? this.buildingById(o.monasteryId) : undefined;
+    if (!m || m.owner !== u.owner || m.progress < 1) {
+      m = this.nearestMonastery(u);
+      if (!m) {
+        // Inget kloster ännu: munken står kvar med reliken.
+        u.order = { type: 'idle' };
+        u.path = [];
+        return;
+      }
+      o.monasteryId = m.id;
+      u.path = [];
+    }
+    if (distToRect(u, m) <= def.radius + BUILD_REACH) {
+      r.carrier = null;
+      r.monastery = m.id;
+      r.x = m.tx + m.size / 2;
+      r.z = m.tz + m.size / 2;
+      u.path = [];
+      this.events.push({ type: 'relicStored', owner: u.owner, x: r.x, z: r.z, count: this.relicsHeld(u.owner) });
+      this.nextOrder(u);
+      return;
+    }
+    this.followPath(u, dt);
+    if (u.path.length === 0) {
+      u.path = this.pathToBuilding(u, m);
+      if (u.path.length === 0) {
+        u.order = { type: 'idle' };
+      }
+    }
+  }
+
+  /** Närmaste egna färdiga kloster. */
+  private nearestMonastery(u: Unit): Building | undefined {
+    let best: Building | undefined;
+    let bd = Infinity;
+    for (const b of this.buildings) {
+      if (b.owner !== u.owner || b.kind !== 'monastery' || b.progress < 1) continue;
+      const d = distToRect(u, b);
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    return best;
+  }
+
   /** Räknar trädgrupperna (åtta grannar) – strögträd och skogsdungar, se LONE_TREE_MAX. */
   private measureGroves(): void {
     const size = this.map.size;
@@ -2286,6 +2458,12 @@ export class World {
       return;
     }
     this.ungarrison(b.id);
+    // Rivs klostret hamnar relikerna på marken bredvid.
+    for (const r of this.relics) {
+      if (r.monastery !== b.id) continue;
+      const t = nearestFreeTile(this.grid, b.tx + b.size, b.tz + Math.floor(b.size / 2)) ?? { x: b.tx + b.size, z: b.tz };
+      this.dropRelic(r, t.x + 0.5, t.z + 0.5, b.owner);
+    }
     // Det som låg i kön betalas tillbaka (som i AoE2).
     for (const item of this.production.get(b.id)?.queue ?? []) this.refund(b.owner, itemCost(item));
     this.production.delete(b.id);

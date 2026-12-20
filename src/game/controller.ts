@@ -8,16 +8,16 @@ import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
 import {
-  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine, wallLine, RESOURCE_KINDS,
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine, wallLine, RESOURCE_KINDS, RELIC_ICON,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind,
 } from '../sim/defs';
-import type { Building, Command, Producer, ResourceNode, Unit, World } from '../sim/world';
+import type { Building, Command, Producer, Relic, ResourceNode, Unit, World } from '../sim/world';
 import { notify } from './notices';
 
 export const PLAYER = 0;
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver';
 
 /** Ikon och verb för att samla från en fyndighet. */
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
@@ -35,6 +35,7 @@ export interface ContextInfo {
   targetId?: number;
   buildingId?: number;
   nodeId?: number;
+  relicId?: number;
 }
 
 export type SpecialOrder = 'retreat' | 'attackMove' | 'stop';
@@ -558,7 +559,10 @@ export class Controller {
     for (const kind of Object.keys(UNIT_TYPES) as UnitKind[]) {
       if (!isMilitary(kind)) continue;
       const n = units.filter((u) => u.kind === kind).length;
-      if (n) parts.push(`${n} ${n === 1 ? UNIT_TYPES[kind].name.toLowerCase() : UNIT_TYPES[kind].plural}`);
+      if (!n) continue;
+      // Munkar som bär reliker: "2 munkar (🏺 1)".
+      const carrying = kind === 'monk' ? units.filter((u) => u.kind === 'monk' && this.world.carriedBy(u)).length : 0;
+      parts.push(`${n} ${n === 1 ? UNIT_TYPES[kind].name.toLowerCase() : UNIT_TYPES[kind].plural}${carrying ? ` (${RELIC_ICON} ${carrying})` : ''}`);
     }
     const v = units.filter((u) => u.kind === 'villager').length;
     if (v) {
@@ -591,18 +595,21 @@ export class Controller {
     }
     const st = this.world.queueOf(p.id);
     const first = st.queue[0];
-    // Stadshuset: auto-läge och vart nya villagers går.
+    // Stadshuset: auto-läge och vart nya villagers går. Klostret: relikerna och guldet de ger.
+    const relics = p.kind === 'monastery' ? this.world.relics.filter((r) => r.monastery === p.id).length : 0;
     const tcInfo =
-      p.kind !== 'townCenter'
-        ? ''
-        : (st.auto ? ' · 🔁 auto' : '') + (st.rally ? ' · → 🚩' : st.autoRally ? ` · → ${RESOURCES[st.autoRally].icon}` : '');
+      p.kind === 'monastery'
+        ? ` · ${RELIC_ICON} ${relics}${relics ? ` (+${(relics * this.world.relicTuning.goldPerSecond).toLocaleString('sv-SE')} ${RESOURCES.gold.icon}/s)` : ''}`
+        : p.kind !== 'townCenter'
+          ? ''
+          : (st.auto ? ' · 🔁 auto' : '') + (st.rally ? ' · → 🚩' : st.autoRally ? ` · → ${RESOURCES[st.autoRally].icon}` : '');
     if (!first) {
       if (p.kind === 'townCenter' && st.auto) {
         const pop = this.pop();
         const why = pop.used >= pop.cap ? `👥 fullt (${pop.used}/${pop.cap}), bygg hus` : 'väntar på mat';
         return `${icon} ${name} – ${why}${tcInfo}`;
       }
-      const hint = this.peekBuilding !== null ? '' : TRAINS[p.kind] ? ' – tryck på marken för samlingsplats' : '';
+      const hint = this.peekBuilding !== null || p.kind === 'monastery' ? '' : TRAINS[p.kind] ? ' – tryck på marken för samlingsplats' : '';
       return `${icon} ${name}${hint}${tcInfo}`;
     }
     const kind = first.unit ? this.world.trainKind(PLAYER, first.unit) : null;
@@ -637,9 +644,13 @@ export class Controller {
     if (enemy) return { kind: 'attack', icon: '⚔️', label: 'Anfall', targetId: enemy.id };
     const hunt = this.huntContext(cx, cy, settings.aimAssist, units);
     if (hunt) return hunt;
+    const relicCtx = this.relicContext(cx, cy, settings.aimAssist, units);
+    if (relicCtx) return relicCtx;
 
     this.rig.crosshairGroundPoint(this.hit);
     const b = this.world.buildingAtTile(Math.floor(this.hit.x), Math.floor(this.hit.z));
+    const deliver = this.deliverContext(b, units);
+    if (deliver) return deliver;
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
       return { kind: 'build', icon: '🔨', label: 'Bygg', buildingId: b.id };
     }
@@ -873,7 +884,21 @@ export class Controller {
       return;
     }
     const units0 = this.selectedUnits();
+    // Munkar markerade: tryck på en relik = hämta den.
+    const relicCtx = this.relicContext(sx, sy, 34, units0);
+    if (relicCtx) {
+      this.executeAt(relicCtx, ground.x, ground.z);
+      this.lastTap = 'hämta relik';
+      return;
+    }
     const tapped = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
+    // Munk med relik: tryck på eget kloster = ställ in reliken (i stället för att markera klostret).
+    const deliver = this.deliverContext(tapped, units0);
+    if (deliver) {
+      this.executeAt(deliver, ground.x, ground.z);
+      this.lastTap = 'lämna relik';
+      return;
+    }
     // Åkrar går att gå över: med enheter markerade gäller trycket enheterna (odla / gå dit), inte markering.
     // Åkrar går också att rallya till från en markerad byggnad.
     const farmForUnits = tapped?.kind === 'farm' && (units0.length > 0 || this.rallyProducer() !== undefined);
@@ -1276,6 +1301,27 @@ export class Controller {
         this.ping(t ? t.x : x, t ? t.z : z, RESOURCES.food.color);
         return;
       }
+      case 'relic': {
+        // Munkar hämtar reliken (den första som kommer fram tar den), andra markerade går dit.
+        const units = this.selectedUnits();
+        const monks = units.filter((u) => u.kind === 'monk').map((u) => u.id);
+        const others = units.filter((u) => u.kind !== 'monk').map((u) => u.id);
+        this.issue({ type: 'relic', unitIds: monks, relicId: ctx.relicId!, queue: this.queueHeld });
+        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false, queue: this.queueHeld });
+        const r = this.world.relics[ctx.relicId!];
+        this.ping(r ? r.x : x, r ? r.z : z, 0xe3b53e);
+        return;
+      }
+      case 'deliver': {
+        // Munkar med reliker ställer in dem i klostret, övriga går dit.
+        const units = this.selectedUnits();
+        const carriers = units.filter((u) => this.world.carriedBy(u)).map((u) => u.id);
+        const others = units.filter((u) => !this.world.carriedBy(u)).map((u) => u.id);
+        this.issue({ type: 'deliverRelic', unitIds: carriers, buildingId: ctx.buildingId! });
+        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false, queue: this.queueHeld });
+        this.ping(x, z, 0xe3b53e);
+        return;
+      }
       case 'build':
         this.issue({ type: 'build', unitIds: ids, buildingId: ctx.buildingId!, queue: this.queueHeld });
         this.ping(x, z, 0xffe08a);
@@ -1355,6 +1401,36 @@ export class Controller {
   }
 
   /** Fyndighet (som finns kvar) närmast en skärmpunkt, inom radien. */
+  /** Relik på marken (utforskad, inte buren och inte i ett kloster) närmast skärmpunkten. */
+  relicNearScreen(sx: number, sy: number, radius: number): Relic | undefined {
+    let best: Relic | undefined;
+    let bd = radius;
+    for (const r of this.world.relics) {
+      if (r.carrier !== null || r.monastery !== null || !this.world.isExplored(PLAYER, Math.floor(r.x), Math.floor(r.z))) continue;
+      const p = this.rig.worldToScreen(r.x, heightAt(this.world.map, r.x, r.z) + 0.2, r.z);
+      const d = Math.hypot(p.x - sx, p.y - sy);
+      if (d < bd) {
+        bd = d;
+        best = r;
+      }
+    }
+    return best;
+  }
+
+  /** Munkar markerade och en relik under punkten: hämta den. */
+  private relicContext(sx: number, sy: number, radius: number, units: Unit[]): ContextInfo | null {
+    if (!units.some((u) => u.kind === 'monk' && !this.world.carriedBy(u))) return null;
+    const r = this.relicNearScreen(sx, sy, Math.max(radius, 30));
+    return r ? { kind: 'relic', icon: RELIC_ICON, label: 'Hämta', relicId: r.id } : null;
+  }
+
+  /** Munk med relik markerad och ett eget färdigt kloster under punkten: ställ in reliken. */
+  private deliverContext(b: Building | undefined, units: Unit[]): ContextInfo | null {
+    if (!b || b.kind !== 'monastery' || b.owner !== PLAYER || b.progress < 1) return null;
+    if (!units.some((u) => this.world.carriedBy(u))) return null;
+    return { kind: 'deliver', icon: BUILDING_TYPES.monastery.icon, label: 'Lämna', buildingId: b.id };
+  }
+
   nodeNearScreen(sx: number, sy: number, radius: number): ResourceNode | undefined {
     let best: ResourceNode | undefined;
     let bd = radius;

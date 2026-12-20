@@ -2,7 +2,7 @@
 // små rader för klara uppgraderingar och låsta knappar.
 
 import type { World } from '../sim/world';
-import { AGE_INFO, TECHS } from '../sim/defs';
+import { AGE_INFO, TECHS, RELIC_ICON } from '../sim/defs';
 import { notices, notify } from '../game/notices';
 import { settings } from '../settings';
 
@@ -28,7 +28,11 @@ export class Banner {
   consume(world: World): void {
     for (const e of world.events) {
       if (e.type === 'depleted' || e.owner !== PLAYER) continue;
-      if (e.type === 'ageUp') notify(`Du har avancerat till ${AGE_INFO[e.age].name.toLowerCase()}!`, true);
+      if (e.type === 'relicStored') {
+        // Som i AoE2: varje relik i klostret ger guld hela tiden.
+        const rate = world.relicTuning.goldPerSecond * e.count;
+        notify(`${RELIC_ICON} ${e.count} ${e.count === 1 ? 'relik' : 'reliker'} i klostret – +${rate.toLocaleString('sv-SE')} 🪙/s`);
+      } else if (e.type === 'ageUp') notify(`Du har avancerat till ${AGE_INFO[e.age].name.toLowerCase()}!`, true);
       else if (e.type === 'researched') {
         const up = TECHS[e.tech].upgrade;
         // Linjeuppgradering: säg hur många enheter som byttes ut.

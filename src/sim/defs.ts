@@ -4,11 +4,13 @@ export type UnitKind =
   | 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'knight' | 'dummy'
   // Borgtidens uppgraderingar av linjerna (som i AoE2): enheterna byter typ när uppgraderingen är klar.
   | 'longswordsman' | 'pikeman' | 'crossbowman' | 'eliteSkirmisher' | 'lightCavalry'
+  // Klostret (borgtiden): munken hämtar reliker till klostret (som i AoE2).
+  | 'monk'
   // Djur (som i AoE2): får (går att ta och flytta), hjortar (flyr, spejaren kan driva dem), vildsvin (slår tillbaka).
   | 'sheep' | 'deer' | 'boar';
 
 /** Klass styr bonusskada och vilka uppgraderingar som gäller. */
-export type UnitClass = 'villager' | 'infantry' | 'archer' | 'cavalry' | 'dummy' | 'animal';
+export type UnitClass = 'villager' | 'infantry' | 'archer' | 'cavalry' | 'monk' | 'dummy' | 'animal';
 export type AttackType = 'melee' | 'pierce';
 export type Age = 'dark' | 'feudal' | 'castle' | 'imperial';
 
@@ -118,6 +120,13 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 7, attackType: 'melee', range: 0.3, cooldown: 2, armor: { melee: 0, pierce: 2 },
     aggro: 6, sight: 10, cost: { food: 80 }, trainTime: 15, age: 'castle',
   },
+  // Munken (som i AoE2 DE): 100 guld, 30 hälsa, långsam, slåss inte. Bär reliker till klostret.
+  // Omvändelse och helande kommer senare.
+  monk: {
+    name: 'Munk', plural: 'munkar', icon: '🧙', class: 'monk', hp: 30, speed: 2.0, radius: 0.27,
+    damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
+    aggro: 0, sight: 8, cost: { gold: 100 }, trainTime: 25, age: 'castle',
+  },
   // --- Djur. Ägs av ingen (GAIA) tills en spelare hittar fåren. Räknas inte i befolkningen. ---
   // Får: långsamma, ägs av den som hittar dem och kan flyttas hem till stadshuset (som i AoE2).
   sheep: {
@@ -196,6 +205,7 @@ export const TRAINS: Partial<Record<ProducerKind, UnitKind[]>> = {
   barracks: ['swordsman', 'spearman'],
   archery: ['archer', 'skirmisher'],
   stable: ['scout', 'knight'],
+  monastery: ['monk'],
 };
 
 /** Högst så många saker i en byggnads kö. */
@@ -228,7 +238,7 @@ export const AGE_INFO: Record<Age, { name: string; numeral: string }> = {
 export const AGE_UP_BUILDINGS: Record<Age, BuildingKind[]> = {
   dark: ['barracks', 'mill', 'lumber', 'mine'],
   feudal: ['market', 'archery', 'stable', 'blacksmith'],
-  castle: [],
+  castle: ['monastery'],
   imperial: [],
 };
 export const AGE_UP_BUILDINGS_NEEDED = 2;
@@ -437,7 +447,7 @@ export const HEIGHT_BONUS_FACTOR = 1.25;
 export type BuildingCategory = 'eco' | 'mil';
 export type BuildingKind =
   | 'house' | 'mill' | 'farm' | 'lumber' | 'mine' | 'market'
-  | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall';
+  | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall' | 'monastery';
 
 export interface BuildingDef {
   name: string;
@@ -482,11 +492,25 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
   blacksmith: { name: 'Smedja', category: 'mil', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 }, age: 'feudal' },
   tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 35, stone: 125 }, sight: 8, age: 'feudal' },
+  // Klostret (som i AoE2 DE: 175 trä, borgtiden). Munkar tränas här och relikerna ställs in här.
+  monastery: { name: 'Kloster', category: 'mil', size: 3, buildTime: 13, icon: '⛪', cost: { wood: 175 }, age: 'castle' },
   // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel
   // som för de andra byggnaderna. Stenmuren kommer i borgtiden (ägarens val; i AoE2 redan i feodaltiden).
   palisade: { name: 'Palissad', category: 'mil', size: 1, buildTime: 2, icon: '🚧', cost: { wood: 3 }, sight: 2, wall: true },
   stoneWall: { name: 'Stenmur', category: 'mil', size: 1, buildTime: 3, icon: '🧱', cost: { stone: 5 }, sight: 2, age: 'castle', wall: true },
 };
+
+// ---------- Reliker (som i AoE2) ----------
+export const RELIC_ICON = '🏺';
+/** Antal reliker på matchkartan (som AoE2 för två spelare). */
+export const RELIC_COUNT = 5;
+/**
+ * Guld per sekund för varje relik i ett kloster. AoE2 DE: 0,5 guld/s. Ekonomin här går ungefär dubbelt
+ * så fort (insamling, träning), så 1 guld/s ger samma vikt i matchen.
+ */
+export const RELIC_GOLD_PER_SECOND = 1;
+/** Så nära (kant till mitt) munken ska vara för att ta upp en relik. */
+export const RELIC_PICKUP_REACH = 0.6;
 
 /** Högst så många rutor mur i en utläggning. */
 export const WALL_MAX_TILES = 40;
@@ -522,7 +546,7 @@ export function wallLine(ax: number, az: number, bx: number, bz: number): { tx: 
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
   eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'market'],
-  mil: ['barracks', 'archery', 'stable', 'blacksmith', 'tower', 'palisade', 'stoneWall'],
+  mil: ['barracks', 'archery', 'stable', 'blacksmith', 'monastery', 'tower', 'palisade', 'stoneWall'],
 };
 
 // ---------- Resurser ----------
