@@ -1460,7 +1460,8 @@ export class World {
           }
           break;
         }
-        if (edge <= range + 0.05) {
+        // Närstrid: bara om inget hinder står emellan (skyttar skjuter över murar, som i AoE2).
+        if (edge <= range + 0.05 && (range >= 1 || this.reaches(u, t))) {
           u.path = [];
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
           if (u.cooldown === 0) {
@@ -1947,7 +1948,7 @@ export class World {
       // Levande: får slaktas på nära håll, vilt (hjort, vildsvin) träffas med kastspjut.
       const ranged = t.kind !== 'sheep';
       const range = ranged ? HUNT_RANGE : def.range;
-      if (edge <= range + 0.05) {
+      if (edge <= range + 0.05 && (ranged || this.reaches(u, t))) {
         u.path = [];
         u.facing = Math.atan2(t.x - u.x, t.z - u.z);
         if (u.cooldown === 0) {
@@ -2104,13 +2105,38 @@ export class World {
     }
   }
 
-  /** Rakt mot en punkt (utan väg), högst step. */
+  /**
+   * Rakt mot en punkt (utan väg), högst step. Går aldrig in i en blockerad ruta (mur, byggnad, träd)
+   * eller mellan två hörn som möts diagonalt – finns ingen väg står enheten kvar vid hindret.
+   */
   private stepToward(u: Unit, x: number, z: number, step: number): void {
     const d = Math.hypot(x - u.x, z - u.z);
     if (d < 1e-6) return;
     const k = Math.min(1, step / d);
-    u.x += (x - u.x) * k;
-    u.z += (z - u.z) * k;
+    this.nudge(u, (x - u.x) * k, (z - u.z) * k);
+  }
+
+  /**
+   * Når närstridaren fram till målet? Inte om en mur, byggnad eller ett träd står emellan – inte heller
+   * diagonalt över ett hörn där två hinder möts (då slår man inte igenom muren, som i AoE2).
+   */
+  private reaches(u: Unit, t: { x: number; z: number }): boolean {
+    const g = this.gridOf(u.owner);
+    const dx = t.x - u.x;
+    const dz = t.z - u.z;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.05));
+    let px = Math.floor(u.x);
+    let pz = Math.floor(u.z);
+    for (let i = 1; i <= steps; i++) {
+      const tx = Math.floor(u.x + (dx * i) / steps);
+      const tz = Math.floor(u.z + (dz * i) / steps);
+      if (tx === px && tz === pz) continue;
+      if (isBlocked(g, tx, tz) && !(tx === Math.floor(t.x) && tz === Math.floor(t.z))) return false;
+      if (tx !== px && tz !== pz && isBlocked(g, tx, pz) && isBlocked(g, px, tz)) return false;
+      px = tx;
+      pz = tz;
+    }
+    return true;
   }
 
   /** Åkern är slut: sås om (bonden bygger upp den igen) om träet räcker, annars försvinner den. */
