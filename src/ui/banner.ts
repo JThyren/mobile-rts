@@ -27,13 +27,23 @@ export class Banner {
   /** Läser simuleringens epok- och forskningshändelser (före FloatingText, som tömmer listan). */
   consume(world: World): void {
     for (const e of world.events) {
-      if (e.type === 'depleted' || e.owner !== PLAYER) continue;
+      if (e.type === 'depleted') continue;
+      // Som i AoE2: alla får veta när någon avancerar (fiendens nya epok är viktig att känna till).
+      if (e.type === 'ageUp' && e.owner !== PLAYER) {
+        notify(`Fienden har avancerat till ${AGE_INFO[e.age].name.toLowerCase()}`);
+        continue;
+      }
+      if (e.owner !== PLAYER) continue;
       if (e.type === 'relicStored') {
         // Som i AoE2: varje relik i klostret ger guld hela tiden.
         const rate = world.relicTuning.goldPerSecond * e.count;
         notify(`${RELIC_ICON} ${e.count} ${e.count === 1 ? 'relik' : 'reliker'} i klostret – +${rate.toLocaleString('sv-SE')} 🪙/s`);
       } else if (e.type === 'townCenterBuilt') {
         notify(`${TOWN_CENTER_ICON} Nytt stadshus klart – +${world.popTuning.townCenter} 👥, avlämning och skydd`);
+      } else if (e.type === 'underAttack') {
+        // Som i AoE2: säg till när något av ens eget blir anfallet (högst var 20:e sekund).
+        notify(e.villager ? '⚔️ Dina villagers blir anfallna!' : '⚔️ Du blir anfallen!');
+        navigator.vibrate?.([40, 40, 40]);
       } else if (e.type === 'ageUp') notify(`Du har avancerat till ${AGE_INFO[e.age].name.toLowerCase()}!`, true);
       else if (e.type === 'researched') {
         const up = TECHS[e.tech].upgrade;

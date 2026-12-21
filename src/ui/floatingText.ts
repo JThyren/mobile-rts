@@ -45,6 +45,9 @@ export class FloatingText {
       } else if (e.type === 'relicDropped') {
         el.textContent = `${RELIC_ICON} Reliken tappades`;
         el.classList.add('warn');
+      } else if (e.type === 'underAttack') {
+        el.textContent = '⚔️ Anfall!';
+        el.classList.add('warn');
       } else {
         // Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står kvar vid stadshuset.
         el.textContent = `Inget säkert ${RESOURCES[e.resource].icon} nära`;

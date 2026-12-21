@@ -235,7 +235,17 @@ export const SETTINGS = [
       { value: 'sandbox', label: 'Sandlåda: armé, träningsdockor, borgtiden' },
       { value: 'test', label: 'Testläge: som en match, men oändliga resurser och allt går direkt' },
     ],
-    help: 'Byter du läge startar en ny match. Ingen motståndar-AI än – fiendens bas finns på kartan men står still.',
+    help: 'Byter du läge startar en ny match. I match och testläge spelar datorn fienden (se Motståndare); i sandlådan står fienden still.',
+  },
+  {
+    key: 'aiLevel', section: 'Match', label: 'Motståndare', type: 'select', default: 'hard',
+    options: [
+      { value: 'hard', label: 'Svår: snabb ekonomi, kontrar din armé, backar skyttar och siktar med katapulter' },
+      { value: 'normal', label: 'Normal: bra ekonomi och kontringar, men långsammare och utan mikro' },
+      { value: 'easy', label: 'Lätt: liten armé, sena epoker, kontrar inte' },
+      { value: 'off', label: 'Av: fienden står still (som förut)' },
+    ],
+    help: 'Datorns motståndare spelar med samma regler och ser bara det dess enheter ser. Kan bytas mitt i matchen.',
   },
   {
     key: 'revealMap', section: 'Match', label: 'Avslöja karta', type: 'select', default: 'normal',

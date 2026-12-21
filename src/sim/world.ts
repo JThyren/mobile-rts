@@ -134,7 +134,9 @@ export type SimEvent =
   /** En uppgradering är klar (inte epoker – de har ageUp). */
   | { type: 'researched'; owner: number; tech: TechId }
   /** Spelaren hittade ett får (det byter färg och går att flytta). */
-  | { type: 'herdFound'; owner: number; x: number; z: number };
+  | { type: 'herdFound'; owner: number; x: number; z: number }
+  /** En av spelarens enheter blev anfallen av en annan spelare (högst en gång per UNDER_ATTACK_SECONDS). */
+  | { type: 'underAttack'; owner: number; x: number; z: number; villager: boolean };
 
 /** En byggnad man kan söka skydd i: stadshuset (negativt id) eller ett färdigt torn (byggnadens id). */
 export interface Shelter {
@@ -263,9 +265,10 @@ export type Command =
   | { type: 'move'; unitIds: number[]; x: number; z: number; attackMove: boolean; queue?: boolean }
   | { type: 'attack'; unitIds: number[]; targetId: number; queue?: boolean }
   | { type: 'stop'; unitIds: number[] }
-  | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean }
+  // owner saknas = spelare 0 (spelaren vid skärmen). AI:n anger sitt eget nummer.
+  | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean; owner?: number }
   /** Mur: rutorna i ordning (från wallLine). */
-  | { type: 'placeWall'; unitIds: number[]; kind: BuildingKind; tiles: { tx: number; tz: number }[]; queue: boolean }
+  | { type: 'placeWall'; unitIds: number[]; kind: BuildingKind; tiles: { tx: number; tz: number }[]; queue: boolean; owner?: number }
   | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean }
   | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'seekShelter'; unitIds: number[] }
@@ -332,6 +335,8 @@ const VISIBILITY_TICKS = 4;
 const HERD_TICKS = 10;
 /** Kastspjutets fart när villagers jagar. */
 const HUNT_PROJECTILE_SPEED = 8;
+/** "Du blir anfallen" sägs högst så här ofta per spelare (sekunder). */
+const UNDER_ATTACK_SECONDS = 20;
 /** Ballistans bult flyger så här långt förbi räckvidden (eller målet, om det står längre bort). */
 const BOLT_OVERSHOOT = 1.5;
 /** Bulten träffar enheter vars mitt är så här nära dess bana, utöver enhetens radie. */
@@ -392,6 +397,16 @@ export class World {
   /** Köer och samlingsplatser, per producent-id. */
   readonly production = new Map<number, ProducerState>();
   projectiles: Projectile[] = [];
+  /** Senaste "du blir anfallen" per spelare (spelets tid). */
+  private readonly lastAttackAlert: number[] = [];
+  /** Statistik per spelare: dödade fiender (antal och värde i resurser). Läses av AI-matcherna och kan visas i spelet. */
+  readonly kills: number[] = [0, 0];
+  readonly killValue: number[] = [0, 0];
+  /**
+   * Datorstyrda spelare (index = spelare). Körs först i varje tick, med samma kommandon som spelaren,
+   * så att simuleringen är lika deterministisk med AI som utan.
+   */
+  ais: ({ update(world: World): void } | null)[] = [];
   /** Katapultnedslag den senaste sekunden (renderingen ritar en dammpuff). */
   impacts: Impact[] = [];
   siegeTuning: SiegeTuning = { splash: 1, friendlyFire: true };
@@ -925,7 +940,7 @@ export class World {
         break;
       case 'place': {
         if (BUILDING_TYPES[cmd.kind].wall) return; // murar läggs ut med placeWall
-        const b = this.placeBuilding(cmd.kind, cmd.tx, cmd.tz);
+        const b = this.placeBuilding(cmd.kind, cmd.tx, cmd.tz, cmd.owner ?? 0);
         if (!b) return;
         for (const u of units) {
           if (u.kind === 'villager') this.setOrder(u, { type: 'build', buildingId: b.id }, cmd.queue);
@@ -938,7 +953,7 @@ export class World {
         if (!BUILDING_TYPES[cmd.kind].wall) return;
         let first = true;
         for (const t of cmd.tiles.slice(0, WALL_MAX_TILES)) {
-          const b = this.placeBuilding(cmd.kind, t.tx, t.tz);
+          const b = this.placeBuilding(cmd.kind, t.tx, t.tz, cmd.owner ?? 0);
           if (!b) continue;
           for (const u of units) {
             if (u.kind === 'villager') this.setOrder(u, { type: 'build', buildingId: b.id }, first ? cmd.queue : true);
@@ -1084,6 +1099,7 @@ export class World {
   // ---------- Tick ----------
 
   tick(dt = TICK_SECONDS): void {
+    for (const ai of this.ais) ai?.update(this);
     this.time += dt;
     if (this.cheat(0, 'resources')) for (const k of RESOURCE_KINDS) this.stock[0][k] = Math.max(this.stock[0][k], TEST_STOCK);
     this.ticks++;
@@ -1211,29 +1227,29 @@ export class World {
     return u;
   }
 
-  /** Lägger ut en byggnad (spelare 0) om den får stå där och spelaren har råd. Betalas direkt. */
-  private placeBuilding(kind: BuildingKind, tx: number, tz: number): Building | null {
-    if (!this.canPlace(kind, tx, tz)) return null;
+  /** Lägger ut en byggnad om den får stå där och spelaren har råd. Betalas direkt. */
+  private placeBuilding(kind: BuildingKind, tx: number, tz: number, owner = 0): Building | null {
+    if (!this.canPlace(kind, tx, tz, owner)) return null;
     const cost = BUILDING_TYPES[kind].cost;
-    if (!canAfford(this.stock[0], cost)) return null;
+    if (!canAfford(this.stock[owner], cost)) return null;
     // Port på en egen murbit: muren tas bort (ofärdig mur betalas tillbaka, som när ett bygge avbryts).
     const gate = !!BUILDING_TYPES[kind].gate;
-    const axis = gate ? this.gateAxisAt(tx, tz, 0) : undefined;
-    const wall = gate ? this.ownWallAt(tx, tz, 0) : undefined;
+    const axis = gate ? this.gateAxisAt(tx, tz, owner) : undefined;
+    const wall = gate ? this.ownWallAt(tx, tz, owner) : undefined;
     if (wall) {
       if (wall.progress < 1) this.cancelBuilding(wall.id);
       else this.buildings = this.buildings.filter((o) => o !== wall);
     }
-    for (const k of RESOURCE_KINDS) this.stock[0][k] -= cost[k] ?? 0;
+    for (const k of RESOURCE_KINDS) this.stock[owner][k] -= cost[k] ?? 0;
     const b: Building = {
-      id: this.nextId++, kind, owner: 0, tx, tz,
+      id: this.nextId++, kind, owner, tx, tz,
       size: BUILDING_TYPES[kind].size, progress: 0,
-      ...(kind === 'farm' ? { food: this.farmFood(0), foodMax: this.farmFood(0) } : {}),
+      ...(kind === 'farm' ? { food: this.farmFood(owner), foodMax: this.farmFood(owner) } : {}),
       ...(axis ? { gateAxis: axis } : {}),
     };
     this.clearFelledUnder(b.tx, b.tz, b.size);
     // Testläget: färdig direkt.
-    if (this.cheat(0, 'build')) b.progress = 1;
+    if (this.cheat(owner, 'build')) b.progress = 1;
     this.buildings.push(b);
     this.blockFootprint(b);
     return b;
@@ -2596,6 +2612,16 @@ export class World {
   private hit(t: Unit, damage: number, from?: Unit): void {
     t.hp -= damage;
     t.lastHitAt = this.time;
+    if (from && from.owner !== t.owner && t.owner >= 0 && from.owner >= 0) {
+      if (this.time - (this.lastAttackAlert[t.owner] ?? -1e9) >= UNDER_ATTACK_SECONDS) {
+        this.lastAttackAlert[t.owner] = this.time;
+        this.events.push({ type: 'underAttack', owner: t.owner, x: t.x, z: t.z, villager: t.kind === 'villager' });
+      }
+      if (t.hp <= 0 && !isAnimal(t.kind)) {
+        this.kills[from.owner] = (this.kills[from.owner] ?? 0) + 1;
+        this.killValue[from.owner] = (this.killValue[from.owner] ?? 0) + costValue(UNIT_TYPES[t.kind].cost);
+      }
+    }
     if (!from || t.hp <= 0) return;
     if (t.kind === 'deer') {
       // Hjorten springer iväg när den träffas.
@@ -2885,6 +2911,11 @@ interface FootprintRect {
   tx: number;
   tz: number;
   size: number;
+}
+
+/** Ett grovt värde för en kostnad (alla resurser lika). */
+function costValue(c: Cost): number {
+  return (c.food ?? 0) + (c.wood ?? 0) + (c.gold ?? 0) + (c.stone ?? 0);
 }
 
 /** Avstånd från punkten (x, z) till sträckan a–b. */

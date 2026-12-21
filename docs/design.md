@@ -200,7 +200,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - Simuleringen får fusket som `world.cheats` (från inställningarna varje bildruta) och det gäller bara spelare 0, så den är fortfarande deterministisk.
 
 ### Matchen och epokerna (byggt – som i AoE2)
-⚙ Match → *Spelläge*: **Match** (standard) eller **Sandlåda** (den gamla starten med armé och träningsdockor, i borgtiden så att allt går att prova, på den gamla testkartan utan dimma och djur). Byter man läge eller trycker 🏁 Ny match börjar en ny match. Med ⚙ Karta → *Ny karta varje match* (standard) får varje match en ny slumpad karta och startplats (se avsnitt 6). Ingen motståndar-AI än: fiendens bas finns med stadshus, 3 villagers och spejare, men de står still (defensiva).
+⚙ Match → *Spelläge*: **Match** (standard) eller **Sandlåda** (den gamla starten med armé och träningsdockor, i borgtiden så att allt går att prova, på den gamla testkartan utan dimma och djur). Byter man läge eller trycker 🏁 Ny match börjar en ny match. Med ⚙ Karta → *Ny karta varje match* (standard) får varje match en ny slumpad karta och startplats (se avsnitt 6). Fienden spelas av datorn (se *Motståndar-AI* nedan); med ⚙ Match → *Motståndare: Av*, och i sandlådan, står fiendens bas still som förut.
 - **Start som i AoE2:** stadshus, 3 villagers, 1 spejare, 4 egna får bredvid stadshuset, 200 mat · 200 trä · 100 guld · 200 sten, mörka tiden. Kameran börjar över stadshuset. Allt utom det stadshuset och enheterna ser är svart. **Befolkning:** stadshuset +5, hus +5, tak 200 (sandlådan: stadshuset +15). Ägaren bad om 5 per hus som standard – båda är nu inställningar (⚙ Match → *Befolkning per hus / stadshus*), och placeringen av ett hus visar "Hus (+5 👥)". Djur räknas inte. Stadshuset har ingen samlingsplats från start – rallya till fåren själv (markera stadshuset, tryck på ett får).
 - **Epokerna** forskas i stadshuset som en sak i kön (stoppar villager-produktionen så länge, som i AoE2). Stadshuset visar bara nästa epok. Kostnader som AoE2, tider ungefär halva AoE2:s (som enheterna) × tränings-tempot:
 
@@ -229,7 +229,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Gruvläger | 🪙 Guldbrytning / 🪨 Stenbrytning | feodal | 100 mat · 75 trä | 15 s | +15 % guld / sten |
 | Gruvläger | ⛏️ Guldschakt / 🧱 Stenschakt | borg | 175 mat · 75 trä | 38 s | +15 % guld / sten |
 
-- Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet), motståndar-AI.
+- Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet).
 
 ### Kloster, munkar och reliker (byggt – som i AoE2)
 - **Kloster** ⛪ (borgtiden, 175 trä, som i AoE2 DE, byggs från ekonomimenyn som där): tränar munkar och är borgtidsbyggnaden som räknas för imperietiden. Eget utseende: långhus i sten med tak i lagfärg, absid, klocktorn och runt fönster över porten. Får ett genvägskort bland de militära.
@@ -427,6 +427,20 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Belägringsverkstad:** en hög **öppen timmerhall** med en halvfärdig katapult inne, en **trampkran** med stort hjul och bom med en sten i repet, och framför en färdig ballista, stockar, stenkulor och ett reservhjul.
 - Epokerna: väggarna blir kalkade/sten som förut, sockel från feodaltiden, och fanan sitter där den passar (tornet, skjulets tak, ladans nock, hallens gavel).
 
+### Motståndar-AI (byggt – ägarens önskan, skriptad som AoE2:s AI)
+Ägaren frågade om förstärkningsinlärning; svaret blev en **skriptad AI först** (`src/sim/ai.ts`), med RL senare för smala delar (mikro, balans) om det behövs. AI:n spelar spelare 1 med **samma kommandon som spelaren** (`world.issue`) och ser **bara det dess enheter ser** (krigsdimma). Den vet två saker en människa också vet: kartan är spegelvänd (fiendens bas ligger mitt emot) och döda enheter är borta. Ingen `Math.random`: samma match blir samma spel.
+- ⚙ Match → **Motståndare:** *Svår* (standard), *Normal*, *Lätt* eller *Av*. Går att byta mitt i matchen.
+- **Ekonomi:** villagers hela tiden (stadshusens auto-produktion) upp till ett mål per epok (svår: 22/36/72/85). Andelar mat/trä/guld/sten efter epok och lager (mycket guld på lager = nästan ingen på guld). Lediga villagers får jobb, och var 6:e sekund flyttas två från en resurs med för många till en med för få. Mat: får vid stadshuset (spejaren hittar dem, AI:n driver hem dem), bär, sedan åkrar runt stadshus och kvarnar; en ny kvarn när åkrarna inte får plats. Sågverk vid tätaste skogen när närmsta tar slut, gruvläger vid guld och sten, hus i tid (marginal efter antal produktionsbyggnader), ekonomiuppgraderingar efter hur många som jobbar med något.
+- **Budget:** turordningen är prioriteten (villagers → åkrar → hus → epok → avlämningar → militära byggnader → armé → uppgraderingar). Det som inte har råd **reserverar** sin kostnad så att det som kommer efter får vänta, men armén får alltid tränas upp till en minsta storlek per epok (och när basen anfalls).
+- **Epoker:** feodal vid 19 villagers, borg vid 30, imperie vid 60 (svår). Byggnaderna som krävs byggs i tid.
+- **Armé:** kasern, skyttebanor, stall, smedja, belägringsverkstad, kloster (munkar hämtar reliker), marknad (säljer överskott, köper mat/trä för guld som ligger) och fler stadshus i borgtiden. Enheterna **kontrar det den sett**: spjut mot ryttare, kastare mot skyttar, pansarryttare och armborst annars, katapulter mot klumpar; utan guld blir det spjut, kastare och spejare. Smedjans och linjernas uppgraderingar när det finns nog av klassen.
+- **Strid:** armén samlas framför basen. Anfall när styrkan (summa √(hälsa × skada/s)) är 1,3 × det den sett av fienden och över ett minimum per epok; mål är där flest fiendevillagers setts, annars stadshuset. Förstärkningar går efter, reträtt när gruppen förlorar lokalt (under 0,55) eller har tappat två tredjedelar. Anfalls basen går hela armén hem; villagers nära fienden söker skydd och går ut så fort ingen står nära byggnaden. En ensam spejare möts av tre villagers i stället.
+- **Mikro (svår):** skyttar backar från långsammare närstridare direkt efter ett skott; katapulten siktar där flest fiender står tätt och inga egna, och backar från närstridare.
+- **Svårighetsgrader:** *Normal* tänker hälften så ofta, har lägre villagermål och ingen mikro. *Lätt* tänker var 2:a sekund, har ett tak för armén (10 i feodaltiden, 20 i borgtiden), tidigaste epoker 8/18/30 min och kontrar inte.
+- **AI mot AI** (utan grafik, ca 30 × realtid) användes för att trimma: med spelets tempo når *Svår* feodaltiden vid ~8,5 min, borgtiden vid ~18–21 och imperiet vid ~29; *Svår* slår *Normal* från båda sidor, *Normal* slår *Lätt*.
+- Spelaren får veta när fienden avancerar (som i AoE2) och när något eget blir anfallet (⚔️, högst var 20:e sekund).
+- **Begränsning:** byggnader har inga träffpoäng, så AI:n kan bara döda enheter – en spelare som murar in sig helt går inte att nå. Med förstörbara byggnader (och murbräcka) kan AI:n riva.
+
 ### Modeller för ekonomibyggnaderna
 Procedurella low-poly-modeller i Becastled-anda, alla med tak eller detaljer i lagfärg:
 - **Hus:** korsvirkesstuga med skorsten, dörr, tänt fönster och tunna.
@@ -521,13 +535,14 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2f** | Större karta (120×120), kontrollgrupper (borttagna igen, ersatta av ⚔️ arméknapp), Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
 | **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers, 🧭 autospaning för spejaren, styrsystemet Korshår + panorera med höger tumme | 🟡 Byggd – testas |
 | **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · belägringsverkstad med katapult och ballista byggd · kvar: borg, universitet, murbräcka, belägringstorn |
+| **M2i** | Skriptad motståndar-AI med tre svårighetsgrader (ekonomi, epoker, kontringar, anfall/försvar/reträtt, mikro), varning när man blir anfallen | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | 🟡 Första kartypen (Slätten) byggd, recept och fler kartyper kvar |
 
 ## 10. Öppna frågor
 
 - **Soldatprioritet stänger ute villagers:** står en enda soldat bland villagers går de inte att box-markera. Idéer: filterknappar efter markering, dubbeltryck på en villager = markera alla villagers i bild, eller prioritet bara när soldaterna är fler.
-- Multiplayer som mål, eller singleplayer mot AI först?
+- Multiplayer som mål, eller singleplayer mot AI först? (En skriptad AI finns nu.)
 - Android eller iOS först?
 - Varningar som går att trycka på (minikartan är byggd).
 - ~~Kontrollgrupper~~ – byggda och borttagna; ⚔️ arméknapp markerar hela armén (se 2).

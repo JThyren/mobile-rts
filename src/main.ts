@@ -4,6 +4,7 @@ import { installGoldIcon } from './ui/goldIcon';
 import { settings, setSetting, onSettingChange, directScheme, joystickScheme, crossPanScheme, crosshairScheme } from './settings';
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS, type RevealMode } from './sim/world';
+import { Ai, type AiLevel } from './sim/ai';
 import { buildWorld, townCenterModelTop, type WorldView } from './render/world';
 import { UnitsView, buildingModelTop } from './render/unitsView';
 import { RallyLines } from './render/rallyLines';
@@ -72,8 +73,21 @@ const newWorld = (fresh = true): World => {
   const w = new World(settings.mapSeed, (settings.gameMode === 'test' ? 'match' : settings.gameMode) as GameMode, settings.mapSize);
   w.reveal[0] = settings.revealMap as RevealMode;
   w.updateVisibility();
+  setupAi(w);
   return w;
 };
+
+/** Datorns motståndare (spelare 1) i match och testläge. */
+function setupAi(w: World): void {
+  const level = settings.aiLevel as AiLevel | 'off';
+  if (level === 'off' || settings.gameMode === 'sandbox') {
+    w.ais[1] = null;
+    return;
+  }
+  const ai = w.ais[1];
+  if (ai instanceof Ai) ai.setLevel(level);
+  else w.ais[1] = new Ai(1, level);
+}
 let world = newWorld();
 let worldView: WorldView = buildWorld(world.map);
 scene.add(worldView.root);
@@ -279,6 +293,9 @@ onSettingChange((key) => {
       break;
     case 'gameMode':
       rebuildWorld();
+      break;
+    case 'aiLevel':
+      setupAi(world);
       break;
     case 'mapSize':
       rebuildWorld(false);
