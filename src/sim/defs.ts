@@ -514,6 +514,8 @@ export interface BuildingDef {
 
 /** Stadshusets (TC) skyddsplatser. */
 export const TOWN_CENTER_GARRISON = 15;
+/** Närstrid: sekunder från att slaget börjar tills skadan landar (slaget fullföljs även om målet går undan). */
+export const MELEE_STRIKE_DELAY = 0.2;
 /**
  * Stadshusets pilar (som i AoE2): en pil per villager som söker skydd inne, högst TC_ARROWS_MAX.
  * Villagers utöver taket skyddas bara. Skada, räckvidd (rutor från väggen) och omladdning som AoE2 DE.

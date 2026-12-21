@@ -567,6 +567,8 @@ function frame(): void {
   world.relicTuning.autoDeliver = settings.relicAutoDeliver;
   world.siegeTuning.splash = settings.siegeSplash;
   world.siegeTuning.friendlyFire = settings.siegeFriendlyFire;
+  world.meleeTuning.strikeDelay = settings.meleeStrikeDelay;
+  world.meleeTuning.stick = settings.meleeStick;
   world.tcArrowTuning.max = settings.tcArrowsMax;
   world.tcArrowTuning.base = settings.tcArrowsBase;
   world.tcArrowTuning.damage = settings.tcArrowDamage;

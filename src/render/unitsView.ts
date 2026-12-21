@@ -395,7 +395,9 @@ export class UnitsView {
       const sinceAttack = Math.min(time - u.lastAttackAt, time - u.lastWorkAt);
       // Skyttar rycker bakåt när de skjuter, övriga gör ett utfall.
       const lungeDir = UNIT_TYPES[u.kind].projectileSpeed ? -0.5 : 1;
-      const lunge = sinceAttack < 0.25 ? Math.sin((sinceAttack / 0.25) * Math.PI) * 0.12 * lungeDir : 0;
+      // Närstrid: utfallet når längst fram när skadan landar (slagets längd), sedan tillbaka.
+      const lungeT = lungeDir > 0 ? Math.max(0.25, this.world.meleeTuning.strikeDelay * 2) : 0.25;
+      const lunge = sinceAttack < lungeT ? Math.sin((sinceAttack / lungeT) * Math.PI) * 0.12 * lungeDir : 0;
       if (o.legs.length) {
         // Hästen galopperar när den rör sig.
         const moving = Math.hypot(u.x - u.px, u.z - u.pz) > 1e-3;

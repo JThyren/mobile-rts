@@ -348,6 +348,11 @@ Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är
 - **Befolkning:** 👥 använd/tak i resursraden (rött när fullt). Stadshuset +5 (sandlådan +15), hus +5, tak 200. Vid fullt väntar enheten i kön (texten säger "bygg hus"); forskning fortsätter.
 - **Vad som tränas var:** stadshuset villager · kasern svärdsman, spjutbärare · skyttebana bågskytt, kastare · stall spejare, pansarryttare · belägringsverkstad katapult, ballista (borgtiden). Matchen startar med 3 villagers och 1 spejare, sandlådan med 5 villagers, 6 svärdsmän och 1 spejare.
 - **Strid:** skada = max(1, skada − rustning) + klassbonus, × höjdbonus. Närstrid räknas mot närstridsrustning, pilar mot pilrustning. Bågskyttar skjuter pilar som flyger i en båge och träffar när de når fram (missar inte än). Stå kvar/defensiv-skyttar skjuter på allt inom räckvidd.
+- **Närstrid mot enheter som rör sig** (ägarens önskan): närstridsenheter kunde inte träffa en fiende som gick, eftersom de stannade precis vid räckviddens kant och målet hann ur räckhåll innan slaget. Nu:
+  - **Slaget fullföljs:** när en närstridsenhet når målet börjar slaget (utfallet syns), och skadan landar när slaget är klart, 0,2 s senare (⚙ Tempo → *Närstrid: slagets längd*), **även om målet hunnit ur räckhåll**. Dör anfallaren innan slaget landar blir det ingen skada. Slag som landar samma ögonblick träffar båda (två som slår varandra kan falla samtidigt).
+  - **Rakt mot målet på nära håll:** inom 3 rutor och med fri väg går närstridsenheten rakt mot där målet står nu, ända fram till kontakt (förut gick den till där målet stod och stannade vid räckviddens kant).
+  - **Följer målet mellan slagen** (⚙ Tempo → *Närstrid: följ målet mellan slagen*, standard på) i stället för att stå still medan den laddar om.
+  - Resultat i ett test (8 s, grupper som jagar fiender som springer): 6 svärdsmän mot 6 svärdsmän 2 → 6 träffar, 6 spjutbärare mot 6 bågskyttar 3 → 5. Jämnsnabba enheter kommer fortfarande inte ikapp ett mål som springer rakt bort (som i AoE2). Vanlig strid på stället är oförändrad.
 
 | Enhet (egna namn) | Klass | Liv | Skada | Räckvidd | Rustning (närstrid/pil) | Fart | Kostnad | Tid | Epok |
 |---|---|---|---|---|---|---|---|---|---|

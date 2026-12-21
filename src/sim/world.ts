@@ -8,7 +8,7 @@ import { findPath, findPathToAny, nearestFreeTile, isBlocked, GATE_OPEN, type Gr
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
-  TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED,
+  MELEE_STRIKE_DELAY, TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED,
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
@@ -60,6 +60,10 @@ export interface Unit {
   /** Order att återgå till efter automatisk strid. */
   resume: Order | null;
   lastAttackAt: number;
+  /**
+   * Närstrid: påbörjat slag. Skadan landar vid `at` även om målet hunnit ur räckhåll (slaget fullföljs).
+   */
+  swing: { targetId: number; at: number } | null;
   lastHitAt: number;
   isBuilding: boolean;
   /** Skyddet (Shelter.id) enheten sitter i, annars null. Då syns den inte och kan inte skadas. */
@@ -340,6 +344,8 @@ const HUNT_PROJECTILE_SPEED = 8;
 /** "Du blir anfallen" sägs högst så här ofta per spelare (sekunder). */
 const UNDER_ATTACK_SECONDS = 20;
 /** Ballistans bult flyger så här långt förbi räckvidden (eller målet, om det står längre bort). */
+/** Närstrid: närmare än så här (rutor) och fri väg = gå rakt mot målet i stället för att följa en väg. */
+const MELEE_DIRECT_CHASE = 3;
 const BOLT_OVERSHOOT = 1.5;
 /** Bulten träffar enheter vars mitt är så här nära dess bana, utöver enhetens radie. */
 const BOLT_WIDTH = 0.12;
@@ -412,6 +418,11 @@ export class World {
   /** Katapultnedslag den senaste sekunden (renderingen ritar en dammpuff). */
   impacts: Impact[] = [];
   siegeTuning: SiegeTuning = { splash: 1, friendlyFire: true };
+  /**
+   * Närstrid: strikeDelay = tid från att slaget börjar tills skadan landar (slaget fullföljs även om
+   * målet går ur räckhåll). stick = följ efter målet mellan slagen i stället för att stå still.
+   */
+  meleeTuning = { strikeDelay: MELEE_STRIKE_DELAY, stick: true };
   /** Stadshusets pilar: en pil per villager inne (perVillager), högst max, plus base utan någon inne. */
   tcArrowTuning = { base: 0, perVillager: 1, max: TC_ARROWS_MAX, damage: TC_ARROW_DAMAGE, range: TC_ARROW_RANGE, reload: TC_ARROW_RELOAD };
   /** Omladdning kvar per stadshus (skyddets id). */
@@ -1123,6 +1134,7 @@ export class World {
       u.cooldown = Math.max(0, u.cooldown - dt);
       u.isBuilding = false;
     }
+    this.landSwings();
     for (const u of this.units) if (u.garrisonedIn === null && !u.carcass) this.updateUnit(u, dt);
     this.updateAnimals(dt);
     this.separate();
@@ -1269,7 +1281,7 @@ export class World {
     const u: Unit = {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
       hp: this.stats(owner, kind).hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
-      cooldown: 0, resume: null, lastAttackAt: -99, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
+      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
       carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
     };
@@ -1461,9 +1473,17 @@ export class World {
           break;
         }
         // Närstrid: bara om inget hinder står emellan (skyttar skjuter över murar, som i AoE2).
+        const melee = !def.projectileSpeed && !def.splash && !def.passThrough;
         if (edge <= range + 0.05 && (range >= 1 || this.reaches(u, t))) {
           u.path = [];
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
+          if (melee && u.cooldown > 0 && this.meleeTuning.stick && edge > 0.02) {
+            // Under slaget och mellan slagen: håll kontakten med ett mål som rör sig (stå inte still och
+            // låt det gå undan). Ett påbörjat slag landar ändå, även om målet hinner ur räckhåll.
+            const d = dist(u, t) || 1;
+            const step = Math.min(this.stats(u.owner, u.kind).speed * this.tuning.move * dt, edge);
+            this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
+          }
           if (u.cooldown === 0) {
             const dmg = this.damageFor(u, t);
             if (def.splash) {
@@ -1486,12 +1506,24 @@ export class World {
                 id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
                 targetId: t.id, damage: dmg, speed: def.projectileSpeed, shooter: u.kind, shooterId: u.id,
               });
+            } else if (this.meleeTuning.strikeDelay > 0) {
+              // Närstrid: slaget börjar nu, skadan landar när det är fullföljt.
+              u.swing = { targetId: t.id, at: this.time + this.meleeTuning.strikeDelay };
             } else {
               this.hit(t, dmg, u);
             }
             u.lastAttackAt = this.time;
             u.cooldown = def.cooldown;
           }
+        } else if (melee && edge < MELEE_DIRECT_CHASE && this.reaches(u, t)) {
+          // Närstrid nära målet med fri väg: gå rakt mot där målet står nu, ända fram till kontakt.
+          // (En väg till där målet stod halkar efter ett mål som rör sig, och att stanna precis vid
+          // räckviddens kant gör att målet hinner ur räckhåll innan slaget kan börja.)
+          u.path = [];
+          const d = dist(u, t) || 1;
+          const step = Math.min(this.stats(u.owner, u.kind).speed * this.tuning.move * dt, edge);
+          u.facing = Math.atan2(t.x - u.x, t.z - u.z);
+          this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
         } else {
           u.repathTimer -= dt;
           if (u.repathTimer <= 0 || u.path.length === 0) {
@@ -2714,6 +2746,20 @@ export class World {
         t.path = [];
         t.repathTimer = 0;
       }
+    }
+  }
+
+  /**
+   * Påbörjade närstridsslag som är klara landar, oavsett var målet står nu (slaget fullföljs).
+   * Alla slag som är klara samma tick landar samtidigt, så att två som slår varandra båda träffar
+   * (annars skulle ordningen i enhetslistan avgöra vem som hinner först).
+   */
+  private landSwings(): void {
+    const due = this.units.filter((u) => u.swing && this.time >= u.swing.at && u.hp > 0 && u.garrisonedIn === null);
+    for (const u of due) {
+      const t = this.unitById(u.swing!.targetId);
+      u.swing = null;
+      if (t && t.hp > 0 && !t.carcass && t.garrisonedIn === null) this.hit(t, this.damageFor(u, t), u);
     }
   }
 
