@@ -8,6 +8,7 @@ import { findPath, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point 
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
+  TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED,
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
@@ -411,6 +412,10 @@ export class World {
   /** Katapultnedslag den senaste sekunden (renderingen ritar en dammpuff). */
   impacts: Impact[] = [];
   siegeTuning: SiegeTuning = { splash: 1, friendlyFire: true };
+  /** Stadshusets pilar: en pil per villager inne (perVillager), högst max, plus base utan någon inne. */
+  tcArrowTuning = { base: 0, perVillager: 1, max: TC_ARROWS_MAX, damage: TC_ARROW_DAMAGE, range: TC_ARROW_RANGE, reload: TC_ARROW_RELOAD };
+  /** Omladdning kvar per stadshus (skyddets id). */
+  private tcArrowCooldown = new Map<number, number>();
   /** Tempo (se Tuning). */
   tuning: Tuning = { ...DEFAULT_TUNING };
   /** Befolkningsplats per stadshus och per hus (från inställningarna). */
@@ -1121,6 +1126,7 @@ export class World {
     for (const u of this.units) if (u.garrisonedIn === null && !u.carcass) this.updateUnit(u, dt);
     this.updateAnimals(dt);
     this.separate();
+    this.updateTownCenterArrows(dt);
     this.updateProjectiles(dt);
     this.updateProduction(dt);
     if (this.ticks % AUTO_SCOUT_TICKS === 0) this.updateAutoScout();
@@ -2682,6 +2688,68 @@ export class World {
         t.path = [];
         t.repathTimer = 0;
       }
+    }
+  }
+
+  /** Hur många pilar stadshuset skjuter per salva just nu (villagers inne, upp till taket). */
+  tcArrows(shelterId: number): number {
+    if (shelterId >= 0) return 0; // bara stadshus (negativt id), inte torn
+    const t = this.tcArrowTuning;
+    let inside = 0;
+    for (const u of this.units) if (u.garrisonedIn === shelterId && u.kind === 'villager') inside++;
+    return Math.min(t.max, t.base + inside * t.perVillager);
+  }
+
+  /**
+   * Stadshus med villagers inne skjuter pilar (som i AoE2) mot närmaste synliga fiende inom räckhåll.
+   * Alla pilar i salvan går mot samma mål, från stadshusets vägg mot målet.
+   */
+  private updateTownCenterArrows(dt: number): void {
+    const t = this.tcArrowTuning;
+    for (const sh of this.shelters()) {
+      if (sh.id >= 0) continue;
+      const cd = (this.tcArrowCooldown.get(sh.id) ?? 0) - dt;
+      if (cd > 0) {
+        this.tcArrowCooldown.set(sh.id, cd);
+        continue;
+      }
+      const n = this.tcArrows(sh.id);
+      if (n <= 0) {
+        this.tcArrowCooldown.set(sh.id, 0);
+        continue;
+      }
+      const cx = sh.tx + sh.size / 2;
+      const cz = sh.tz + sh.size / 2;
+      let best: Unit | undefined;
+      let bestD = Infinity;
+      for (const e of this.units) {
+        if (e.owner === sh.owner || e.owner < 0 || e.hp <= 0 || e.carcass || e.garrisonedIn !== null) continue;
+        if (isAnimal(e.kind) || e.kind === 'dummy') continue;
+        const d = Math.hypot(e.x - cx, e.z - cz) - sh.size / 2 - UNIT_TYPES[e.kind].radius;
+        if (d > t.range || d >= bestD || !this.visibleTo(sh.owner, e.x, e.z)) continue;
+        best = e;
+        bestD = d;
+      }
+      if (!best) {
+        this.tcArrowCooldown.set(sh.id, 0);
+        continue;
+      }
+      const ts = this.stats(best.owner, best.kind);
+      const dmg = Math.max(1, t.damage - ts.pierceArmor) * this.tuning.damage;
+      const d = Math.hypot(best.x - cx, best.z - cz) || 1;
+      const ux = (best.x - cx) / d;
+      const uz = (best.z - cz) / d;
+      for (let i = 0; i < n; i++) {
+        // Pilarna kommer ut ur väggen mot målet, lite utspridda längs väggen.
+        const side = (i - (n - 1) / 2) * 0.35;
+        const x = cx + ux * (sh.size / 2) - uz * side;
+        const z = cz + uz * (sh.size / 2) + ux * side;
+        this.projectiles.push({
+          id: this.nextId++, owner: sh.owner, x, z, px: x, pz: z, fromX: x, fromZ: z,
+          targetId: best.id, damage: dmg, speed: TC_ARROW_SPEED, shooter: 'archer', shooterId: -1,
+        });
+      }
+      this.tcArrowCooldown.set(sh.id, t.reload);
     }
   }
 

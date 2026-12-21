@@ -1,4 +1,5 @@
-// Ovanför varje eget skydd (stadshus, torn) med enheter inne: en knapp med antalet. Tryck = släpp ut alla.
+// Ovanför varje eget skydd (stadshus, torn) med enheter inne: en knapp med antalet (och stadshusets pilar
+// per salva). Tryck = släpp ut alla.
 
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
@@ -30,7 +31,9 @@ export class ShelterButtons {
         el = this.create(sh.id);
         this.buttons.set(sh.id, el);
       }
-      const text = `🛖 ${n} ⬆`;
+      // Stadshuset: antal pilar per salva (en per villager inne, upp till taket).
+      const arrows = w.tcArrows(sh.id);
+      const text = arrows > 0 ? `🛖 ${n} · 🏹 ${arrows} ⬆` : `🛖 ${n} ⬆`;
       if (el.textContent !== text) el.textContent = text;
       const cx = sh.tx + sh.size / 2;
       const cz = sh.tz + sh.size / 2;

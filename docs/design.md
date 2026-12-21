@@ -38,7 +38,8 @@ Fem styrsystem finns och väljs i kontrollpanelen: Två fingrar (direkt), Kantsc
   - Synvidd: villager 4, soldat 6, spejare 8, stadshus och torn 8, andra byggnader 3, får 3. Synen styr förföljelsen och **krigsdimman** (se "Krigsdimma och utforskning").
 - **🎥 Följ** (soldatfältet): kameran glider mjukt efter de markerade enheternas mittpunkt (mjukhet är en inställning). Följet slutar när man panorerar själv (två fingrar, kantscroll, tangentbord), trycker på knappen igen eller när alla följda enheter är döda.
 - **Riv byggnad:** tryck på en egen byggnad → den markeras (vit ram på marken) och fältet visar 🗑️ Riv · Avmarkera. Två tryck på Riv (första gör knappen röd, inom 2 s; går att stänga av). Ofärdig byggnad = som avbryt (allt tillbaka). Färdig = försvinner utan återbetalning, folk inne släpps ut, marken blir fri.
-- **Sök skydd** (villagers, 🛖 i fältet): villagers springer till närmaste egna skydd med plats och går in – osynliga och osårbara. Skydd: stadshuset (15 platser) och färdiga torn (5). Fullt → nästa skydd med plats. Ovanför ett skydd med folk inne visas "🛖 n ⬆"; tryck = alla kommer ut. Senare: skydd skjuter fler pilar per enhet inne (som i AoE2), stadsklocka för alla villagers på en gång.
+- **Sök skydd** (villagers, 🛖 i fältet): villagers springer till närmaste egna skydd med plats och går in – osynliga och osårbara. Skydd: stadshuset (15 platser) och färdiga torn (5). Fullt → nästa skydd med plats. Ovanför ett skydd med folk inne visas "🛖 n ⬆"; tryck = alla kommer ut. Senare: stadsklocka för alla villagers på en gång, pilar från torn.
+- **Stadshuset skjuter pilar med villagers inne** (ägarens önskan, som i AoE2): **en pil per villager** som söker skydd i stadshuset, **högst 5 pilar** per salva. Stadshuset rymmer 15. Villagers utöver de fem skyddas bara och ger ingen extra skada. Ingen inne = inga pilar (AoE2 har en pil utan någon inne; går att slå på). Salvan går mot närmaste synliga fiende inom räckhåll (inte djur eller träningsdockor), alla pilar mot samma mål. Värden som AoE2 DE: 5 skada per pil (minus målets pilrustning), räckvidd 6 rutor från väggen, en salva var 2:a s. Knappen ovanför stadshuset visar "🛖 10 · 🏹 5" (antal inne · pilar per salva). Gäller båda spelarna. Inställningar i ⚙ Stadshus: tak, pilar utan någon inne, skada, räckvidd, tid mellan salvorna.
 - **Avbryt bygge**: en liten ✕ svävar ovanför varje egen byggnad som inte är färdig. Tryck = bygget försvinner, marken blir fri och villagers som byggde går vidare till nästa bygge i kön. Valfritt skydd: två tryck (första gör knappen röd). Återbetalning av resurser när ekonomin finns (M2, förslag: 100 % som i AoE2).
 - **Åtgärdsfältet sitter i nedre vänstra hörnet** (det satt mitt på vänsterkanten och skymde synen). Byggmenyn öppnas som en rad precis ovanför fältet; håll på Ekonomi/Militär och dra till byggnaden fungerar som förut. 🔨 (bekräfta placering) sitter nere till höger. Korshårsläget behåller den gamla placeringen.
 - **Bygga:** spökbyggnaden börjar mitt på skärmen. Tryck där den ska stå, eller dra den med ett finger (den ritas en bit ovanför fingret) och bekräfta med 🔨.
@@ -186,7 +187,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
   - jakt och får,
   - indikator för lediga villagers (tryck = hoppa dit),
   - marknad (handel),
-  - skydd som skjuter pilar.
+  - ✅ stadshuset skjuter pilar med villagers inne (se *Sök skydd*) · kvar: torn.
 - **Lagfärger** får inte krocka med resursfärgerna. Prototypen använder blå och lila.
 - Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
 

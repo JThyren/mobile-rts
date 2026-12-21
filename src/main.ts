@@ -567,6 +567,11 @@ function frame(): void {
   world.relicTuning.autoDeliver = settings.relicAutoDeliver;
   world.siegeTuning.splash = settings.siegeSplash;
   world.siegeTuning.friendlyFire = settings.siegeFriendlyFire;
+  world.tcArrowTuning.max = settings.tcArrowsMax;
+  world.tcArrowTuning.base = settings.tcArrowsBase;
+  world.tcArrowTuning.damage = settings.tcArrowDamage;
+  world.tcArrowTuning.range = settings.tcArrowRange;
+  world.tcArrowTuning.reload = settings.tcArrowReload;
   world.cheats = settings.gameMode === 'test'
     ? { resources: settings.testResources, instant: settings.testInstant, build: settings.testBuild, noReqs: settings.testNoReqs }
     : null;

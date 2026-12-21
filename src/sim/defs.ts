@@ -514,6 +514,15 @@ export interface BuildingDef {
 
 /** Stadshusets (TC) skyddsplatser. */
 export const TOWN_CENTER_GARRISON = 15;
+/**
+ * Stadshusets pilar (som i AoE2): en pil per villager som söker skydd inne, högst TC_ARROWS_MAX.
+ * Villagers utöver taket skyddas bara. Skada, räckvidd (rutor från väggen) och omladdning som AoE2 DE.
+ */
+export const TC_ARROWS_MAX = 5;
+export const TC_ARROW_DAMAGE = 5;
+export const TC_ARROW_RANGE = 6;
+export const TC_ARROW_RELOAD = 2;
+export const TC_ARROW_SPEED = 9;
 
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Kostnader som i AoE2.
