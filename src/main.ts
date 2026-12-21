@@ -557,6 +557,7 @@ function frame(): void {
   tu.train = settings.tempoTrain;
   world.autoReseed[0] = settings.farmAutoReseed;
   world.farmSpread[0] = settings.farmSpread;
+  world.autoBuildRadius = settings.autoBuildRadius;
   if (world.mode !== 'battle') world.reveal[0] = settings.revealMap as RevealMode;
   world.animalTuning.carcassDecay = settings.carcassDecay;
   world.animalTuning.deerScare = settings.deerScareRadius;
@@ -574,6 +575,11 @@ function frame(): void {
   world.tcArrowTuning.damage = settings.tcArrowDamage;
   world.tcArrowTuning.range = settings.tcArrowRange;
   world.tcArrowTuning.reload = settings.tcArrowReload;
+  world.towerArrowTuning.max = settings.towerArrowsMax;
+  world.towerArrowTuning.base = settings.towerArrowsBase;
+  world.towerArrowTuning.damage = settings.towerArrowDamage;
+  world.towerArrowTuning.range = settings.towerArrowRange;
+  world.towerArrowTuning.reload = settings.towerArrowReload;
   world.cheats = settings.gameMode === 'test'
     ? { resources: settings.testResources, instant: settings.testInstant, build: settings.testBuild, noReqs: settings.testNoReqs }
     : null;

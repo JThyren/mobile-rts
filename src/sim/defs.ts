@@ -517,14 +517,25 @@ export const TOWN_CENTER_GARRISON = 15;
 /** Närstrid: sekunder från att slaget börjar tills skadan landar (slaget fullföljs även om målet går undan). */
 export const MELEE_STRIKE_DELAY = 0.2;
 /**
- * Stadshusets pilar (som i AoE2): en pil per villager som söker skydd inne, högst TC_ARROWS_MAX.
- * Villagers utöver taket skyddas bara. Skada, räckvidd (rutor från väggen) och omladdning som AoE2 DE.
+ * Stadshusets pilar (som i AoE2): en pil per villager som söker skydd inne, högst TC_ARROWS_MAX (10 som i AoE2).
+ * Villagers utöver taket skyddas bara. Ingen minsta räckvidd – skjuter även på fiender ända intill väggen.
+ * Skadan skalas inte ner av stridstempot, så att fiender inte kan stå kvar under stadshuset.
  */
-export const TC_ARROWS_MAX = 5;
-export const TC_ARROW_DAMAGE = 5;
+export const TC_ARROWS_MAX = 10;
+export const TC_ARROW_DAMAGE = 8;
 export const TC_ARROW_RANGE = 6;
 export const TC_ARROW_RELOAD = 2;
 export const TC_ARROW_SPEED = 9;
+/**
+ * Tornets pilar (som AoE2:s vakttorn, men utan minsta räckvidd – ägarens önskan).
+ * Skjuter 1 pil även utan någon inne, plus en pil per villager inne upp till TOWER_ARROWS_MAX.
+ * Får smedjans piluppgraderingar (fjäderpilar och pansarpilar: +1 skada och +1 räckvidd per nivå).
+ */
+export const TOWER_ARROWS_BASE = 1;
+export const TOWER_ARROWS_MAX = 5;
+export const TOWER_ARROW_DAMAGE = 8;
+export const TOWER_ARROW_RANGE = 8;
+export const TOWER_ARROW_RELOAD = 2;
 
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Kostnader som i AoE2.
@@ -539,7 +550,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
   stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
   blacksmith: { name: 'Smedja', category: 'eco', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 }, age: 'feudal' },
-  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 35, stone: 125 }, sight: 8, age: 'feudal' },
+  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 35, stone: 125 }, sight: 10, age: 'feudal' },
   // Klostret (som i AoE2 DE: 175 trä, borgtiden). Munkar tränas här och relikerna ställs in här.
   // Fler stadshus i borgtiden, som i AoE2 DE (275 trä + 100 sten; byggtid ~1/3 av AoE2:s 150 s).
   townCenter: { name: 'Stadshus', category: 'eco', size: 4, buildTime: 50, icon: '🏛️', cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
@@ -661,6 +672,8 @@ export const NODE_TYPES: Record<NodeKind, { resource: ResourceKind; amount: numb
 
 /** Tar en fyndighet slut letar villagern efter en likadan inom så här många rutor. */
 export const RETASK_RADIUS = 7;
+/** När en villager byggt klart en byggnad fortsätter den automatiskt på närmaste ofärdiga bygge inom så här många rutor. */
+export const AUTO_BUILD_RADIUS = 10;
 /**
  * Smart auto-samlingsplats (stadshus): nya villagers letar fyndigheter av vald resurs inom så här
  * många rutor från stadshuset, och hoppar över fyndigheter med en synlig fiendesoldat inom AUTO_RALLY_DANGER.

@@ -160,6 +160,7 @@ export const SETTINGS = [
   { key: 'ghostSnap', section: 'Byggande', label: 'Snäpp till närmaste lediga plats', type: 'toggle', default: true, help: 'Hamnar spökbyggnaden där den inte får stå (i skogen, på en annan byggnad) flyttas den till närmaste plats där den får stå. Avlämningsbyggnader (sågverk, gruvläger, kvarn) dras helst mot sin resurs.' },
   { key: 'ghostSnapRadius', section: 'Byggande', label: 'Snäpp: sök inom', type: 'range', min: 1, max: 8, step: 1, default: 4, unit: 'rutor' },
   { key: 'farmSpread', section: 'Byggande', label: 'Åkrar i rad: en villager stannar per åker', type: 'toggle', default: true, help: 'Placerar du flera åkrar med flera villagers markerade bygger alla den första tillsammans. En stannar och odlar den, resten går vidare till nästa åker. Blir det villagers över står de lediga när alla åkrar är byggda.' },
+  { key: 'autoBuildRadius', section: 'Byggande', label: 'Fortsätt bygga nästa ofärdiga bygge inom', type: 'range', min: 0, max: 20, step: 1, default: 10, unit: 'rutor', help: 'När en villager byggt klart en byggnad fortsätter den automatiskt på närmaste egna ofärdiga bygge inom så här många rutor (som i AoE2). 0 = av.' },
   { key: 'leftThumbPlace', section: 'Byggande', label: 'Vänster tumme placerar vid korshåret', type: 'toggle', default: true, help: 'Korshårslägena: medan du placerar en byggnad placerar ett tryck var som helst på vänstra halvan byggnaden där korshåret är (som högra tummen). Trycket får vara långsamt och glida lite – det blir ingen box.' },
   { key: 'leftThumbPlaceMove', section: 'Byggande', label: 'Vänster tumme: får glida', type: 'range', min: 10, max: 80, step: 5, default: 40, unit: 'px', help: 'Glider tummen längre än så räknas det inte som ett tryck (ingen placering).' },
   { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
@@ -181,11 +182,16 @@ export const SETTINGS = [
   // --- Stadshus ---
   { key: 'farmAutoReseed', section: 'Stadshus', label: 'Så om åkrar automatiskt', type: 'toggle', default: true, help: 'När en åker är slut sås den om för 60 trä och bonden bygger upp den igen (som i AoE2 DE). Räcker inte träet, eller är detta av, försvinner åkern.' },
   { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
-  { key: 'tcArrowsMax', section: 'Stadshus', label: 'Pilar: högst så många per salva', type: 'range', min: 0, max: 15, step: 1, default: 5, help: 'Stadshuset skjuter en pil per villager som söker skydd inne (som i AoE2), upp till så här många. Villagers utöver taket skyddas bara. 0 = stadshuset skjuter aldrig.' },
-  { key: 'tcArrowsBase', section: 'Stadshus', label: 'Pilar: utan någon inne', type: 'range', min: 0, max: 3, step: 1, default: 0, help: 'Pilar per salva även när ingen är inne (AoE2 har en). Räknas in i taket.' },
-  { key: 'tcArrowDamage', section: 'Stadshus', label: 'Pilar: skada per pil', type: 'range', min: 1, max: 12, step: 1, default: 5, help: 'Före målets pilrustning. AoE2: 5.' },
-  { key: 'tcArrowRange', section: 'Stadshus', label: 'Pilar: räckvidd', type: 'range', min: 3, max: 10, step: 0.5, default: 6, unit: 'rutor', help: 'Räknat från stadshusets vägg. AoE2: 6.' },
+  { key: 'tcArrowsMax', section: 'Stadshus', label: 'Pilar: högst så många per salva', type: 'range', min: 0, max: 15, step: 1, default: 10, help: 'Stadshuset skjuter en pil per villager som söker skydd inne (som i AoE2), upp till så här många. Villagers utöver taket skyddas bara. 0 = stadshuset skjuter aldrig.' },
+  { key: 'tcArrowsBase', section: 'Stadshus', label: 'Pilar: utan någon inne', type: 'range', min: 0, max: 3, step: 1, default: 0, help: 'Pilar per salva även när ingen är inne. Räknas in i taket.' },
+  { key: 'tcArrowDamage', section: 'Stadshus', label: 'Pilar: skada per pil', type: 'range', min: 1, max: 20, step: 1, default: 8, help: 'Före målets pilrustning (skalas inte ner av stridstempot). Ingen minsta räckvidd.' },
+  { key: 'tcArrowRange', section: 'Stadshus', label: 'Pilar: räckvidd', type: 'range', min: 3, max: 10, step: 0.5, default: 6, unit: 'rutor', help: 'Räknat från stadshusets vägg (ingen minsta räckvidd). AoE2: 6.' },
   { key: 'tcArrowReload', section: 'Stadshus', label: 'Pilar: tid mellan salvorna', type: 'range', min: 0.5, max: 4, step: 0.1, default: 2, unit: 's', help: 'AoE2: 2 s.' },
+  { key: 'towerArrowsMax', section: 'Stadshus', label: 'Torn: högst så många pilar per salva', type: 'range', min: 0, max: 10, step: 1, default: 5, help: 'Färdiga torn skjuter även utan någon inne, plus en pil per villager inne upp till taket. 0 = torn skjuter aldrig.' },
+  { key: 'towerArrowsBase', section: 'Stadshus', label: 'Torn: pilar utan någon inne', type: 'range', min: 0, max: 3, step: 1, default: 1, help: 'Pilar per salva från ett tomt torn (som i AoE2: 1). Räknas in i taket.' },
+  { key: 'towerArrowDamage', section: 'Stadshus', label: 'Torn: skada per pil', type: 'range', min: 1, max: 20, step: 1, default: 8, help: 'Före målets pilrustning och smedjans piluppgraderingar (skalas inte ner av stridstempot). Ingen minsta räckvidd.' },
+  { key: 'towerArrowRange', section: 'Stadshus', label: 'Torn: räckvidd', type: 'range', min: 4, max: 12, step: 0.5, default: 8, unit: 'rutor', help: 'Räknat från tornets vägg, före smedjans piluppgraderingar (ingen minsta räckvidd). AoE2: 8.' },
+  { key: 'towerArrowReload', section: 'Stadshus', label: 'Torn: tid mellan salvorna', type: 'range', min: 0.5, max: 4, step: 0.1, default: 2, unit: 's', help: 'AoE2: 2 s.' },
   { key: 'tcCardSize', section: 'Stadshus', label: 'TC-kortets storlek', type: 'range', min: 44, max: 90, step: 2, default: 62, unit: 'px', help: 'Gäller också knappen för lediga villagers bredvid.' },
   { key: 'idleButton', section: 'Stadshus', label: 'Knapp för lediga villagers', type: 'toggle', default: true, help: 'Bredvid TC-kortet. Tryck = nästa lediga villager och kameran dit, håll inne = alla lediga. Siffran visar hur många som står still.' },
   { key: 'autoScoutStart', section: 'Stadshus', label: 'Autospana med första spejaren', type: 'toggle', default: false, help: 'Spejaren du börjar med går själv runt och utforskar kartan från start, närmast basen först. En egen order stänger av det. Knappen 🧭 Autospana på markerad spejare slår på det igen.' },
@@ -333,10 +339,12 @@ const STORAGE_KEY = 'mobile-rts.settings.v1';
  * Sparade inställningar har ett versionsnummer. När ett standardvärde ändras med flit läggs
  * inställningen här, så att den återställs en gång hos den som har en äldre sparning.
  */
-const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 3;
 const RESET_AT_VERSION: Record<number, string[]> = {
   // Vänster tumme ger order igen (box-ytans tryck).
   2: ['padTapAction'],
+  // Stadshuset gör mer skada och skjuter upp till 10 pilar (som i AoE2).
+  3: ['tcArrowsMax', 'tcArrowDamage'],
 };
 
 function defaults(): Settings {

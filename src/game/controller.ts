@@ -579,10 +579,13 @@ export class Controller {
       // Vad villagers gör: t.ex. "5 villagers – 🪵 2 · 🍖 2 · 🪙 1".
       const jobs = new Map<string, number>();
       for (const u of units) {
-        if (u.kind === 'villager' && (u.order.type === 'farm' || u.order.type === 'hunt')) jobs.set(RESOURCES.food.icon, (jobs.get(RESOURCES.food.icon) ?? 0) + 1);
-        if (u.kind !== 'villager' || u.order.type !== 'gather') continue;
-        const n = this.world.nodes[u.order.nodeId];
-        if (n) jobs.set(RESOURCES[n.resource].icon, (jobs.get(RESOURCES[n.resource].icon) ?? 0) + 1);
+        if (u.kind !== 'villager') continue;
+        if (u.order.type === 'shelter') jobs.set('🛖', (jobs.get('🛖') ?? 0) + 1);
+        else if (u.order.type === 'farm' || u.order.type === 'hunt') jobs.set(RESOURCES.food.icon, (jobs.get(RESOURCES.food.icon) ?? 0) + 1);
+        else if (u.order.type === 'gather') {
+          const n = this.world.nodes[u.order.nodeId];
+          if (n) jobs.set(RESOURCES[n.resource].icon, (jobs.get(RESOURCES[n.resource].icon) ?? 0) + 1);
+        }
       }
       const what = [...jobs].map(([icon, c]) => `${icon} ${c}`).join(' · ');
       parts.push(`${v} villager${v === 1 ? '' : 's'}${what ? ` – ${what}` : ''}`);
@@ -669,14 +672,17 @@ export class Controller {
     if (relicCtx) return relicCtx;
 
     this.rig.crosshairGroundPoint(this.hit);
+    const hasVill = units.some((u) => u.kind === 'villager');
+    const groundWork = hasVill ? this.ownWorkBuildingAt(this.hit.x, this.hit.z) : undefined;
     const ct = this.structureTileAt(cx, cy) ?? { tx: Math.floor(this.hit.x), tz: Math.floor(this.hit.z) };
-    const b = this.world.buildingAtTile(ct.tx, ct.tz);
-    const deliver = this.deliverContext(b, units);
+    const topB = this.world.buildingAtTile(ct.tx, ct.tz);
+    const deliver = this.deliverContext(topB, units);
     if (deliver) return deliver;
-    if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
+    const b = groundWork ?? topB;
+    if (b && b.owner === PLAYER && b.progress < 1 && hasVill) {
       return { kind: 'build', icon: '🔨', label: 'Bygg', buildingId: b.id };
     }
-    if (b && b.owner === PLAYER && b.kind === 'farm' && units.some((u) => u.kind === 'villager')) {
+    if (b && b.owner === PLAYER && b.kind === 'farm' && hasVill) {
       return { kind: 'farm', icon: '🌾', label: 'Odla', buildingId: b.id };
     }
     if (units.some((u) => u.kind === 'villager')) {
@@ -804,11 +810,15 @@ export class Controller {
    * en markerad byggnad är en åker en samlingsplats.
    */
   private tapSelectBuilding(sx: number, sy: number, prefix: string): boolean {
+    const units = this.selectedUnits();
+    const vill = units.some((u) => u.kind === 'villager');
+    if (vill) {
+      const g = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+      if (g && this.ownWorkBuildingAt(g.x, g.z)) return false;
+    }
     const t = this.structureTileAt(sx, sy);
     if (!t) return false;
     const { tx, tz } = t;
-    const units = this.selectedUnits();
-    const vill = units.some((u) => u.kind === 'villager');
     const b = this.world.buildingAtTile(tx, tz);
     if (b && b.owner === PLAYER) {
       if (b.kind === 'farm' && (units.length > 0 || this.rallyProducer())) return false;
@@ -916,6 +926,8 @@ export class Controller {
       this.lastTap = 'hämta relik';
       return;
     }
+    const hasVill = units0.some((u) => u.kind === 'villager');
+    const groundWork = hasVill ? this.ownWorkBuildingAt(ground.x, ground.z) : undefined;
     const tile = this.structureTileAt(sx, sy) ?? { tx: Math.floor(ground.x), tz: Math.floor(ground.z) };
     const tapped = this.world.buildingAtTile(tile.tx, tile.tz);
     // Munk med relik: tryck på eget kloster = ställ in reliken (i stället för att markera klostret).
@@ -927,10 +939,12 @@ export class Controller {
     }
     // Åkrar går att gå över: med enheter markerade gäller trycket enheterna (odla / gå dit), inte markering.
     // Åkrar går också att rallya till från en markerad byggnad.
+    // Ligger en egen åker eller ett ofärdigt bygge direkt på marken under fingret med villagers markerade
+    // ska ett tak framför (t.ex. stadshuset eller kvarnen) inte stjäla trycket.
     const farmForUnits = tapped?.kind === 'farm' && (units0.length > 0 || this.rallyProducer() !== undefined);
     // Korshårsläget (inställning): byggnader markeras bara med korshåret, trycket gäller då marken.
-    const pick = !this.onlyCrosshairSelect;
-    if (pick && tapped && tapped.owner === PLAYER && !farmForUnits && !(tapped.progress < 1 && units0.some((u) => u.kind === 'villager'))) {
+    const pick = !this.onlyCrosshairSelect && !groundWork;
+    if (pick && tapped && tapped.owner === PLAYER && !farmForUnits && !(tapped.progress < 1 && hasVill)) {
       // Tryck på egen byggnad markerar den (utom när villagers ska bygga på den).
       this.selectBuilding(tapped.id);
       this.lastTap = `markera ${BUILDING_TYPES[tapped.kind].name.toLowerCase()}`;
@@ -960,7 +974,8 @@ export class Controller {
       return;
     }
     const units = this.selectedUnits();
-    const b = this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
+    const tappedWork = tapped && tapped.owner === PLAYER && (tapped.progress < 1 || tapped.kind === 'farm') ? tapped : undefined;
+    const b = groundWork ?? tappedWork ?? this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
       this.executeAt({ kind: 'build', icon: '', label: '', buildingId: b.id }, ground.x, ground.z);
       this.lastTap = 'bygg';
@@ -1064,9 +1079,25 @@ export class Controller {
     if (ids.length) this.issue({ type: 'seekShelter', unitIds: ids });
   }
 
-  /** Släpper ut alla ur ett skydd. */
+  /** Springer någon markerad villager mot ett skydd just nu? */
+  villagersSeekingShelter(): boolean {
+    return this.selectedUnits().some((u) => u.kind === 'villager' && u.order.type === 'shelter');
+  }
+
+  /** Skickar markerade villagers som söker skydd tillbaka till sina senaste arbeten. */
+  backToWork(): void {
+    const ids = this.selectedUnits().filter((u) => u.kind === 'villager' && (u.order.type === 'shelter' || u.savedWork !== null)).map((u) => u.id);
+    if (ids.length) this.issue({ type: 'backToWork', unitIds: ids });
+  }
+
+  /** Släpper ut alla ur ett skydd (utan att återgå till arbetet). */
   ungarrison(shelterId: number): void {
     this.issue({ type: 'ungarrison', unitIds: [], shelterId });
+  }
+
+  /** Släpper ut alla ur ett skydd och skickar tillbaka dem till sina senaste arbeten. */
+  ungarrisonToWork(shelterId: number): void {
+    this.issue({ type: 'backToWork', unitIds: [], shelterId });
   }
 
   // ---------- Byggande ----------
@@ -1406,16 +1437,28 @@ export class Controller {
     return this.rig.worldToScreen(u.x, y, u.z);
   }
 
+  /** Eget ofärdigt bygge eller egen åker direkt på markrutan (x, z). */
+  private ownWorkBuildingAt(x: number, z: number): Building | undefined {
+    const b = this.world.buildingAtTile(Math.floor(x), Math.floor(z));
+    return b && b.owner === PLAYER && (b.progress < 1 || b.kind === 'farm') ? b : undefined;
+  }
+
   /**
-   * Hur nära en egen enhet ett tryck måste landa för att markera den. Ligger en egen byggnad eller ett
-   * stadshus under trycket måste man träffa enheten nästan exakt – annars markeras byggnaden (villagers
-   * som står vid stadshuset ska inte "stjäla" trycket på stadshuset).
+   * Hur nära en egen enhet ett tryck måste landa för att markera den. Ligger en egen byggnad, ett
+   * ofärdigt bygge (även en ofärdig åker) eller ett stadshus under trycket måste man träffa enheten
+   * nästan exakt – annars gäller trycket byggnaden/bygget (villagers som står bredvid stjäl inte trycket).
    */
   private unitTapRadius(sx: number, sy: number, radius: number): number {
+    if (this.selectedUnits().some((u) => u.kind === 'villager')) {
+      const g = this.rig.screenToGround(sx, sy, new THREE.Vector3());
+      const gb = g ? this.world.buildingAtTile(Math.floor(g.x), Math.floor(g.z)) : undefined;
+      if (gb && gb.owner === PLAYER && gb.progress < 1) return Math.min(radius, UNIT_ON_BUILDING_TAP_PX);
+    }
     const t = this.structureTileAt(sx, sy, 0);
     if (!t) return radius;
     const b = this.world.buildingAtTile(t.tx, t.tz) ?? this.world.townCenterAtTile(t.tx, t.tz);
-    return b && b.owner === PLAYER && b.kind !== 'farm' ? Math.min(radius, UNIT_ON_BUILDING_TAP_PX) : radius;
+    const unfinishedFarm = b && 'progress' in b && b.progress < 1;
+    return b && b.owner === PLAYER && (b.kind !== 'farm' || unfinishedFarm) ? Math.min(radius, UNIT_ON_BUILDING_TAP_PX) : radius;
   }
 
   /**

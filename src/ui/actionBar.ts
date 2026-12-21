@@ -161,8 +161,10 @@ export class ActionBar {
       this.page = null;
     }
     // Antal klara uppgraderingar ingår: en linjeuppgradering byter knappen (långsvärdsman i stället för svärdsman).
-    // Portens lås byter knappen (🔒 Lås / 🔓 Öppna).
-    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${this.ctrl.building()?.locked ? 'låst' : ''}`;
+    // Portens lås byter knappen (🔒 Lås / 🔓 Öppna). Söker villagern skydd byts Skydd mot Tillbaka till arbete.
+    const seeking = mode === 'villager' && this.ctrl.villagersSeekingShelter();
+    const shelterWork = !!p && this.ctrl.world_().shelterHasWork(p.id);
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -192,6 +194,10 @@ export class ActionBar {
       const id = b.dataset.id;
       if (id === 'auto') {
         b.classList.toggle('on', !!p && this.ctrl.world_().queueOf(p.id).auto);
+        continue;
+      }
+      if (id === 'backToWork') {
+        b.classList.add('on');
         continue;
       }
       const on =
@@ -341,7 +347,9 @@ export class ActionBar {
         return [
           grid ? { icon: '🏠', label: 'Ekonomi', action: () => this.setPage('eco') } : { icon: '🏠', label: 'Ekonomi', category: 'eco' },
           grid ? { icon: '🛡️', label: 'Militär', action: () => this.setPage('mil') } : { icon: '🛡️', label: 'Militär', category: 'mil' },
-          { icon: '🛖', label: 'Skydd', action: () => this.ctrl.seekShelter() },
+          this.ctrl.villagersSeekingShelter()
+            ? { id: 'backToWork', icon: '⚒️', label: 'Tillbaka till arbete', action: () => this.ctrl.backToWork() }
+            : { id: 'shelter', icon: '🛖', label: 'Skydd', action: () => this.ctrl.seekShelter() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           deselect,
         ];
@@ -389,8 +397,11 @@ export class ActionBar {
             for (const r of TRADEABLES) out.push({ id: `buy:${r}`, icon: RESOURCES[r].icon, label: 'Köp', cost: {}, action: () => this.ctrl.trade(r, 'buy') });
           }
         }
-        // Enheter inne (stadshus, torn): släpp ut dem (som AoE2:s knapp i stadshuset).
+        // Enheter inne (stadshus, torn): tillbaka till arbetet (återupptar senaste jobbet) och släpp ut.
         if (p && this.ctrl.world_().garrisoned(p.id).length > 0) {
+          if (this.ctrl.world_().shelterHasWork(p.id)) {
+            out.push({ id: 'backToWork', icon: '⚒️', label: 'Tillbaka till arbete', action: () => this.ctrl.ungarrisonToWork(p.id) });
+          }
           out.push({ id: 'ungarrison', icon: '⬆️', label: 'Släpp ut', action: () => this.ctrl.ungarrison(p.id) });
         }
         if (p?.kind === 'townCenter' && p.done) {

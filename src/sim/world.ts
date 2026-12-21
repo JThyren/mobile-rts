@@ -9,7 +9,8 @@ import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
   MELEE_STRIKE_DELAY, TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED,
-  NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
+  TOWER_ARROWS_BASE, TOWER_ARROWS_MAX, TOWER_ARROW_DAMAGE, TOWER_ARROW_RANGE, TOWER_ARROW_RELOAD,
+  NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_BUILD_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, TEST_STOCK, unitStats, upgradedKind, baseKind,
@@ -68,6 +69,8 @@ export interface Unit {
   isBuilding: boolean;
   /** Skyddet (Shelter.id) enheten sitter i, annars null. Då syns den inte och kan inte skadas. */
   garrisonedIn: number | null;
+  /** Senaste arbetet som villagern höll på med innan den sökte skydd (för "Tillbaka till arbete"). */
+  savedWork: { order: Order; queue: Order[] } | null;
   /** Vad villagern bär och hur mycket (0 = tomhänt). */
   carryKind: ResourceKind | null;
   carry: number;
@@ -206,9 +209,10 @@ export interface Projectile {
   z: number;
   px: number;
   pz: number;
-  /** Höjd när den sköts (för renderingen). */
+  /** Var projektilen sköts ifrån (för renderingens båge). fromY = höjd över marken (stadshus/torn). */
   fromX: number;
   fromZ: number;
+  fromY?: number;
   targetId: number;
   damage: number;
   speed: number;
@@ -279,6 +283,8 @@ export type Command =
   | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'seekShelter'; unitIds: number[] }
   | { type: 'ungarrison'; unitIds: number[]; shelterId: number }
+  /** Skicka tillbaka villagers som söker skydd (eller sitter i ett skydd) till sina senaste arbeten. */
+  | { type: 'backToWork'; unitIds: number[]; shelterId?: number }
   | { type: 'gather'; unitIds: number[]; nodeId: number; queue?: boolean }
   | { type: 'setStance'; unitIds: number[]; stance: Stance }
   | { type: 'deleteBuilding'; unitIds: number[]; buildingId: number }
@@ -425,7 +431,9 @@ export class World {
   meleeTuning = { strikeDelay: MELEE_STRIKE_DELAY, stick: true };
   /** Stadshusets pilar: en pil per villager inne (perVillager), högst max, plus base utan någon inne. */
   tcArrowTuning = { base: 0, perVillager: 1, max: TC_ARROWS_MAX, damage: TC_ARROW_DAMAGE, range: TC_ARROW_RANGE, reload: TC_ARROW_RELOAD };
-  /** Omladdning kvar per stadshus (skyddets id). */
+  /** Tornets pilar: skjuter base (1) även tomt, plus en pil per villager inne upp till max. */
+  towerArrowTuning = { base: TOWER_ARROWS_BASE, perVillager: 1, max: TOWER_ARROWS_MAX, damage: TOWER_ARROW_DAMAGE, range: TOWER_ARROW_RANGE, reload: TOWER_ARROW_RELOAD };
+  /** Omladdning kvar per stadshus och torn (skyddets id). */
   private tcArrowCooldown = new Map<number, number>();
   /** Tempo (se Tuning). */
   tuning: Tuning = { ...DEFAULT_TUNING };
@@ -438,6 +446,8 @@ export class World {
    * resten går vidare till nästa åker i kön. Blir det villagers över står de lediga.
    */
   farmSpread: boolean[] = [true, true];
+  /** Efter ett färdigt bygge fortsätter villagern automatiskt till närmaste ofärdiga bygge inom denna radie (0 = av). */
+  autoBuildRadius = AUTO_BUILD_RADIUS;
   /** Djurens inställningar (se AnimalTuning). */
   animalTuning: AnimalTuning = { deerScare: DEER_SCARE_RADIUS, carcassDecay: CARCASS_DECAY };
   /** Fälla träd: hugg som behövs och sekunder per hugg (inställningar). */
@@ -772,6 +782,11 @@ export class World {
     return this.units.filter((u) => u.garrisonedIn === shelterId);
   }
 
+  /** Har någon enhet inne i skyddet ett sparat arbete att återgå till? */
+  shelterHasWork(shelterId: number): boolean {
+    return this.units.some((u) => u.garrisonedIn === shelterId && u.savedWork !== null);
+  }
+
   /** Fyndighet som finns kvar på rutan. */
   nodeAt(tx: number, tz: number): ResourceNode | undefined {
     if (tx < 0 || tz < 0 || tx >= this.map.size || tz >= this.map.size) return undefined;
@@ -873,6 +888,7 @@ export class World {
       .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null && u.owner !== GAIA && !u.carcass && u.hp > 0);
     const unitless =
       cmd.type === 'place' || cmd.type === 'placeWall' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' || cmd.type === 'lockGate' ||
+      (cmd.type === 'backToWork' && cmd.shelterId !== undefined) ||
       cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade' ||
       cmd.type === 'setAuto' || cmd.type === 'setAutoRally';
     if (units.length === 0 && !unitless) return;
@@ -959,6 +975,7 @@ export class World {
         for (const u of units) {
           u.queue = [];
           u.resume = null;
+          u.savedWork = null;
           u.order = { type: 'idle' };
           u.path = [];
         }
@@ -1021,11 +1038,23 @@ export class World {
       case 'seekShelter':
         for (const u of units) {
           const sh = this.nearestShelterWithRoom(u);
-          if (sh) this.setOrder(u, { type: 'shelter', shelterId: sh.id }, false);
+          if (!sh) continue;
+          // Spara senaste arbetet så att "Tillbaka till arbete" kan återuppta det (skriv inte över om den redan söker skydd).
+          if (u.order.type !== 'shelter') u.savedWork = this.snapshotWork(u);
+          this.setOrder(u, { type: 'shelter', shelterId: sh.id }, false, true);
         }
         break;
       case 'ungarrison':
         this.ungarrison(cmd.shelterId);
+        break;
+      case 'backToWork':
+        if (cmd.shelterId !== undefined) {
+          this.releaseFromShelter(cmd.shelterId, true);
+        } else {
+          for (const u of units) {
+            if (u.order.type === 'shelter' || u.savedWork !== null) this.resumeSavedWork(u);
+          }
+        }
         break;
       case 'setStance':
         for (const u of units) if (UNIT_TYPES[u.kind].aggro > 0) u.stance = cmd.stance;
@@ -1281,7 +1310,7 @@ export class World {
     const u: Unit = {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
       hp: this.stats(owner, kind).hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
-      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, garrisonedIn: null,
+      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, garrisonedIn: null, savedWork: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
       carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
     };
@@ -1355,6 +1384,13 @@ export class World {
     for (const u of this.units) {
       u.queue = u.queue.filter((o) => !isThis(o));
       if (u.resume && isThis(u.resume)) u.resume = null;
+      if (u.savedWork) {
+        u.savedWork.queue = u.savedWork.queue.filter((o) => !isThis(o));
+        if (isThis(u.savedWork.order)) {
+          const next = u.savedWork.queue.shift();
+          u.savedWork = next ? { order: next, queue: u.savedWork.queue } : null;
+        }
+      }
       if (isThis(u.order)) this.nextOrder(u);
     }
   }
@@ -1386,7 +1422,8 @@ export class World {
     }
   }
 
-  private setOrder(u: Unit, order: Order, queue: boolean): void {
+  private setOrder(u: Unit, order: Order, queue: boolean, keepSavedWork = false): void {
+    if (!keepSavedWork) u.savedWork = null;
     if (queue && u.order.type !== 'idle') {
       u.queue.push(order);
       return;
@@ -1404,7 +1441,7 @@ export class World {
       u.path = findPath(this.gridOf(u.owner), u.x, u.z, order.x, order.z) ?? [];
     } else if (order.type === 'build') {
       const b = this.buildingById(order.buildingId);
-      if (b) u.path = this.pathToBuilding(u, b);
+      if (b) u.path = this.pathToBuilding(u, b, !!BUILDING_TYPES[b.kind].walkable);
     }
   }
 
@@ -1559,6 +1596,8 @@ export class World {
               break;
             }
           }
+          // Fortsätt automatiskt på närmaste ofärdiga bygge i närheten (som i AoE2) om inget annat ligger i kön.
+          if (b && u.queue.length === 0 && this.autoBuildNear(u, b.id)) break;
           // Byggde villagern en avlämning och har inget mer i kön börjar den samla i närheten (som i AoE2).
           if (b && u.queue.length === 0 && this.autoGatherNear(u, b)) break;
           this.nextOrder(u);
@@ -1572,7 +1611,7 @@ export class World {
         } else {
           this.followPath(u, dt);
           if (u.path.length === 0) {
-            u.path = this.pathToBuilding(u, b);
+            u.path = this.pathToBuilding(u, b, !!BUILDING_TYPES[b.kind].walkable);
             if (u.path.length === 0) this.nextOrder(u); // går inte att nå
           }
         }
@@ -2458,6 +2497,23 @@ export class World {
     return true;
   }
 
+  /** Efter ett färdigt bygge: fortsätt automatiskt till närmaste egna ofärdiga bygge inom radien. */
+  private autoBuildNear(u: Unit, finishedId: number): boolean {
+    if (this.autoBuildRadius <= 0) return false;
+    const cands = this.buildings
+      .filter((other) => other.owner === u.owner && other.progress < 1 && other.id !== finishedId && distToRect(u, other) <= this.autoBuildRadius)
+      .sort((a, b) => distToRect(u, a) - distToRect(u, b) || a.id - b.id);
+    const reach = UNIT_TYPES[u.kind].radius + BUILD_REACH;
+    for (const next of cands) {
+      const walkable = !!BUILDING_TYPES[next.kind].walkable;
+      if (distToRect(u, next) <= reach || this.pathToBuilding(u, next, walkable).length > 0) {
+        this.startOrder(u, { type: 'build', buildingId: next.id });
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Närmaste egna skydd som har plats, räknat med dem som redan är på väg dit. */
   private nearestShelterWithRoom(u: Unit): Shelter | undefined {
     let best: Shelter | undefined;
@@ -2477,21 +2533,69 @@ export class World {
     return best;
   }
 
+  /** Sparar villagerns pågående arbete (och kö) inför skydd, så att den kan återgå dit senare. */
+  private snapshotWork(u: Unit): { order: Order; queue: Order[] } | null {
+    const o = u.order;
+    const work = o.type === 'gather' || o.type === 'farm' || o.type === 'hunt' || o.type === 'build' || (o.type === 'move' && u.queue.length > 0);
+    if (!work) return null;
+    return { order: { ...o }, queue: u.queue.map((q) => ({ ...q })) };
+  }
+
+  /** Återupptar det senaste sparade arbetet (annars står enheten ledig). */
+  private resumeSavedWork(u: Unit): void {
+    const saved = u.savedWork;
+    u.savedWork = null;
+    u.resume = null;
+    u.path = [];
+    if (!saved) {
+      u.queue = [];
+      u.order = { type: 'idle' };
+      return;
+    }
+    u.queue = saved.queue.map((q) => ({ ...q }));
+    const o: Order = { ...saved.order };
+    if (o.type === 'gather' || o.type === 'hunt') {
+      if (o.phase === 'work' || (o.phase === 'return' && u.carry <= 0)) o.phase = 'go';
+    } else if (o.type === 'farm') {
+      if (o.phase === 'work' || (o.phase === 'return' && u.carry <= 0)) o.phase = 'go';
+      const b = this.buildingById(o.buildingId);
+      if (b && this.farmerOf(b, u)) {
+        // Någon annan tog över åkern medan villagern var i skydd: ta en ledig åker intill.
+        const other = this.freeFarm(u.owner, b.tx + b.size / 2, b.tz + b.size / 2, RETASK_RADIUS, u);
+        if (other) o.buildingId = other.id;
+        else {
+          this.nextOrder(u);
+          return;
+        }
+      }
+    }
+    this.startOrder(u, o);
+  }
+
   /** Släpper ut alla ur ett skydd, på fria rutor runt det. */
   private ungarrison(shelterId: number): void {
+    this.releaseFromShelter(shelterId, false);
+  }
+
+  /** Släpper ut alla ur ett skydd; med returnToWork återgår varje villager till sitt senaste arbete. */
+  private releaseFromShelter(shelterId: number, returnToWork: boolean): void {
     const sh = this.shelterById(shelterId);
     const inside = this.garrisoned(shelterId);
     inside.forEach((u, i) => {
       u.garrisonedIn = null;
       u.order = { type: 'idle' };
       u.path = [];
-      if (!sh) return;
-      const t = nearestFreeTile(this.grid, Math.floor(sh.tx + sh.size / 2), Math.floor(sh.tz + sh.size / 2));
-      if (!t) return;
-      // Lite spridning så att de inte står i varandra (knuffningen sköter resten).
-      const a = i * 2.39996;
-      u.x = u.px = t.x + 0.5 + Math.cos(a) * 0.25;
-      u.z = u.pz = t.z + 0.5 + Math.sin(a) * 0.25;
+      if (sh) {
+        const t = nearestFreeTile(this.grid, Math.floor(sh.tx + sh.size / 2), Math.floor(sh.tz + sh.size / 2));
+        if (t) {
+          // Lite spridning så att de inte står i varandra (knuffningen sköter resten).
+          const a = i * 2.39996;
+          u.x = u.px = t.x + 0.5 + Math.cos(a) * 0.25;
+          u.z = u.pz = t.z + 0.5 + Math.sin(a) * 0.25;
+        }
+      }
+      if (returnToWork) this.resumeSavedWork(u);
+      else u.savedWork = null;
     });
   }
 
@@ -2719,17 +2823,18 @@ export class World {
     return t.hp > 0 && !t.carcass && t.garrisonedIn === null;
   }
 
-  private hit(t: Unit, damage: number, from?: Unit): void {
+  private hit(t: Unit, damage: number, from?: Unit, fromOwner?: number): void {
     t.hp -= damage;
     t.lastHitAt = this.time;
-    if (from && from.owner !== t.owner && t.owner >= 0 && from.owner >= 0) {
+    const attacker = from ? from.owner : fromOwner;
+    if (attacker !== undefined && attacker !== t.owner && t.owner >= 0 && attacker >= 0) {
       if (this.time - (this.lastAttackAlert[t.owner] ?? -1e9) >= UNDER_ATTACK_SECONDS) {
         this.lastAttackAlert[t.owner] = this.time;
         this.events.push({ type: 'underAttack', owner: t.owner, x: t.x, z: t.z, villager: t.kind === 'villager' });
       }
       if (t.hp <= 0 && !isAnimal(t.kind)) {
-        this.kills[from.owner] = (this.kills[from.owner] ?? 0) + 1;
-        this.killValue[from.owner] = (this.killValue[from.owner] ?? 0) + costValue(UNIT_TYPES[t.kind].cost);
+        this.kills[attacker] = (this.kills[attacker] ?? 0) + 1;
+        this.killValue[attacker] = (this.killValue[attacker] ?? 0) + costValue(UNIT_TYPES[t.kind].cost);
       }
     }
     if (!from || t.hp <= 0) return;
@@ -2763,23 +2868,37 @@ export class World {
     }
   }
 
-  /** Hur många pilar stadshuset skjuter per salva just nu (villagers inne, upp till taket). */
+  /** Hur många pilar ett skydd (stadshus eller färdigt torn) skjuter per salva just nu. */
   tcArrows(shelterId: number): number {
-    if (shelterId >= 0) return 0; // bara stadshus (negativt id), inte torn
-    const t = this.tcArrowTuning;
+    const t = shelterId < 0 ? this.tcArrowTuning : this.towerArrowTuning;
     let inside = 0;
     for (const u of this.units) if (u.garrisonedIn === shelterId && u.kind === 'villager') inside++;
     return Math.min(t.max, t.base + inside * t.perVillager);
   }
 
+  /** Smedjans piluppgraderingar för torn (fjäderpilar, pansarpilar: +1 skada och +1 räckvidd per steg). */
+  private towerTechBonus(owner: number): { attack: number; range: number } {
+    let attack = 0;
+    let range = 0;
+    for (const id of this.techs[owner] ?? []) {
+      const td = TECHS[id];
+      if (!td.classes?.includes('archer')) continue;
+      attack += td.attack ?? 0;
+      range += td.range ?? 0;
+    }
+    return { attack, range };
+  }
+
   /**
-   * Stadshus med villagers inne skjuter pilar (som i AoE2) mot närmaste synliga fiende inom räckhåll.
-   * Alla pilar i salvan går mot samma mål, från stadshusets vägg mot målet.
+   * Stadshus (med villagers inne) och färdiga torn skjuter pilar mot närmaste synliga fiende inom räckhåll.
+   * Ingen minsta räckvidd: även fiender som står direkt intill väggen beskjuts.
+   * Pilarna utgår från taket/torntoppen (nära mitten), så de alltid syns tydligt även på helt nära håll,
+   * och skadan skalas inte ner av stridstempot.
    */
   private updateTownCenterArrows(dt: number): void {
-    const t = this.tcArrowTuning;
     for (const sh of this.shelters()) {
-      if (sh.id >= 0) continue;
+      const isTc = sh.id < 0;
+      const t = isTc ? this.tcArrowTuning : this.towerArrowTuning;
       const cd = (this.tcArrowCooldown.get(sh.id) ?? 0) - dt;
       if (cd > 0) {
         this.tcArrowCooldown.set(sh.id, cd);
@@ -2790,6 +2909,9 @@ export class World {
         this.tcArrowCooldown.set(sh.id, 0);
         continue;
       }
+      const bonus = isTc ? { attack: 0, range: 0 } : this.towerTechBonus(sh.owner);
+      const range = t.range + bonus.range;
+      const attack = t.damage + bonus.attack;
       const cx = sh.tx + sh.size / 2;
       const cz = sh.tz + sh.size / 2;
       let best: Unit | undefined;
@@ -2797,8 +2919,9 @@ export class World {
       for (const e of this.units) {
         if (e.owner === sh.owner || e.owner < 0 || e.hp <= 0 || e.carcass || e.garrisonedIn !== null) continue;
         if (isAnimal(e.kind) || e.kind === 'dummy') continue;
-        const d = Math.hypot(e.x - cx, e.z - cz) - sh.size / 2 - UNIT_TYPES[e.kind].radius;
-        if (d > t.range || d >= bestD || !this.visibleTo(sh.owner, e.x, e.z)) continue;
+        // Avstånd från byggnadens vägg (ingen minsta räckvidd – även d <= 0 träffas).
+        const d = distToRect(e, sh) - UNIT_TYPES[e.kind].radius;
+        if (d > range || d >= bestD || !this.visibleTo(sh.owner, e.x, e.z)) continue;
         best = e;
         bestD = d;
       }
@@ -2807,17 +2930,19 @@ export class World {
         continue;
       }
       const ts = this.stats(best.owner, best.kind);
-      const dmg = Math.max(1, t.damage - ts.pierceArmor) * this.tuning.damage;
+      const dmg = Math.max(1, attack - ts.pierceArmor);
       const d = Math.hypot(best.x - cx, best.z - cz) || 1;
       const ux = (best.x - cx) / d;
       const uz = (best.z - cz) / d;
+      const spacing = Math.min(0.32, (sh.size * 0.6) / Math.max(1, n));
+      const fromY = isTc ? 2.4 : 2.7;
       for (let i = 0; i < n; i++) {
-        // Pilarna kommer ut ur väggen mot målet, lite utspridda längs väggen.
-        const side = (i - (n - 1) / 2) * 0.35;
-        const x = cx + ux * (sh.size / 2) - uz * side;
-        const z = cz + uz * (sh.size / 2) + ux * side;
+        // Pilarna utgår från byggnadens mitt/tak och sprids ut längs bredden mot målet.
+        const side = (i - (n - 1) / 2) * spacing;
+        const x = cx - uz * side;
+        const z = cz + ux * side;
         this.projectiles.push({
-          id: this.nextId++, owner: sh.owner, x, z, px: x, pz: z, fromX: x, fromZ: z,
+          id: this.nextId++, owner: sh.owner, x, z, px: x, pz: z, fromX: x, fromZ: z, fromY,
           targetId: best.id, damage: dmg, speed: TC_ARROW_SPEED, shooter: 'archer', shooterId: -1,
         });
       }
@@ -2853,7 +2978,7 @@ export class World {
           const r = Math.hypot(t.x - gx, t.z - gz) - UNIT_TYPES[t.kind].radius;
           if (r > radius) continue;
           const falloff = r <= radius / 2 ? 1 : 1 - (r - radius / 2) / radius;
-          this.hit(t, this.siegeDamage(p.shooter, p.damage, t) * falloff, t.owner === p.owner ? undefined : from);
+          this.hit(t, this.siegeDamage(p.shooter, p.damage, t) * falloff, t.owner === p.owner ? undefined : from, t.owner === p.owner ? undefined : p.owner);
         }
         this.impacts.push({ x: gx, z: gz, radius, time: this.time });
         continue;
@@ -2872,7 +2997,7 @@ export class World {
           if (t.owner === GAIA && t.id !== p.targetId) continue; // djur träffas bara om de var målet
           if (distToSegment(t.x, t.z, ax, az, p.x, p.z) > UNIT_TYPES[t.kind].radius + BOLT_WIDTH) continue;
           p.hits!.push(t.id);
-          this.hit(t, this.siegeDamage(p.shooter, p.damage, t), from);
+          this.hit(t, this.siegeDamage(p.shooter, p.damage, t), from, p.owner);
         }
         if (p.left! > 0) keep.push(p);
         continue;
@@ -2882,7 +3007,7 @@ export class World {
       const d = Math.hypot(t.x - p.x, t.z - p.z);
       const step = p.speed * dt;
       if (d <= step) {
-        this.hit(t, p.damage, this.unitById(p.shooterId));
+        this.hit(t, p.damage, this.unitById(p.shooterId), p.owner);
         continue;
       }
       p.x += ((t.x - p.x) / d) * step;
@@ -3028,7 +3153,7 @@ export class World {
     }
   }
 
-  private pathToBuilding(u: Unit, b: FootprintRect): Point[] {
+  private pathToBuilding(u: Unit, b: FootprintRect, walkable = false): Point[] {
     // Närmaste ruta runt byggnaden som går att nå. Rutor i en ficka (t.ex. bakom en mur mot skogen
     // eller kartkanten) hoppas över – förr valdes närmaste rutan fågelvägen och gick den inte att nå
     // gav villagern upp, fast andra sidan gick bra.
@@ -3043,9 +3168,13 @@ export class World {
       }
     }
     // Helst rakt intill en sida. Går ingen sida att nå (en murbit inklämd mellan träd) räcker
-    // villagern fram även från ett hörn snett intill.
+    // villagern fram även från ett hörn snett intill. Går byggnaden att gå på (åker) duger också dess egna rutor.
     const grid = this.gridOf(u.owner);
-    return findPathToAny(grid, u.x, u.z, sides) ?? findPathToAny(grid, u.x, u.z, corners) ?? [];
+    const hit = findPathToAny(grid, u.x, u.z, sides) ?? findPathToAny(grid, u.x, u.z, corners);
+    if (hit || !walkable) return hit ?? [];
+    const inside: Point[] = [];
+    for (let z = b.tz; z < b.tz + b.size; z++) for (let x = b.tx; x < b.tx + b.size; x++) inside.push({ x, z });
+    return findPathToAny(grid, u.x, u.z, inside) ?? [];
   }
 
   /** Enkel knuffning så att enheter inte står i varandra. */

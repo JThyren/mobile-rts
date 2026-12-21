@@ -584,14 +584,16 @@ export class UnitsView {
       const done = Math.hypot(x - p.fromX, z - p.fromZ);
       const left = t ? Math.hypot(t.x - x, t.z - z) : 0;
       const f = done / Math.max(0.01, done + left);
-      // Katapultstenen går i en hög båge, pilar i en låg.
+      // Katapultstenen går i en hög båge, pilar i en låg (från tak/torntopp när fromY är satt).
       const arc = Math.sin(f * Math.PI) * (ground ? Math.min(3.2, (done + left) * 0.4) : Math.min(1.2, (done + left) * 0.18));
-      m.position.set(x, heightAt(map, x, z) + (ground ? 0.75 : 0.55) + arc, z);
+      const endY = ground ? 0.75 : 0.55;
+      const baseY = p.fromY !== undefined ? p.fromY * (1 - f) + endY * f : endY;
+      m.position.set(x, heightAt(map, x, z) + baseY + arc, z);
       const dx = p.x - p.px;
       const dz = p.z - p.pz;
       m.rotation.set(0, Math.atan2(dx, dz), 0);
       if (ground) m.rotateX(time * 6); // stenen snurrar
-      else m.rotateX(-Math.cos(f * Math.PI) * 0.6); // näsan upp i början, ner på slutet
+      else m.rotateX(-Math.cos(f * Math.PI) * 0.6 + (p.fromY !== undefined ? 0.35 : 0)); // näsan upp i början, ner på slutet
     });
 
     // --- Katapultens nedslag: en ring som växer till skaderadien och ett dammoln som tonar bort ---

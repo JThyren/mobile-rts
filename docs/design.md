@@ -38,8 +38,11 @@ Fem styrsystem finns och väljs i kontrollpanelen: Två fingrar (direkt), Kantsc
   - Synvidd: villager 4, soldat 6, spejare 8, stadshus och torn 8, andra byggnader 3, får 3. Synen styr förföljelsen och **krigsdimman** (se "Krigsdimma och utforskning").
 - **🎥 Följ** (soldatfältet): kameran glider mjukt efter de markerade enheternas mittpunkt (mjukhet är en inställning). Följet slutar när man panorerar själv (två fingrar, kantscroll, tangentbord), trycker på knappen igen eller när alla följda enheter är döda.
 - **Riv byggnad:** tryck på en egen byggnad → den markeras (vit ram på marken) och fältet visar 🗑️ Riv · Avmarkera. Två tryck på Riv (första gör knappen röd, inom 2 s; går att stänga av). Ofärdig byggnad = som avbryt (allt tillbaka). Färdig = försvinner utan återbetalning, folk inne släpps ut, marken blir fri.
-- **Sök skydd** (villagers, 🛖 i fältet): villagers springer till närmaste egna skydd med plats och går in – osynliga och osårbara. Skydd: stadshuset (15 platser) och färdiga torn (5). Fullt → nästa skydd med plats. Ovanför ett skydd med folk inne visas "🛖 n ⬆"; tryck = alla kommer ut. Senare: stadsklocka för alla villagers på en gång, pilar från torn.
-- **Stadshuset skjuter pilar med villagers inne** (ägarens önskan, som i AoE2): **en pil per villager** som söker skydd i stadshuset, **högst 5 pilar** per salva. Stadshuset rymmer 15. Villagers utöver de fem skyddas bara och ger ingen extra skada. Ingen inne = inga pilar (AoE2 har en pil utan någon inne; går att slå på). Salvan går mot närmaste synliga fiende inom räckhåll (inte djur eller träningsdockor), alla pilar mot samma mål. Värden som AoE2 DE: 5 skada per pil (minus målets pilrustning), räckvidd 6 rutor från väggen, en salva var 2:a s. Knappen ovanför stadshuset visar "🛖 10 · 🏹 5" (antal inne · pilar per salva). Gäller båda spelarna. Inställningar i ⚙ Stadshus: tak, pilar utan någon inne, skada, räckvidd, tid mellan salvorna.
+- **Sök skydd och Tillbaka till arbete** (villagers, 🛖 i fältet): villagers sparar sitt pågående arbete (och kö), springer till närmaste egna skydd med plats och går in – osynliga och osårbara. Skydd: stadshuset (15 platser) och färdiga torn (5). Fullt → nästa skydd med plats. **Medan villagern springer mot skyddet byts 🛖 Skydd i fältet direkt till ⚒️ Tillbaka till arbete** (grönmarkerad): ett tryck där skickar tillbaka den till sitt senaste arbete (samla, odla, jaga, bygga). Inne i skyddet visas både **⚒️ Tillbaka till arbete** och **⬆️ Släpp ut** i byggnadens fält, och ovanför skyddet visas "🛖 n (· 🏹 a) ⬆" tillsammans med en snabb ⚒️-knapp för att skicka ut alla tillbaka till sina senaste arbeten. Senare: stadsklocka för alla villagers på en gång.
+- **Stadshuset och torn skjuter pilar** (ägarens önskan, inspirerat av AoE2 DE, **ingen minsta räckvidd**):
+  - **Stadshus:** en pil per villager inne, **högst 10 pilar** per salva (som i AoE2; höjt från 5), 0 utan någon inne (går att slå på). **8 skada** per pil (minus målets pilrustning, **skalas inte ner av stridstempot** – tidigare halverades 5 till 2,5 så att närstridare kunde stå under stadshuset länge). Räckvidd 6 rutor från väggen, en salva var 2:a s.
+  - **Torn (färdiga):** skjuter **1 pil även tomt** plus en pil per villager inne, **högst 5 pilar** per salva. **8 skada** per pil (plus smedjans fjäderpilar/pansarpilar: +1 skada och +1 räckvidd per steg), räckvidd 8 rutor från väggen, synvidd 10, en salva var 2:a s. **Ingen minsta räckvidd** (ägarens önskan – skjuter ända intill väggen).
+  - Pilarna utgår från taket/torntoppen (nära byggnadens mitt) i båge ner mot närmaste synliga fiende (inte djur eller dockor), så att de alltid syns tydligt även när fienden står kloss intill väggen. Knappen ovanför skyddet visar antal inne och pilar per salva. Gäller båda spelarna. Alla värden justerbara i ⚙ Stadshus (inställningsversion 3 återställer gamla sparade stadshusvärden).
 - **Avbryt bygge**: en liten ✕ svävar ovanför varje egen byggnad som inte är färdig. Tryck = bygget försvinner, marken blir fri och villagers som byggde går vidare till nästa bygge i kön. Valfritt skydd: två tryck (första gör knappen röd). Återbetalning av resurser när ekonomin finns (M2, förslag: 100 % som i AoE2).
 - **Åtgärdsfältet sitter i nedre vänstra hörnet** (det satt mitt på vänsterkanten och skymde synen). Byggmenyn öppnas som en rad precis ovanför fältet; håll på Ekonomi/Militär och dra till byggnaden fungerar som förut. 🔨 (bekräfta placering) sitter nere till höger. Korshårsläget behåller den gamla placeringen.
 - **Bygga:** spökbyggnaden börjar mitt på skärmen. Tryck där den ska stå, eller dra den med ett finger (den ritas en bit ovanför fingret) och bekräfta med 🔨.
@@ -127,7 +130,7 @@ Rutorna 1–4 under klockan låg där ägaren har tummen för joysticken, och h�
 - **Genvägskort för produktionsbyggnader** (ägarens önskan, byggt): en rad under 💤/⚔️ uppe till vänster, ett kort per sorts byggnad som spelaren har en färdig byggnad av. **Militära byggnader först och störst** (kasern, skyttebana, stall – 52 px, blå ram), de ska vara lättast att nå; sedan mindre kort (40 px, brun ram) för byggnader som bara forskar: smedja, kvarn, sågverk, gruvläger. Marknad, hus, torn och åkrar har inga kort (de producerar inget). **Tryck** = markera byggnaden; tryck igen = nästa byggnad av samma sort (cyklar), finns bara en avmarkeras den (som TC-kortet). **Dubbeltryck** = kameran till byggnaden. Ramen tänds i segment medan något tillverkas (den byggnad av sorten som kommit längst), siffran = antal i kö (när fler än ett), ×2 = antal byggnader av sorten. Militärt kort som står still: 💤 och blekare. 👥 blinkar när kön står still för att befolkningen är full. Den stora ⊘ Avmarkera sitter kvar under TC-kortet (raden börjar till höger om det). Inställningar i ⚙ Stadshus: av/på, av/på för de mindre korten, storlek för båda.
 
 ### Släpp ut ur stadshuset
-- Sitter villagers inne i stadshuset (eller ett torn) visar dess åtgärdsfält **⬆️ Släpp ut**, som släpper ut alla.
+- Sitter villagers inne i stadshuset (eller ett torn) visar dess åtgärdsfält **⚒️ Tillbaka till arbete** (när någon har ett sparat arbete, skickar tillbaka dem dit) och **⬆️ Släpp ut** (släpper ut alla lediga).
 
 ## 3. Kontextberoende åtgärdsfält
 
@@ -135,7 +138,7 @@ Rutorna 1–4 under klockan låg där ägaren har tummen för joysticken, och h�
 
 | Markerat | Åtgärdsfält (vänster) | Kontextknapp (höger) |
 |---|---|---|
-| Villager | Ekonomi · Militär · Skydd · Stopp · Avmarkera | Samla / bygg / reparera / gå |
+| Villager | Ekonomi · Militär · Skydd / ⚒️ Tillbaka till arbete · Stopp · Avmarkera | Samla / bygg / reparera / gå |
 | Soldater | Hållning · 🎥 Följ · Stopp · Avmarkera (senare: Formation) | Anfall / anfall-gå |
 | Byggnad | Producera · Forska · 🗑️ Riv · Avmarkera. Stadshus: Villager · 🔁 Auto · Avmarkera/↩️ Stäng | Sätt rallypunkt (som en Gå-order) |
 | Blandat | Soldaterna prioriteras | Som soldater |
@@ -151,6 +154,8 @@ Rutorna 1–4 under klockan låg där ägaren har tummen för joysticken, och h�
 - Med direkta tryck: tryck på kartan eller dra från solfjädern.
 - Direkt-läget: rad ovanför fältet (solfjädern blev trång i hörnet). Korshårsläget: solfjäder eller rad (inställning). Bygga utan att markera villager (närmaste lediga skickas)?
 - **Snäpp till närmaste lediga plats** (byggt, ⚙ Byggande, standard på): hamnar spökbyggnaden där den inte får stå (i skogen, på en annan byggnad, på en fyndighet) flyttas den till närmaste plats där den får stå, inom 4 rutor (inställning). Avlämningsbyggnader dras mot sin resurs: platser som rör en fyndighet av rätt sort räknas 1,5 rutor närmare, så ett sågverk som dras in i skogen fastnar mot skogskanten och ett gruvläger mot guldet/stenen.
+- **Fortsätt bygga nästa ofärdiga bygge automatiskt** (ägarens önskan, som i AoE2, ⚙ Byggande → *Fortsätt bygga nästa ofärdiga bygge inom*, standard 10 rutor, 0 = av): när en villager byggt klart en byggnad och inte har något annat i kön (eller en färdig åker den själv ska odla) fortsätter den automatiskt på närmaste egna ofärdiga nåbara bygge i närheten.
+- **Återuppta ofärdiga åkrar och byggen:** med villagers markerade går en egen åker eller ett ofärdigt bygge direkt på markrutan före högre tak framför (t.ex. stadshus eller kvarn), och tryck på ett ofärdigt bygge (inkl. ofärdig åker) har samma snäva enhetsradie (12 px) som andra byggnader så att närstående villagers inte stjäl trycket.
 - Idéer: föreslagna avlämningsplatser vid avlägsna fyndigheter; rader av byggnader (murar/åkrar) senare.
 
 ## 5. Ekonomi och makro
@@ -187,7 +192,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
   - jakt och får,
   - indikator för lediga villagers (tryck = hoppa dit),
   - marknad (handel),
-  - ✅ stadshuset skjuter pilar med villagers inne (se *Sök skydd*) · kvar: torn.
+  - ✅ stadshus och torn skjuter pilar (se *Sök skydd och Tillbaka till arbete*).
 - **Lagfärger** får inte krocka med resursfärgerna. Prototypen använder blå och lila.
 - Tempo: ekonomin ca 2–3× snabbare än AoE2, troligen 3 epoker. Sätt måltider (t.ex. epok 2 vid 3:00).
 

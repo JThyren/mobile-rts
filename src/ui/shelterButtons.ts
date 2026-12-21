@@ -1,5 +1,5 @@
 // Ovanför varje eget skydd (stadshus, torn) med enheter inne: en knapp med antalet (och stadshusets pilar
-// per salva). Tryck = släpp ut alla.
+// per salva) för att släppa ut alla, plus ⚒️ för att skicka tillbaka dem till sina senaste arbeten.
 
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
@@ -8,8 +8,14 @@ import { heightAt } from '../sim/testMap';
 
 const PLAYER = 0;
 
+interface ShelterGroup {
+  wrap: HTMLDivElement;
+  outBtn: HTMLButtonElement;
+  workBtn: HTMLButtonElement;
+}
+
 export class ShelterButtons {
-  private readonly buttons = new Map<number, HTMLButtonElement>();
+  private readonly buttons = new Map<number, ShelterGroup>();
 
   constructor(
     private readonly host: HTMLElement,
@@ -26,40 +32,53 @@ export class ShelterButtons {
       const n = w.garrisoned(sh.id).length;
       if (n === 0) continue;
       alive.add(sh.id);
-      let el = this.buttons.get(sh.id);
-      if (!el) {
-        el = this.create(sh.id);
-        this.buttons.set(sh.id, el);
+      let g = this.buttons.get(sh.id);
+      if (!g) {
+        g = this.create(sh.id);
+        this.buttons.set(sh.id, g);
       }
-      // Stadshuset: antal pilar per salva (en per villager inne, upp till taket).
+      // Stadshus och torn: antal pilar per salva.
       const arrows = w.tcArrows(sh.id);
       const text = arrows > 0 ? `🛖 ${n} · 🏹 ${arrows} ⬆` : `🛖 ${n} ⬆`;
-      if (el.textContent !== text) el.textContent = text;
+      if (g.outBtn.textContent !== text) g.outBtn.textContent = text;
+      g.workBtn.style.display = w.shelterHasWork(sh.id) ? 'flex' : 'none';
       const cx = sh.tx + sh.size / 2;
       const cz = sh.tz + sh.size / 2;
       const p = this.rig.worldToScreen(cx, heightAt(w.map, cx, cz) + 2.4 + sh.size * 0.6, cz);
       const onScreen = p.x > -40 && p.y > -40 && p.x < window.innerWidth + 40 && p.y < window.innerHeight + 40;
-      el.style.display = onScreen ? 'flex' : 'none';
-      el.style.left = `${p.x}px`;
-      el.style.top = `${p.y}px`;
+      g.wrap.style.display = onScreen ? 'flex' : 'none';
+      g.wrap.style.left = `${p.x}px`;
+      g.wrap.style.top = `${p.y}px`;
     }
-    for (const [id, el] of this.buttons) {
+    for (const [id, g] of this.buttons) {
       if (!alive.has(id)) {
-        el.remove();
+        g.wrap.remove();
         this.buttons.delete(id);
       }
     }
   }
 
-  private create(id: number): HTMLButtonElement {
-    const el = document.createElement('button');
-    el.className = 'ungarrison';
-    el.addEventListener('pointerdown', (e) => {
+  private create(id: number): ShelterGroup {
+    const wrap = document.createElement('div');
+    wrap.className = 'shelter-group';
+    const outBtn = document.createElement('button');
+    outBtn.className = 'ungarrison';
+    outBtn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
       this.ctrl.ungarrison(id);
     });
-    this.host.appendChild(el);
-    return el;
+    const workBtn = document.createElement('button');
+    workBtn.className = 'ungarrison ungarrison-work';
+    workBtn.textContent = '⚒️';
+    workBtn.setAttribute('aria-label', 'Tillbaka till arbete');
+    workBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.ctrl.ungarrisonToWork(id);
+    });
+    wrap.append(outBtn, workBtn);
+    this.host.appendChild(wrap);
+    return { wrap, outBtn, workBtn };
   }
 }

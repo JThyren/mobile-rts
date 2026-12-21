@@ -656,9 +656,16 @@ body {
   transform: translate(-50%, -50%) scale(1.15);
 }
 
-/* Släpp ut ur skydd: knapp med antalet ovanför stadshus/torn */
-.ungarrison {
+/* Släpp ut ur skydd: knappar ovanför stadshus/torn (antal + tillbaka till arbete) */
+.shelter-group {
   position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.ungarrison {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -666,7 +673,6 @@ body {
   padding: 0 12px;
   border: none;
   border-radius: 18px;
-  transform: translate(-50%, -50%);
   background: rgba(255, 250, 240, 0.94);
   color: #3a3226;
   font-family: inherit;
@@ -676,6 +682,11 @@ body {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
   pointer-events: auto;
   touch-action: none;
+}
+.ungarrison-work {
+  padding: 0 10px;
+  background: #dff3d4;
+  box-shadow: 0 0 0 2px #6fae5a, 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
 /* --- Stadshusets knappar: Auto på, resursraden --- */
@@ -930,6 +941,12 @@ body {
 }
 /* Tillbaka och växla Ekonomi ⇄ Militär: lite annan ton så att de syns som navigering */
 .overlay .action-bar.grid .action-btn[data-id='toggleCat'] { background: #e9e2f5; }
+.overlay .action-bar.grid .action-btn[data-id='backToWork'] .label {
+  white-space: normal;
+  line-height: 1.05;
+  font-size: 8.5px;
+  text-align: center;
+}
 
 /* --- Epok och klocka under resursraden --- */
 .age-clock {
