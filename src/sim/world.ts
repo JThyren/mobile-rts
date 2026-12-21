@@ -4,7 +4,7 @@
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { battleMap, formation, type BattleSetup } from './battle';
 import { flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
-import { findPath, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point } from './pathfinding';
+import { findPath, findPathToAny, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point } from './pathfinding';
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
@@ -2983,24 +2983,23 @@ export class World {
   }
 
   private pathToBuilding(u: Unit, b: FootprintRect): Point[] {
-    // Närmaste fria ruta runt byggnaden.
-    let best: Point | null = null;
-    let bd = Infinity;
+    // Närmaste ruta runt byggnaden som går att nå. Rutor i en ficka (t.ex. bakom en mur mot skogen
+    // eller kartkanten) hoppas över – förr valdes närmaste rutan fågelvägen och gick den inte att nå
+    // gav villagern upp, fast andra sidan gick bra.
+    const sides: Point[] = [];
+    const corners: Point[] = [];
     for (let z = b.tz - 1; z <= b.tz + b.size; z++) {
       for (let x = b.tx - 1; x <= b.tx + b.size; x++) {
         const sideX = x === b.tx - 1 || x === b.tx + b.size;
         const sideZ = z === b.tz - 1 || z === b.tz + b.size;
-        // Bara rutor rakt intill en sida – inte diagonalt vid hörnen.
-        if (sideX === sideZ || isBlocked(this.gridOf(u.owner), x, z)) continue;
-        const d = (x + 0.5 - u.x) ** 2 + (z + 0.5 - u.z) ** 2;
-        if (d < bd) {
-          bd = d;
-          best = { x, z };
-        }
+        if (sideX && sideZ) corners.push({ x, z });
+        else if (sideX || sideZ) sides.push({ x, z });
       }
     }
-    if (!best) return [];
-    return findPath(this.gridOf(u.owner), u.x, u.z, best.x + 0.5, best.z + 0.5) ?? [];
+    // Helst rakt intill en sida. Går ingen sida att nå (en murbit inklämd mellan träd) räcker
+    // villagern fram även från ett hörn snett intill.
+    const grid = this.gridOf(u.owner);
+    return findPathToAny(grid, u.x, u.z, sides) ?? findPathToAny(grid, u.x, u.z, corners) ?? [];
   }
 
   /** Enkel knuffning så att enheter inte står i varandra. */

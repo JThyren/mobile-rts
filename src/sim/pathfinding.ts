@@ -72,29 +72,86 @@ export function findPath(grid: Grid, sx: number, sz: number, gx: number, gz: num
     exactGoal = false;
   }
   const startIdx = start.z * size + start.x;
-  const goalIdx = goal.z * size + goal.x;
+  const goalIdx = search(grid, start, [goal]);
+  if (goalIdx < 0) return null;
+  const came = lastCame;
 
+  const tiles: Point[] = [];
+  for (let i = goalIdx; i !== -1 && i !== startIdx; i = came[i]) {
+    const x = i % size;
+    tiles.push({ x: x + 0.5, z: (i - x) / size + 0.5 });
+  }
+  tiles.reverse();
+  if (exactGoal && tiles.length > 0) tiles[tiles.length - 1] = { x: gx, z: gz };
+  if (exactGoal && tiles.length === 0) tiles.push({ x: gx, z: gz });
+  if (!exactGoal && tiles.length === 0) tiles.push({ x: goal.x + 0.5, z: goal.z + 0.5 });
+
+  return smoothPath(grid, { x: sx, z: sz }, tiles);
+}
+
+/**
+ * Väg till den närmaste (räknat längs vägen) av flera fria målrutor, t.ex. rutorna runt en byggnad.
+ * Mål som inte går att nå (en ficka bakom en mur) hoppas över i stället för att hela vägen misslyckas.
+ * Vägen slutar i målrutans mitt. Null om inget mål går att nå.
+ */
+export function findPathToAny(grid: Grid, sx: number, sz: number, goals: Point[]): Point[] | null {
+  const size = grid.size;
+  const free = goals.filter((g) => !isBlocked(grid, g.x, g.z));
+  if (free.length === 0) return null;
+  let start = { x: Math.floor(sx), z: Math.floor(sz) };
+  if (isBlocked(grid, start.x, start.z)) {
+    const s = nearestFreeTile(grid, start.x, start.z, 4);
+    if (!s) return null;
+    start = s;
+  }
+  const startIdx = start.z * size + start.x;
+  const goalIdx = search(grid, start, free);
+  if (goalIdx < 0) return null;
+  const tiles: Point[] = [];
+  for (let i = goalIdx; i !== -1 && i !== startIdx; i = lastCame[i]) {
+    const x = i % size;
+    tiles.push({ x: x + 0.5, z: (i - x) / size + 0.5 });
+  }
+  tiles.reverse();
+  if (tiles.length === 0) {
+    const x = goalIdx % size;
+    tiles.push({ x: x + 0.5, z: (goalIdx - x) / size + 0.5 });
+  }
+  return smoothPath(grid, { x: sx, z: sz }, tiles);
+}
+
+/** Föregångarna från senaste sökningen (läses direkt efter search). */
+let lastCame = new Int32Array(0);
+
+/** A* från start till närmaste av målen (fria rutor). Returnerar målets index, eller -1. */
+function search(grid: Grid, start: Point, goals: Point[]): number {
+  const size = grid.size;
+  const startIdx = start.z * size + start.x;
+  const goalSet = new Set(goals.map((g) => g.z * size + g.x));
   const g = new Float32Array(size * size).fill(Infinity);
   const came = new Int32Array(size * size).fill(-1);
+  lastCame = came;
   const closed = new Uint8Array(size * size);
   const heap = new MinHeap();
+  // Avstånd till närmaste mål (diagonalt avstånd) – underskattar aldrig.
   const h = (x: number, z: number) => {
-    const dx = Math.abs(x - goal.x);
-    const dz = Math.abs(z - goal.z);
-    return dx + dz + (SQRT2 - 2) * Math.min(dx, dz);
+    let best = Infinity;
+    for (const goal of goals) {
+      const dx = Math.abs(x - goal.x);
+      const dz = Math.abs(z - goal.z);
+      const d = dx + dz + (SQRT2 - 2) * Math.min(dx, dz);
+      if (d < best) best = d;
+    }
+    return best;
   };
   g[startIdx] = 0;
   heap.push(startIdx, h(start.x, start.z));
-
-  let found = startIdx === goalIdx;
-  while (!found && heap.size > 0) {
+  if (goalSet.has(startIdx)) return startIdx;
+  while (heap.size > 0) {
     const cur = heap.pop();
     if (closed[cur]) continue;
     closed[cur] = 1;
-    if (cur === goalIdx) {
-      found = true;
-      break;
-    }
+    if (goalSet.has(cur)) return cur;
     const cx = cur % size;
     const cz = (cur - cx) / size;
     for (const [dx, dz, cost] of DIRS) {
@@ -112,19 +169,7 @@ export function findPath(grid: Grid, sx: number, sz: number, gx: number, gz: num
       }
     }
   }
-  if (!found) return null;
-
-  const tiles: Point[] = [];
-  for (let i = goalIdx; i !== -1 && i !== startIdx; i = came[i]) {
-    const x = i % size;
-    tiles.push({ x: x + 0.5, z: (i - x) / size + 0.5 });
-  }
-  tiles.reverse();
-  if (exactGoal && tiles.length > 0) tiles[tiles.length - 1] = { x: gx, z: gz };
-  if (exactGoal && tiles.length === 0) tiles.push({ x: gx, z: gz });
-  if (!exactGoal && tiles.length === 0) tiles.push({ x: goal.x + 0.5, z: goal.z + 0.5 });
-
-  return smoothPath(grid, { x: sx, z: sz }, tiles);
+  return -1;
 }
 
 /** Hoppar över vägpunkter som går att nå i rak linje. */
