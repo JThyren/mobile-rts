@@ -4,14 +4,24 @@
 // Tryck = markera byggnaden (tryck igen = nästa av samma sort), dubbeltryck = kameran dit.
 // Ramen tänds i segment medan något tillverkas (den byggnad av sorten som har kommit längst).
 // Ett militärt kort som står still visar 💤; 👥 blinkar när kön står still för att befolkningen är full.
+// Är en militär byggnad markerad hamnar dess enheter i en kolumn direkt under kortet (ägarens önskan,
+// ⚙ Stadshus → Genvägskort: enheterna under kortet) i stället för i åtgärdsfältet.
 
 import { settings } from '../settings';
-import { BUILDING_TYPES, RESEARCHES, TECHS, TRAINS, UNIT_TYPES, type BuildingKind } from '../sim/defs';
+import { AGE_INFO, BUILDING_TYPES, RESEARCHES, RESOURCES, RESOURCE_KINDS, TECHS, TRAINS, UNIT_TYPES, canAfford, type BuildingKind, type Cost, type ProducerKind, type UnitKind } from '../sim/defs';
 import type { Controller } from '../game/controller';
+import { onTap } from './tap';
 
 /** Militära produktionsbyggnader (tränar enheter), i den ordning korten visas. */
 const MILITARY = (Object.keys(TRAINS) as (keyof typeof TRAINS)[]).filter((k): k is BuildingKind => k !== 'townCenter');
 /** Byggnader som bara forskar. Smedjan först (den hör till armén). */
+/**
+ * Visas den här byggnadens enheter under dess genvägskort (och inte i åtgärdsfältet)? Kortet finns så fort
+ * spelaren har en färdig byggnad av sorten, och bara färdiga byggnader tränar.
+ */
+export function unitsUnderCard(kind: ProducerKind): boolean {
+  return settings.prodCards && settings.prodCardUnits && (MILITARY as ProducerKind[]).includes(kind);
+}
 const OTHER: BuildingKind[] = (['blacksmith', 'mill', 'lumber', 'mine'] as BuildingKind[]).filter((k) => RESEARCHES[k] && !MILITARY.includes(k));
 
 const SEGMENTS = 12;
@@ -25,6 +35,10 @@ const ECO_COLOR = '#a0763a';
 interface Card {
   kind: BuildingKind;
   military: boolean;
+  /** Kortet och (för militära) kolumnen med enheter under. */
+  col: HTMLDivElement;
+  units: HTMLDivElement;
+  unitsKey: string;
   el: HTMLButtonElement;
   lit: SVGRectElement;
   idle: HTMLSpanElement;
@@ -72,6 +86,7 @@ export class ProdCards {
       const lit = queued ? Math.min(SEGMENTS, Math.floor(best * SEGMENTS)) : 0;
       const size = c.military ? settings.prodCardSize : settings.prodCardEcoSize;
       const open = list.some((b) => b.id === shown);
+      if (c.military) this.updateUnits(c, open ? shown : null);
       const key = `${lit}|${queued}|${housed}|${list.length}|${open}|${size}`;
       if (key === c.key) continue;
       c.key = key;
@@ -86,6 +101,49 @@ export class ProdCards {
       c.count.textContent = list.length > 1 ? `×${list.length}` : '';
       c.warn.textContent = housed ? '👥' : '';
       c.badge.textContent = queued > 1 ? String(queued) : '';
+    }
+  }
+
+  /** Enhetsknapparna under kortet: byggs när byggnaden eller uppgraderingarna byts, läget uppdateras varje bild. */
+  private updateUnits(c: Card, shownId: number | null): void {
+    const world = this.ctrl.world_();
+    const p = shownId !== null && unitsUnderCard(c.kind) ? this.ctrl.structure() : undefined;
+    const units = p && p.done && p.kind === c.kind ? (TRAINS[c.kind] ?? []) : [];
+    const key = units.length ? `${p!.id}|${world.techs[0].size}|${settings.prodUnitSize}` : '';
+    if (key !== c.unitsKey) {
+      c.unitsKey = key;
+      c.units.innerHTML = '';
+      c.units.style.setProperty('--unit-size', `${settings.prodUnitSize}px`);
+      for (const u of units) {
+        // Med linjeuppgraderingen tränas den uppgraderade typen (namn och ikon därifrån).
+        const d = UNIT_TYPES[world.trainKind(0, u)];
+        const b = document.createElement('button');
+        b.className = 'action-btn has-cost prod-unit';
+        b.dataset.unit = u;
+        b.setAttribute('aria-label', d.name);
+        b.innerHTML = `<span class="icon">${d.icon}</span><span class="cost"></span><span class="badge"></span>`;
+        onTap(b, () => this.ctrl.train(u));
+        b.addEventListener('pointerdown', (e) => e.stopPropagation());
+        c.units.appendChild(b);
+      }
+    }
+    c.units.style.display = units.length ? 'flex' : 'none';
+    if (!p || !units.length) return;
+    const st = world.queueOf(p.id);
+    const stock = this.ctrl.stock();
+    for (const b of c.units.querySelectorAll<HTMLElement>('.prod-unit')) {
+      const u = b.dataset.unit as UnitKind;
+      const n = st.queue.filter((q) => q.unit === u).length;
+      const badge = b.querySelector<HTMLElement>('.badge')!;
+      const txt = n ? String(n) : '';
+      if (badge.textContent !== txt) badge.textContent = txt;
+      const age = UNIT_TYPES[u].age;
+      const lock = world.hasAge(0, age) ? null : `🔒 ${AGE_INFO[age].name.replace(/tiden$/, '')}`; // "🔒 Feodal" får plats
+      b.classList.toggle('locked', !!lock);
+      b.classList.toggle('poor', !lock && !canAfford(stock, UNIT_TYPES[u].cost));
+      const cost = b.querySelector<HTMLElement>('.cost')!;
+      const ct = lock ?? costText(UNIT_TYPES[u].cost);
+      if (cost.textContent !== ct) cost.textContent = ct;
     }
   }
 
@@ -112,10 +170,19 @@ export class ProdCards {
         e.stopPropagation();
         this.onTap(kind, e.timeStamp);
       });
-      this.el.appendChild(el);
+      const col = document.createElement('div');
+      col.className = 'prod-col';
+      const units = document.createElement('div');
+      units.className = 'prod-units';
+      units.style.display = 'none';
+      col.append(el, units);
+      this.el.appendChild(col);
       return {
         kind,
         military,
+        col,
+        units,
+        unitsKey: '',
         el,
         lit: el.querySelector<SVGRectElement>('.tc-lit')!,
         idle: el.querySelector<HTMLSpanElement>('.tc-auto')!,
@@ -137,4 +204,11 @@ export class ProdCards {
     this.lastTap = { kind, at: now };
     this.ctrl.openBuildingKind(kind);
   }
+}
+
+/** "60🍖 20🪙" – kompakt så att det får plats under ikonen. */
+function costText(cost: Cost): string {
+  return RESOURCE_KINDS.filter((k) => cost[k])
+    .map((k) => `${cost[k]}${RESOURCES[k].icon}`)
+    .join(' ');
 }

@@ -330,6 +330,8 @@ export class UnitsView {
   private tcSel: THREE.Mesh | null = null;
   private ghostObj: THREE.Group | null = null;
   private ghostKind: BuildingKind | null = null;
+  /** Rutan spökåkern senast böjdes efter marken på. */
+  private ghostDraped = '';
   private wallGhosts: THREE.Group[] = [];
   private relicObjs: THREE.Group[] = [];
   private pingMeshes: THREE.Mesh[] = [];
@@ -481,7 +483,10 @@ export class UnitsView {
       }
       if (!o) {
         o = createBuildingObj(b, this.world.age[b.owner], mask);
-        o.root.position.set(b.tx + b.size / 2, footprintHeight(this.world, b.tx, b.tz, b.size), b.tz + b.size / 2);
+        const baseY = footprintHeight(this.world, b.tx, b.tz, b.size);
+        o.root.position.set(b.tx + b.size / 2, baseY, b.tz + b.size / 2);
+        // Åkern följer marken i stället för att ligga som en platt platå på den högsta punkten.
+        if (b.kind === 'farm') drapeFarm(o.body, this.world.map, b.tx + b.size / 2, b.tz + b.size / 2, baseY);
         this.buildings.set(b.id, o);
         this.root.add(o.root);
       }
@@ -490,7 +495,8 @@ export class UnitsView {
         // Åker: jorden plöjs under bygget, grödan står när den är klar och sjunker när den skördas.
         o.soil.material = p < 1 ? FARM_MAT.unplowed : FARM_MAT.soil;
         o.crops.visible = p >= 1;
-        o.crops.scale.y = 0.25 + 0.75 * Math.max(0, Math.min(1, (b.food ?? 0) / (b.foodMax ?? FARM_FOOD)));
+        // Sjunker ner i jorden (inte skalas: stråna står på olika höjd när åkern följer en sluttning).
+        o.crops.position.y = 0.08 - 0.36 * (1 - Math.max(0, Math.min(1, (b.food ?? 0) / (b.foodMax ?? FARM_FOOD))));
       } else {
         // Under bygge: väggarna växer, taket kommer först mot slutet.
         o.body.scale.y = 0.15 + 0.85 * easeOut(Math.min(1, p / 0.75));
@@ -544,7 +550,15 @@ export class UnitsView {
     this.syncWallGhost(wallGhost ? ghost!.tiles : []);
     if (ghost && this.ghostObj) {
       const s = BUILDING_TYPES[ghost.kind].size;
-      this.ghostObj.position.set(ghost.tx + s / 2, footprintHeight(this.world, ghost.tx, ghost.tz, s) + 0.02, ghost.tz + s / 2);
+      const gy = footprintHeight(this.world, ghost.tx, ghost.tz, s);
+      // Spökåkern följer också marken: byggs om och böjs när den flyttas till en ny ruta.
+      if (ghost.kind === 'farm' && this.ghostDraped !== `${ghost.tx},${ghost.tz}`) {
+        this.ghostKind = null;
+        this.setGhost('farm');
+        drapeFarm(this.ghostObj!, this.world.map, ghost.tx + s / 2, ghost.tz + s / 2, gy);
+        this.ghostDraped = `${ghost.tx},${ghost.tz}`;
+      }
+      this.ghostObj!.position.set(ghost.tx + s / 2, gy + 0.02, ghost.tz + s / 2);
       // Port: vrids längs muren den ställs i (även diagonalt), men rutplattan ligger kvar längs rutnätet.
       if (BUILDING_TYPES[ghost.kind].gate) {
         const rot = gateRotation(this.world.gateAxisAt(ghost.tx, ghost.tz, PLAYER));
@@ -738,6 +752,7 @@ export class UnitsView {
 
   private setGhost(kind: BuildingKind | null): void {
     if (kind === this.ghostKind) return;
+    this.ghostDraped = '';
     if (this.ghostObj) this.root.remove(this.ghostObj);
     this.ghostObj = null;
     this.ghostKind = kind;
@@ -1196,23 +1211,31 @@ const FARM_MAT = {
   rail: lambert(PALETTE.woodDark),
 };
 
-/** Åker: plöjd jord med fåror, låga staketslanor i kanten och rader av vete. Mitt i rutorna, platt på marken. */
+/**
+ * Åker: plöjd jord med fåror, låga staketslanor i kanten och rader av vete. Mitt i rutorna. Byggs platt
+ * men med tätt rutnät i jorden, fårorna och slanorna, så att den sedan kan böjas efter marken (drapeFarm).
+ */
 function buildFarmModel(size: number): THREE.Group {
   const g = new THREE.Group();
   const w = size - 0.1;
-  const soil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, w).translate(0, 0.04, 0), FARM_MAT.soil);
+  // Jorden: ett rutnät (inte en låda) så att den kan följa kullar. Kanten fälls ner en bit som en kjol,
+  // så att det inte blir en springa under jorden i sluttningar.
+  const soil = new THREE.Mesh(buildSoilGeometry(w), FARM_MAT.soil);
   soil.name = 'soil';
   soil.receiveShadow = true;
   g.add(soil);
   const rows = 5;
+  const seg = Math.max(2, Math.ceil(size * 4));
   const furrows: THREE.BufferGeometry[] = [];
   const wheat: THREE.BufferGeometry[] = [];
   const stalks: THREE.BufferGeometry[] = [];
+  const centers: [number, number][] = [];
   for (let r = 0; r < rows; r++) {
     const x = -w / 2 + 0.35 + (r * (w - 0.7)) / (rows - 1);
-    furrows.push(new THREE.BoxGeometry(0.12, 0.02, w - 0.3).translate(x, 0.085, 0));
+    furrows.push(new THREE.BoxGeometry(0.12, 0.02, w - 0.3, 1, 1, seg).translate(x, 0.085, 0));
     for (let i = 0; i < 7; i++) {
       const z = -w / 2 + 0.35 + (i * (w - 0.7)) / 6 + (r % 2 ? 0.12 : 0);
+      centers.push([x, z]);
       stalks.push(new THREE.CylinderGeometry(0.02, 0.03, 0.3, 4).translate(x, 0.15, z));
       wheat.push(new THREE.ConeGeometry(0.09, 0.26, 5).translate(x, 0.38, z));
     }
@@ -1225,18 +1248,110 @@ function buildFarmModel(size: number): THREE.Group {
   const st = new THREE.Mesh(mergeGeometries(stalks), FARM_MAT.stalk);
   const wh = new THREE.Mesh(mergeGeometries(wheat), FARM_MAT.wheat);
   st.castShadow = wh.castShadow = true;
+  // Varje strå och ax flyttas som en helhet (efter marken vid strået), så att det står rakt.
+  st.userData.items = { centers, verts: stalks[0].getAttribute('position').count };
+  wh.userData.items = { centers, verts: wheat[0].getAttribute('position').count };
   crops.add(st, wh);
   crops.position.y = 0.08;
   g.add(crops);
   // Låga slanor längs två sidor (hörnstolpar) – visar åkerns kant utan att blockera synen.
   const rails: THREE.BufferGeometry[] = [];
   for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rails.push(new THREE.BoxGeometry(0.08, 0.28, 0.08).translate((x * w) / 2, 0.14, (z * w) / 2));
-  rails.push(new THREE.BoxGeometry(w, 0.05, 0.05).translate(0, 0.2, -w / 2));
-  rails.push(new THREE.BoxGeometry(0.05, 0.05, w).translate(-w / 2, 0.2, 0));
+  rails.push(new THREE.BoxGeometry(w, 0.05, 0.05, seg, 1, 1).translate(0, 0.2, -w / 2));
+  rails.push(new THREE.BoxGeometry(0.05, 0.05, w, 1, 1, seg).translate(-w / 2, 0.2, 0));
   const rail = new THREE.Mesh(mergeGeometries(rails), FARM_MAT.rail);
   rail.castShadow = true;
   g.add(rail);
   return g;
+}
+
+/** Jordens yta 0,08 över marken (rutnät med halva rutor, samma diagonal som marken) och en kjol runt kanten. */
+function buildSoilGeometry(w: number): THREE.BufferGeometry {
+  // Linjerna ligger på hela och halva rutor plus kanterna, så att jorden följer markens trianglar nästan
+  // exakt när den böjs (mitten ligger alltid på en hel eller halv ruta, så halva steg från mitten passar).
+  const half = w / 2;
+  const lines: number[] = [-half];
+  for (let v = Math.ceil(-half * 2) / 2; v < half; v += 0.5) if (v > -half + 0.02 && v < half - 0.02) lines.push(v);
+  lines.push(half);
+  const n = lines.length;
+  const top = 0.08;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (const z of lines) for (const x of lines) pos.push(x, top, z);
+  for (let j = 0; j < n - 1; j++) {
+    for (let i = 0; i < n - 1; i++) {
+      const a = j * n + i;
+      const b = (j + 1) * n + i;
+      const c = (j + 1) * n + i + 1;
+      const d = j * n + i + 1;
+      // Samma diagonal som marken: (x,z) (x,z+1) (x+1,z) och (x+1,z) (x,z+1) (x+1,z+1).
+      idx.push(a, b, d, d, b, c);
+    }
+  }
+  // Kjolen: varje kantpunkt får en kopia en bit under marken.
+  const ring: number[] = [];
+  for (let i = 0; i < n - 1; i++) ring.push(i);
+  for (let j = 0; j < n - 1; j++) ring.push(j * n + n - 1);
+  for (let i = n - 1; i > 0; i--) ring.push((n - 1) * n + i);
+  for (let j = n - 1; j > 0; j--) ring.push(j * n);
+  const base = pos.length / 3;
+  for (const r of ring) pos.push(pos[r * 3], -0.06, pos[r * 3 + 2]);
+  for (let k = 0; k < ring.length; k++) {
+    const t0 = ring[k];
+    const t1 = ring[(k + 1) % ring.length];
+    const b0 = base + k;
+    const b1 = base + ((k + 1) % ring.length);
+    idx.push(t0, b0, t1, t1, b0, b1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Markens höjd som den ritas: två trianglar per ruta (inte bilinjärt), så att åkern ligger exakt på den. */
+function groundHeight(map: World['map'], x: number, z: number): number {
+  const n = map.size + 1;
+  const cx = Math.min(map.size - 1e-6, Math.max(0, x));
+  const cz = Math.min(map.size - 1e-6, Math.max(0, z));
+  const x0 = Math.floor(cx);
+  const z0 = Math.floor(cz);
+  const fx = cx - x0;
+  const fz = cz - z0;
+  const h00 = map.heights[z0 * n + x0];
+  const h10 = map.heights[z0 * n + x0 + 1];
+  const h01 = map.heights[(z0 + 1) * n + x0];
+  const h11 = map.heights[(z0 + 1) * n + x0 + 1];
+  if (fx + fz <= 1) return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+  return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+}
+
+/**
+ * Böjer åkern efter marken (ägarens önskan: på en kulle blev den en platt platå, som en balkong där bonden
+ * hamnade under). Varje hörn i jorden, fårorna och slanorna lyfts eller sänks till markens höjd under sig
+ * (relativt modellens origo på höjden baseY). Strån och ax flyttas som helheter så att de står raka.
+ */
+function drapeFarm(body: THREE.Object3D, map: World['map'], cx: number, cz: number, baseY: number): void {
+  body.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const geo = o.geometry as THREE.BufferGeometry;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const items = o.userData.items as { centers: [number, number][]; verts: number } | undefined;
+    if (items) {
+      // Sammanslagna strån, lika många hörn vardera och i samma ordning som mittpunkterna.
+      items.centers.forEach(([x, z], k) => {
+        const dy = groundHeight(map, cx + x, cz + z) - baseY;
+        for (let i = k * items.verts; i < (k + 1) * items.verts; i++) pos.setY(i, pos.getY(i) + dy);
+      });
+    } else {
+      for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + groundHeight(map, cx + pos.getX(i), cz + pos.getZ(i)) - baseY);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+  });
 }
 
 // ---------- Byggnadsmodeller ----------

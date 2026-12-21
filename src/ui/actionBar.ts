@@ -12,6 +12,8 @@ import {
 import type { World } from '../sim/world';
 import type { ActionMode, Controller } from '../game/controller';
 import { padRect, joyRect } from '../input/zones';
+import { unitsUnderCard } from './prodCards';
+import { onTap } from './tap';
 
 interface Slot {
   id?: string;
@@ -35,29 +37,6 @@ const CATEGORY_LABEL: Record<BuildingCategory, { icon: string; label: string }> 
 
 const gridLayout = (): boolean => settings.actionLayout === 'grid';
 
-/**
- * Tryck på en knapp: pointerdown + pointerup med fångad pekare, och tummen får glida en bit (iOS släpper
- * annars "click" när fingret rör sig det minsta, så små knappar kändes som om de hade liten träffyta).
- */
-function onTap(el: HTMLElement, act: () => void): void {
-  let id: number | null = null;
-  let sx = 0;
-  let sy = 0;
-  el.addEventListener('pointerdown', (e) => {
-    id = e.pointerId;
-    sx = e.clientX;
-    sy = e.clientY;
-    el.setPointerCapture(e.pointerId);
-  });
-  el.addEventListener('pointerup', (e) => {
-    if (e.pointerId !== id) return;
-    id = null;
-    if (Math.hypot(e.clientX - sx, e.clientY - sy) <= TAP_SLOP) act();
-  });
-  el.addEventListener('pointercancel', () => (id = null));
-}
-/** Så långt (px) tummen får glida på en knapp och ändå räknas som ett tryck. */
-const TAP_SLOP = 28;
 
 /** Kort låstext på knappen (under namnet), t.ex. "🔒 Feodaltiden". Null = inte låst. */
 function lockLabel(world: World, what: { building?: BuildingKind; unit?: UnitKind; tech?: TechId }): string | null {
@@ -374,7 +353,8 @@ export class ActionBar {
         const p = this.ctrl.structure();
         const out: Slot[] = [];
         if (p?.done) {
-          for (const u of TRAINS[p.kind] ?? []) {
+          // Militära byggnader: enheterna sitter under byggnadens genvägskort i stället (se prodCards.ts).
+          for (const u of unitsUnderCard(p.kind) ? [] : TRAINS[p.kind] ?? []) {
             // Med linjeuppgraderingen tränas den uppgraderade typen (namn och ikon därifrån).
             const d = UNIT_TYPES[this.ctrl.world_().trainKind(0, u)];
             out.push({ id: `train:${u}`, icon: d.icon, label: d.name, cost: d.cost, action: () => this.ctrl.train(u) });

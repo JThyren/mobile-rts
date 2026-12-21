@@ -645,7 +645,8 @@ function frame(): void {
     ageRes ? { name: TECHS[ageRes.tech].name, progress: ageRes.progress } : undefined,
     settings.minimap,
   );
-  worldView.updateNodes(world.nodeAmount, world.nodeFelled);
+  // Det spelaren senast såg (krigsdimma): förbrukning utanför synen syns först när man spanar dit igen.
+  worldView.updateNodes(world.seenNodeAmount[0], world.seenNodeFelled[0]);
   shelterButtons.update();
 
   // Solen och skuggkameran följer det man tittar på.

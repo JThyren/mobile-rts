@@ -401,6 +401,12 @@ export class World {
   readonly nodeAmount: Float32Array;
   /** 1 = trädet är fällt (renderingen visar det liggande). */
   readonly nodeFelled: Uint8Array;
+  /**
+   * Fyndigheterna som varje spelare senast såg dem (krigsdimma, som i AoE2): utanför synen syns det man
+   * såg sist – hur mycket som tagits sedan dess syns först när man spanar dit igen. Uppdateras med synen.
+   */
+  readonly seenNodeAmount: Float32Array[];
+  readonly seenNodeFelled: Uint8Array[];
   /** Rutan -> fyndighetens id, -1 = ingen. */
   private readonly nodeAtTile: Int32Array;
   events: SimEvent[] = [];
@@ -485,6 +491,8 @@ export class World {
     });
     this.nodeAmount = new Float32Array(this.nodes.map((n) => n?.amount ?? 0));
     this.nodeFelled = new Uint8Array(this.nodes.length);
+    this.seenNodeAmount = [this.nodeAmount.slice(), this.nodeAmount.slice()];
+    this.seenNodeFelled = [new Uint8Array(this.nodes.length), new Uint8Array(this.nodes.length)];
     this.nodeAtTile = new Int32Array(this.map.size * this.map.size).fill(-1);
     for (const n of this.nodes) if (n) this.nodeAtTile[n.tz * this.map.size + n.tx] = n.id;
     this.measureGroves();
@@ -525,6 +533,7 @@ export class World {
       if (reveal !== 'normal') exp.fill(1);
       if (reveal === 'all') {
         vis.fill(1);
+        this.rememberNodes(owner);
         continue;
       }
       vis.fill(0);
@@ -557,6 +566,21 @@ export class World {
       for (const o of this.map.objects) {
         if (o.kind === 'townCenter' && o.owner === owner) mark(o.tx + o.size / 2, o.tz + o.size / 2, TOWN_CENTER_SIGHT + o.size / 2);
       }
+      this.rememberNodes(owner);
+    }
+  }
+
+  /** Fyndigheter spelaren ser just nu: minnet skrivs över med hur de ser ut nu. */
+  private rememberNodes(owner: number): void {
+    const vis = this.visible[owner];
+    const amount = this.seenNodeAmount[owner];
+    const felled = this.seenNodeFelled[owner];
+    if (!amount) return;
+    const size = this.map.size;
+    for (const n of this.nodes) {
+      if (!n || !vis[n.tz * size + n.tx]) continue;
+      amount[n.id] = this.nodeAmount[n.id];
+      felled[n.id] = this.nodeFelled[n.id];
     }
   }
 

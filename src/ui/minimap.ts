@@ -92,8 +92,10 @@ export class Minimap {
       }
     }
     // Fyndigheter: träd mörkgröna, övriga i resursens färg.
+    // Som spelaren senast såg dem: en gruva som tömts i dimman syns tills man spanar dit igen.
+    const seen = world.seenNodeAmount[PLAYER];
     for (const node of world.nodes) {
-      if (!node || node.amount <= 0) continue;
+      if (!node || seen[node.id] <= 0) continue;
       b.fillStyle = node.kind === 'tree' ? hex(PALETTE.treeLeafDark) : hex(RESOURCES[node.resource].color);
       const s = node.kind === 'tree' ? 1 : 1.6;
       b.fillRect((node.tx + 0.5 - s / 2) * k, (node.tz + 0.5 - s / 2) * k, s * k, s * k);
