@@ -33,6 +33,8 @@ export interface GameMap {
   animals: MapAnimal[];
   /** Reliker (punkter på marken, blockerar inte). Munkar bär dem till klostret. */
   relics: { x: number; z: number }[];
+  /** Inga baser (stridslabbet): ingen jordfläck runt startpunkterna. */
+  bare?: boolean;
 }
 
 export interface MapAnimal {

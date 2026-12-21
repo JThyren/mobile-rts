@@ -269,8 +269,8 @@ export const AGE_UP_BUILDINGS: Record<Age, BuildingKind[]> = {
 };
 export const AGE_UP_BUILDINGS_NEEDED = 2;
 
-/** Spellägen: match (AoE2-start i mörka tiden) eller sandlåda (armé och dockor, borgtiden). */
-export type GameMode = 'match' | 'sandbox';
+/** Spellägen: match (AoE2-start i mörka tiden), sandlåda (armé och dockor, borgtiden) eller stridslabb (ställ upp två arméer). */
+export type GameMode = 'match' | 'sandbox' | 'battle';
 
 /** Resurser i testläget (fylls på varje tick). */
 export const TEST_STOCK = 99999;

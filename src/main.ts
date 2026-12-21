@@ -30,7 +30,11 @@ import { ThumbButtons } from './ui/thumbButtons';
 import { Minimap } from './ui/minimap';
 import { Waypoints } from './render/waypoints';
 import { FogOfWar } from './render/fogOfWar';
-import { AGE_INFO, TECHS, type GameMode } from './sim/defs';
+import { AGE_INFO, TECHS, BUILDING_TYPES, isAnimal, type GameMode } from './sim/defs';
+import {
+  parseBattleSetup, brushHeight, paintTrees, eraseAt, placeBattleBuilding, type BattleSetup,
+} from './sim/battle';
+import { BattleLab } from './ui/battleLab';
 
 const app = document.getElementById('app')!;
 // Guldikonen: 🪙 (silvermynt på iPhone) ritas som en guldtacka i hela gränssnittet.
@@ -63,11 +67,19 @@ let seeding = false;
  * Ny värld. fresh = en ny match: med "Ny karta varje match" slumpas ett nytt frö (som i AoE2:
  * ny karta och ny startplats varje gång). Fröet skrivs in i inställningarna så att det syns.
  */
+// Stridslabbets uppställning (sparas i telefonen, så att den finns kvar efter en omladdning).
+const BATTLE_KEY = 'mobile-rts.battle.v1';
+let battleSetup: BattleSetup = parseBattleSetup(localStorage.getItem(BATTLE_KEY));
 const newWorld = (fresh = true): World => {
-  if (fresh && settings.randomMap && settings.gameMode !== 'sandbox') {
+  if (fresh && settings.randomMap && settings.gameMode !== 'sandbox' && settings.gameMode !== 'battle') {
     seeding = true;
     setSetting('mapSeed', 1 + Math.floor(Math.random() * 99999));
     seeding = false;
+  }
+  if (settings.gameMode === 'battle') {
+    const w = new World(1, 'battle', battleSetup.size, battleSetup);
+    w.ais = battleSetup.teams.map((t, o) => (t.ai ? new Ai(o, 'hard', true) : null));
+    return w;
   }
   // Testläget är en vanlig match med fusk (world.cheats sätts varje bildruta).
   const w = new World(settings.mapSeed, (settings.gameMode === 'test' ? 'match' : settings.gameMode) as GameMode, settings.mapSize);
@@ -79,6 +91,7 @@ const newWorld = (fresh = true): World => {
 
 /** Datorns motståndare (spelare 1) i match och testläge. */
 function setupAi(w: World): void {
+  if (w.mode === 'battle') return; // stridslabbets lag styrs av uppställningen
   const level = settings.aiLevel as AiLevel | 'off';
   if (level === 'off' || settings.gameMode === 'sandbox') {
     w.ais[1] = null;
@@ -101,14 +114,30 @@ const fog = new FogOfWar(world);
 unitsView.sees = (x, z) => fog.sees(x, z);
 
 /** Kameran börjar över spelarens stadshus (som i AoE2). */
-const lookAtStart = () => rig.lookAt(world.map.playerStarts[0].tx, world.map.playerStarts[0].tz + 0.5);
+const lookAtStart = () => {
+  // Stridslabbet: mitt emellan lagen. Annars spelarens stadshus.
+  const [a, b] = world.map.playerStarts;
+  if (world.mode !== 'battle') {
+    rig.lookAt(a.tx, a.tz + 0.5);
+    return;
+  }
+  rig.lookAt((a.tx + b.tx) / 2, (a.tz + b.tz) / 2);
+  // Panelen täcker högra delen: lagens mitt hamnar mitt i det som syns till vänster om den.
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const p0 = rig.screenToGround(W / 2, H / 2);
+  const p1 = rig.screenToGround(W / 2 + 100, H / 2);
+  if (!p0 || !p1) return;
+  const shift = (Math.min(330, W * 0.46) + 8) / 2;
+  rig.lookAt(rig.target.x + ((p1.x - p0.x) / 100) * shift, rig.target.z + ((p1.z - p0.z) / 100) * shift);
+};
 const rig = new CameraRig(world.map);
 lookAtStart();
 const ctrl = new Controller(world, rig);
 // Byggnader träffas på skärmen efter de riktiga modellernas höjd (tak och väggar, inte bara marken).
 ctrl.structureTop = (kind, age) => (kind === 'townCenter' ? townCenterModelTop(age) : buildingModelTop(kind, age));
 
-function rebuildWorld(fresh = true): void {
+function rebuildWorld(fresh = true, keepCamera = false): void {
   scene.remove(worldView.root);
   worldView.dispose();
   world = newWorld(fresh);
@@ -121,9 +150,15 @@ function rebuildWorld(fresh = true): void {
   ctrl.setWorld(world);
   rig.setMap(world.map);
   fog.setWorld(world);
-  lookAtStart();
+  if (!keepCamera) lookAtStart();
   floating.clear();
   banner.clear();
+  overlay.classList.toggle('mode-battle', world.mode === 'battle');
+  lab.setVisible(world.mode === 'battle');
+  if (world.mode === 'battle') {
+    lab.setRunning(false);
+    labStart = null;
+  }
 }
 
 // Markerar rutan under korshåret.
@@ -180,14 +215,141 @@ const panel = createControlPanel(overlay, {
 
 worldView.grid.visible = settings.showGrid;
 
+// --- Stridslabbet ---
+/** När striden startade (för tiden och hälsan i procent), null = uppställning. */
+let labStart: { time: number; hp: [number, number]; end?: number } | null = null;
+/** Uppställningen ändrades: världen byggs om (högst var 120:e ms medan man drar). */
+let labDirty = false;
+let labRebuiltAt = 0;
+const lab = new BattleLab(overlay, () => battleSetup, {
+  changed: () => {
+    labDirty = true;
+  },
+  start: () => startBattle(),
+  again: () => {
+    rebuildWorld(false, true);
+    startBattle();
+  },
+  edit: () => rebuildWorld(false, true),
+});
+lab.setVisible(world.mode === 'battle');
+overlay.classList.toggle('mode-battle', world.mode === 'battle');
+
+function saveBattle(): void {
+  try {
+    localStorage.setItem(BATTLE_KEY, JSON.stringify(battleSetup));
+  } catch {
+    // Fullt eller avstängt: uppställningen gäller bara den här gången.
+  }
+}
+
+function startBattle(): void {
+  if (labDirty) {
+    labDirty = false;
+    rebuildWorld(false, true);
+  }
+  lab.setRunning(true);
+  labStart = { time: world.time, hp: [teamHp(0), teamHp(1)] };
+}
+
+const fighter = (u: { hp: number; kind: Parameters<typeof isAnimal>[0] }) => u.hp > 0 && !isAnimal(u.kind) && u.kind !== 'dummy';
+function teamHp(owner: number): number {
+  let s = 0;
+  for (const u of world.units) if (u.owner === owner && fighter(u)) s += u.hp;
+  return s;
+}
+
+/** Ett drag med ett verktyg på kartan (ett finger). */
+interface LabStroke {
+  id: number;
+  ev: PointerEvent;
+  startX: number;
+  startY: number;
+  moved: number;
+  /** Höjden där draget började (Platta drar mot den). */
+  level: number;
+  last: { x: number; z: number } | null;
+  /** När fingret sattes ner (ms). Verktyget väntar en stund: kommer ett andra finger är det en panorering. */
+  t: number;
+}
+const STROKE_DELAY_MS = 80;
+const strokeLive = (st: LabStroke, now: number) => st.moved > 6 || now - st.t > STROKE_DELAY_MS;
+let stroke: LabStroke | null = null;
+const labGround = new THREE.Vector3();
+
+/** Verktyget på en punkt på kartan (träd, sudd, murar: längs linjen sedan förra punkten). */
+function labApply(sx: number, sy: number, tap: boolean): void {
+  const g = rig.screenToGround(sx, sy, labGround);
+  if (!g) return;
+  const tool = lab.tool;
+  const s = battleSetup;
+  const at = { x: g.x, z: g.z };
+  const from = stroke?.last ?? at;
+  // Steg längs linjen så att ett snabbt drag inte lämnar hål.
+  const steps = Math.max(1, Math.ceil(Math.hypot(at.x - from.x, at.z - from.z) / 0.4));
+  let changed = false;
+  for (let i = 1; i <= steps; i++) {
+    const x = from.x + ((at.x - from.x) * i) / steps;
+    const z = from.z + ((at.z - from.z) * i) / steps;
+    if (tool === 'trees') changed = paintTrees(s, x, z, lab.radius(), true) || changed;
+    else if (tool === 'erase') changed = eraseAt(s, x, z, lab.radius()) || changed;
+    else if (tool === 'build' && BUILDING_TYPES[lab.buildKind].size === 1 && (BUILDING_TYPES[lab.buildKind].wall || BUILDING_TYPES[lab.buildKind].gate)) {
+      changed = placeBattleBuilding(s, lab.buildKind, Math.floor(x), Math.floor(z), lab.team) || changed;
+    }
+  }
+  if (tap && tool === 'build' && !BUILDING_TYPES[lab.buildKind].wall && !BUILDING_TYPES[lab.buildKind].gate) {
+    const size = BUILDING_TYPES[lab.buildKind].size;
+    changed = placeBattleBuilding(s, lab.buildKind, Math.floor(at.x - size / 2 + 0.5), Math.floor(at.z - size / 2 + 0.5), lab.team);
+  }
+  if (tap && tool === 'anchor') {
+    s.teams[lab.team].x = Math.min(s.size - 2, Math.max(2, at.x));
+    s.teams[lab.team].z = Math.min(s.size - 2, Math.max(2, at.z));
+    changed = true;
+    lab.tool = 'none';
+    lab.refresh();
+  }
+  if (stroke) stroke.last = at;
+  if (changed) labDirty = true;
+}
+
+/** Höjdverktygen verkar så länge fingret ligger kvar (varje bildruta). */
+function labHeightFrame(dt: number): void {
+  if (!stroke || !lab.painting() || !strokeLive(stroke, performance.now())) return;
+  const tool = lab.tool;
+  if (tool !== 'raise' && tool !== 'lower' && tool !== 'flatten' && tool !== 'smooth') return;
+  const g = rig.screenToGround(stroke.ev.clientX, stroke.ev.clientY, labGround);
+  if (!g) return;
+  brushHeight(battleSetup, g.x, g.z, lab.radius(), tool, dt * (tool === 'raise' || tool === 'lower' ? 1.4 : 1.2), stroke.level);
+  labDirty = true;
+}
+
 // --- Inmatningsrouter: varje beröring tillhör den zon den började i ---
-type Owner = 'joy' | 'pad' | 'map' | 'direct' | 'thumb' | 'place';
+type Owner = 'joy' | 'pad' | 'map' | 'direct' | 'thumb' | 'place' | 'edit';
 const owners = new Map<number, Owner>();
 const mapTaps = new Map<number, { x: number; y: number; t: number; moved: number }>();
 let lastPadTap = 0;
 
 touchLayer.addEventListener('pointerdown', (e) => {
   if (panel.isOpen()) return;
+  // Stridslabbet: ett finger ritar med verktyget. Ett andra finger avbryter draget och panorerar (som vanligt).
+  if (stroke && owners.get(stroke.id) === 'edit') {
+    if (!isDirect()) return;
+    const first = stroke;
+    stroke = null;
+    owners.set(first.id, 'direct');
+    direct.down(first.ev);
+    touchLayer.setPointerCapture(e.pointerId);
+    owners.set(e.pointerId, 'direct');
+    direct.down(e);
+    return;
+  }
+  if (lab.painting() && (isDirect() || zoneAt(e.clientX, e.clientY) === 'map')) {
+    touchLayer.setPointerCapture(e.pointerId);
+    owners.set(e.pointerId, 'edit');
+    const g = rig.screenToGround(e.clientX, e.clientY, labGround);
+    stroke = { id: e.pointerId, ev: e, startX: e.clientX, startY: e.clientY, moved: 0, level: g ? heightAt(world.map, g.x, g.z) : 0, last: null, t: performance.now() };
+    return;
+  }
   if (joystickScheme() && zoneAt(e.clientX, e.clientY) === 'joy' && !joystick.active) {
     // Fri box: joystickytan nere till höger styr kameran, resten av skärmen är direkt.
     touchLayer.setPointerCapture(e.pointerId);
@@ -228,6 +390,12 @@ touchLayer.addEventListener('pointerdown', (e) => {
 
 touchLayer.addEventListener('pointermove', (e) => {
   const o = owners.get(e.pointerId);
+  if (o === 'edit' && stroke && stroke.id === e.pointerId) {
+    stroke.ev = e;
+    stroke.moved = Math.max(stroke.moved, Math.hypot(e.clientX - stroke.startX, e.clientY - stroke.startY));
+    if (strokeLive(stroke, performance.now())) labApply(e.clientX, e.clientY, false);
+    return;
+  }
   if (o === 'direct') direct.move(e);
   else if (o === 'thumb') thumbPan.move(e);
   else if (o === 'joy') joystick.move(e);
@@ -241,6 +409,14 @@ touchLayer.addEventListener('pointermove', (e) => {
 const onPointerEnd = (e: PointerEvent) => {
   const o = owners.get(e.pointerId);
   owners.delete(e.pointerId);
+  if (o === 'edit') {
+    if (stroke && stroke.id === e.pointerId) {
+      if (e.type === 'pointerup' && stroke.moved <= TAP_MAX_MOVE_PX * 1.5) labApply(e.clientX, e.clientY, true);
+      stroke = null;
+      labRebuiltAt = 0; // bygg om direkt när fingret lyfts
+    }
+    return;
+  }
   if (o === 'direct') {
     direct.up(e);
     ctrl.setHover(null);
@@ -336,7 +512,7 @@ for (const ev of ['gesturestart', 'gesturechange', 'contextmenu'] as const) {
   document.addEventListener(ev, (e) => e.preventDefault());
 }
 document.addEventListener('touchmove', (e) => {
-  if (!(e.target as HTMLElement).closest('.panel')) e.preventDefault();
+  if (!(e.target as HTMLElement).closest('.panel, .lab-body')) e.preventDefault();
 }, { passive: false });
 
 function resize(): void {
@@ -349,6 +525,7 @@ function resize(): void {
 }
 window.addEventListener('resize', resize);
 resize();
+if (world.mode === 'battle') lookAtStart(); // nu när kameran har rätt bildformat
 
 // --- Spelloop: simuleringen i fast takt, renderingen så ofta som möjligt ---
 let lastFrame = performance.now();
@@ -360,7 +537,17 @@ function frame(): void {
   const dt = Math.min((now - lastFrame) / 1000, 0.1);
   lastFrame = now;
 
-  simAcc += dt;
+  // Stridslabbet: ingen tid går medan man ställer upp, och striden kan pausas och snabbas upp.
+  if (world.mode === 'battle') {
+    labHeightFrame(dt);
+    if (labDirty && !lab.running && now - labRebuiltAt > 120) {
+      labDirty = false;
+      labRebuiltAt = now;
+      rebuildWorld(false, true);
+      saveBattle();
+    }
+    if (lab.running && !lab.paused) simAcc += dt * lab.speed;
+  } else simAcc += dt;
   // Tempo från inställningarna (multiplikatorer på fart, insamling, skada, bygge och träning).
   const tu = world.tuning;
   tu.move = settings.tempoMove;
@@ -370,7 +557,7 @@ function frame(): void {
   tu.train = settings.tempoTrain;
   world.autoReseed[0] = settings.farmAutoReseed;
   world.farmSpread[0] = settings.farmSpread;
-  world.reveal[0] = settings.revealMap as RevealMode;
+  if (world.mode !== 'battle') world.reveal[0] = settings.revealMap as RevealMode;
   world.animalTuning.carcassDecay = settings.carcassDecay;
   world.animalTuning.deerScare = settings.deerScareRadius;
   world.treeTuning.fellHits = settings.treeFellHits;
@@ -390,6 +577,7 @@ function frame(): void {
     simAcc -= TICK_SECONDS;
   }
   const alpha = simAcc / TICK_SECONDS;
+  if (world.mode === 'battle') labStatus();
 
   const directMode = isDirect();
   overlay.classList.toggle('scheme-direct', directMode);
@@ -428,6 +616,8 @@ function frame(): void {
   actionBar.update();
   tcCards.update();
   buildingCancel.update(now);
+  // Stridslabbet: inga "Du blir anfallen!" (det är ju meningen).
+  if (world.mode === 'battle') world.events.length = 0;
   banner.consume(world);
   floating.consume(world, now);
   banner.update(now);
@@ -469,6 +659,26 @@ function frame(): void {
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');
   renderer.render(scene, rig.camera);
   requestAnimationFrame(frame);
+}
+
+/** Stridslabbets rad: kvar per lag, hälsa i procent av starten, tid och vem som vann. */
+function labStatus(): void {
+  const alive: [number, number] = [0, 0];
+  for (const u of world.units) if ((u.owner === 0 || u.owner === 1) && fighter(u)) alive[u.owner]++;
+  const hp: [number, number] = labStart ? [teamHp(0) / Math.max(1, labStart.hp[0]), teamHp(1) / Math.max(1, labStart.hp[1])] : [1, 1];
+  let result: string | null = null;
+  if (lab.running && labStart && (alive[0] === 0 || alive[1] === 0)) {
+    labStart.end ??= world.time; // klockan stannar när striden är avgjord
+    // Förluster i resurser (det enheterna kostade): så går det att se hur dyr segern var.
+    const lost = `förluster 🔵 ${Math.round(world.killValue[1])} · 🟣 ${Math.round(world.killValue[0])} resurser`;
+    if (alive[0] === 0 && alive[1] === 0) result = `Oavgjort · ${lost}`;
+    else {
+      const w = alive[0] > 0 ? 0 : 1;
+      result = `${w === 0 ? '🔵 Blått' : '🟣 Lila'} lag vann · ${alive[w]} kvar (❤️${Math.round(hp[w] * 100)}%) · ${lost}`;
+    }
+  }
+  const time = labStart ? (labStart.end ?? world.time) - labStart.time : 0;
+  lab.updateStatus(alive, hp, time, result);
 }
 
 function updateTileMarker(tx: number, tz: number): void {

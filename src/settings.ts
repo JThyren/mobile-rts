@@ -234,8 +234,9 @@ export const SETTINGS = [
       { value: 'match', label: 'Match: mörka tiden, 3 villagers och spejare (som AoE2)' },
       { value: 'sandbox', label: 'Sandlåda: armé, träningsdockor, borgtiden' },
       { value: 'test', label: 'Testläge: som en match, men oändliga resurser och allt går direkt' },
+      { value: 'battle', label: 'Stridslabb: ställ upp två arméer, forma terrängen och tryck Starta' },
     ],
-    help: 'Byter du läge startar en ny match. I match och testläge spelar datorn fienden (se Motståndare); i sandlådan står fienden still.',
+    help: 'Byter du läge startar en ny match. I match och testläge spelar datorn fienden (se Motståndare); i sandlådan står fienden still. Stridslabbet har en egen panel (🛠️).',
   },
   {
     key: 'aiLevel', section: 'Match', label: 'Motståndare', type: 'select', default: 'hard',

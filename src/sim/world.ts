@@ -2,6 +2,7 @@
 // av rendering. Allt som ändrar spelet går via issue(command) – förberett för multiplayer.
 
 import { generateTestMap, heightAt, type GameMap } from './testMap';
+import { battleMap, formation, type BattleSetup } from './battle';
 import { flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
 import { findPath, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point } from './pathfinding';
 import {
@@ -436,14 +437,20 @@ export class World {
   private readonly statsCache = new Map<string, UnitStats>();
   private respawns: { at: number; x: number; z: number; owner: number }[] = [];
 
-  constructor(seed: number, mode: GameMode = 'sandbox', mapSize = MATCH_MAP_SIZE) {
+  /** Stridslabbets uppställning (bara i läget battle). */
+  readonly battle: BattleSetup | null;
+
+  constructor(seed: number, mode: GameMode = 'sandbox', mapSize = MATCH_MAP_SIZE, battle: BattleSetup | null = null) {
     this.mode = mode;
+    this.battle = mode === 'battle' ? battle : null;
+    if (mode === 'battle' && !battle) throw new Error('Stridslabbet behöver en uppställning');
     const start = mode === 'match' ? MATCH_START_STOCK : START_STOCK;
     this.stock = [{ ...start }, { ...start }];
     // Sandlådan börjar i borgtiden så att allt går att prova.
-    this.age = mode === 'match' ? ['dark', 'dark'] : ['castle', 'castle'];
-    // Matchen: riktig slumpad karta. Sandlådan: den gamla testkartan (samma för testerna).
-    this.map = mode === 'match' ? generateMap(seed, mapSize) : generateTestMap(seed);
+    // Stridslabbet: imperietiden, så att alla enheter och byggnader finns.
+    this.age = mode === 'match' ? ['dark', 'dark'] : mode === 'battle' ? ['imperial', 'imperial'] : ['castle', 'castle'];
+    // Matchen: riktig slumpad karta. Sandlådan: den gamla testkartan (samma för testerna). Stridslabbet: uppställningens karta.
+    this.map = mode === 'match' ? generateMap(seed, mapSize) : this.battle ? battleMap(this.battle) : generateTestMap(seed);
     this.grid = { size: this.map.size, blocked: this.map.blocked.slice() };
     this.nodes = this.map.objects.map((o, i) => {
       if (o.kind === 'townCenter') return null;
@@ -460,7 +467,9 @@ export class World {
     this.explored = [new Uint8Array(cells), new Uint8Array(cells)];
     this.visible = [new Uint8Array(cells), new Uint8Array(cells)];
     // Sandlådan: hela kartan utforskad (som förr). Matchen: bara det stadshuset och enheterna ser.
-    if (mode === 'sandbox') for (const e of this.explored) e.fill(1);
+    if (mode !== 'match') for (const e of this.explored) e.fill(1);
+    // Stridslabbet: båda ser allt (det är ett test av striden, inte av spaningen).
+    if (mode === 'battle') this.reveal = ['all', 'all'];
     this.spawnStartUnits();
     for (const a of this.map.animals) this.spawnUnit(a.kind, a.owner, a.x, a.z);
     this.updateVisibility();
@@ -1157,7 +1166,44 @@ export class World {
 
   // ---------- Internt ----------
 
+  /** Stridslabbet: byggnaderna (färdiga, gratis), smedjans uppgraderingar och lagens formationer. */
+  private spawnBattle(setup: BattleSetup): void {
+    // Portarna sist, så att de vänds längs muren de sitter i.
+    const order = [...setup.buildings].sort((a, b) => +!!BUILDING_TYPES[a.kind].gate - +!!BUILDING_TYPES[b.kind].gate);
+    for (const s of order) {
+      const def = BUILDING_TYPES[s.kind];
+      if (!this.fits(s.kind, s.tx, s.tz)) continue;
+      const b: Building = {
+        id: this.nextId++, kind: s.kind, owner: s.owner, tx: s.tx, tz: s.tz, size: def.size, progress: 1,
+        ...(def.gate ? { gateAxis: this.gateAxisAt(s.tx, s.tz, s.owner) } : {}),
+      };
+      this.buildings.push(b);
+      this.blockFootprint(b);
+    }
+    const tiers: TechId[][] = [
+      ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor'],
+      ['ironCasting', 'chainMail', 'chainBarding', 'bodkinArrow', 'leatherArmor'],
+    ];
+    setup.teams.forEach((team, owner) => {
+      for (let i = 0; i < team.smith; i++) for (const t of tiers[i]) this.techs[owner].add(t);
+    });
+    this.statsCache.clear();
+    for (const owner of [0, 1]) {
+      for (const p of formation(setup, owner)) {
+        const tx = Math.floor(p.x);
+        const tz = Math.floor(p.z);
+        if (tx < 0 || tz < 0 || tx >= this.map.size || tz >= this.map.size) continue;
+        if (isBlocked(this.grid, tx, tz)) this.spawnNear(p.kind, owner, p.x, p.z);
+        else this.spawnUnit(p.kind, owner, p.x, p.z);
+      }
+    }
+  }
+
   private spawnStartUnits(): void {
+    if (this.battle) {
+      this.spawnBattle(this.battle);
+      return;
+    }
     const size = this.map.size;
     const p = this.map.playerStarts[0];
     // Riktning från basen mot kartans mitt.

@@ -441,6 +441,16 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - Spelaren får veta när fienden avancerar (som i AoE2) och när något eget blir anfallet (⚔️, högst var 20:e sekund).
 - **Begränsning:** byggnader har inga träffpoäng, så AI:n kan bara döda enheter – en spelare som murar in sig helt går inte att nå. Med förstörbara byggnader (och murbräcka) kan AI:n riva.
 
+### Stridslabbet (byggt – ägarens önskan)
+⚙ Match → *Spelläge: Stridslabb*. En egen liten karta (48×48) där man ställer upp två arméer, formar terrängen och trycker **▶ Starta** för att se hur en strid går och ser ut. Uppställningen är ren data (`src/sim/battle.ts`): världen byggs om från den vid varje ändring och vid **↺ Igen**, så samma strid går att köra om och om igen. Den sparas i telefonen (localStorage).
+- **Panelen (🛠️ uppe till höger):**
+  - *Arméer:* välj lag (🔵/🟣) och antal per enhetstyp (−, +, +5, högst 60 per typ). Enheterna ställs upp i rader vända mot fienden: fotfolk längst fram, sedan ryttare, skyttar, belägring och villagers. *📍 Flytta* flyttar lagets position med ett tryck på kartan. *Smedja:* ingen, nivå 1 eller båda nivåerna. *🤖 Datorn styr:* laget anfaller med AI:ns mikro (skyttar backar, katapulter siktar). Av: blått lag står still tills du ger order (du styr som vanligt), lila står kvar och försvarar sig.
+  - *Terräng:* pensel som höjer, sänker, plattar till (mot höjden där draget började) och jämnar, plus träd och sudd, liten eller stor. Färdiga terränger: slätt, kulle i mitten, höjd på ena sidan och pass genom skog.
+  - *Bygg:* byggnaderna i valt lags färg, färdiga och gratis. Murar och portar dras med fingret; en port på en mur ersätter murbiten.
+- **På kartan:** medan ett verktyg är valt ritar ett finger; två fingrar panorerar som vanligt. Tryck på verktyget igen för vanlig styrning.
+- **Striden:** ingen tid går medan man ställer upp. Under striden: kvar per lag och hälsa i procent av starten, tid, ❚❚ paus, hastighet ×½/×1/×2/×4. När ett lag är borta: vem som vann, hur många som är kvar och förlusterna i resurser för båda lagen.
+- Labbet är i imperietiden (alla enheter finns), ingen krigsdimma, inga "Du blir anfallen!".
+
 ### Modeller för ekonomibyggnaderna
 Procedurella low-poly-modeller i Becastled-anda, alla med tak eller detaljer i lagfärg:
 - **Hus:** korsvirkesstuga med skorsten, dörr, tänt fönster och tunna.
@@ -536,6 +546,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers, 🧭 autospaning för spejaren, styrsystemet Korshår + panorera med höger tumme | 🟡 Byggd – testas |
 | **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · belägringsverkstad med katapult och ballista byggd · kvar: borg, universitet, murbräcka, belägringstorn |
 | **M2i** | Skriptad motståndar-AI med tre svårighetsgrader (ekonomi, epoker, kontringar, anfall/försvar/reträtt, mikro), varning när man blir anfallen | 🟡 Byggd – testas |
+| **M2j** | Stridslabb: ställ upp arméer från en meny, forma terräng (höjd, träd), bygg och mura, starta, kör om | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |
 | **M4** | Riktig kartgenerator (recept, rättvisekontroll) | 🟡 Första kartypen (Slätten) byggd, recept och fler kartyper kvar |
 

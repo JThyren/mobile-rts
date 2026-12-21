@@ -133,7 +133,11 @@ export class Ai {
   private treeCache: { at: number; ids: number[] } = { at: -1e9, ids: [] };
   private started = false;
 
-  constructor(readonly owner: number, level: AiLevel = 'hard') {
+  /**
+   * battle = stridslabbet: ingen ekonomi, bara strid. Armén går mot närmaste fiende och slåss
+   * med svår nivås mikro (skyttar backar, katapulter siktar).
+   */
+  constructor(readonly owner: number, level: AiLevel = 'hard', readonly battle = false) {
     this.lv = LEVELS[level];
     this.enemy = owner === 0 ? 1 : 0;
   }
@@ -145,6 +149,10 @@ export class Ai {
 
   update(w: World): void {
     this.ticks++;
+    if (this.battle) {
+      this.battleUpdate(w);
+      return;
+    }
     if (!this.started) this.start(w);
     if (this.lv.micro && this.ticks % this.lv.micro === 0) this.micro(w);
     if (this.ticks % this.lv.think !== 0) return;
@@ -174,6 +182,30 @@ export class Ai {
     const o = this.owner;
     const j = this.jobCount;
     return `${w.age[o]} vill ${this.vills.length} (🍖${j.food} 🪵${j.wood} 🪙${j.gold} 🪨${j.stone} 🔨${j.build} 💤${j.idle} 🛖${j.hidden}) armé ${this.army.length} (${Math.round(this.power(w, this.army))}) ${this.state} · ${Object.entries(w.stock[o]).map(([k, v]) => `${k[0]}${Math.round(v)}`).join(' ')} · pop ${w.popUsed(o)}/${w.popCap(o)}`;
+  }
+
+  // ---------- Stridslabbet ----------
+
+  private battleUpdate(w: World): void {
+    if (this.ticks % 5 === 0) this.micro(w);
+    if (this.ticks % 10 !== 1) return;
+    this.observe(w);
+    // Villagers slåss också i labbet (de räknas som armé här).
+    const fighters = [...this.army, ...this.vills.filter((v) => v.garrisonedIn === null)];
+    const enemies = w.units.filter((e) => e.owner === this.enemy && e.hp > 0 && e.garrisonedIn === null && !isAnimal(e.kind) && e.kind !== 'dummy');
+    if (!enemies.length) return;
+    const c = this.center(fighters);
+    // Mål: fiendens närmaste klump (mitten av de fiender som står närmast vår mitt).
+    enemies.sort((a, b) => dist(a, c) - dist(b, c) || a.id - b.id);
+    const near = enemies.slice(0, Math.max(3, Math.ceil(enemies.length / 3)));
+    const goal = this.center(near);
+    for (const u of fighters) {
+      if (u.order.type === 'attack' || (this.kiteUntil.get(u.id) ?? 0) > w.time) continue;
+      // Den som kommit fram utan att hitta något går mot närmaste fiende i stället.
+      const to = dist(u, goal) < 3 ? enemies.reduce((m, e) => (dist(e, u) < dist(m, u) ? e : m), enemies[0]) : goal;
+      if (u.order.type === 'move' && u.order.attackMove && Math.hypot(u.order.x - to.x, u.order.z - to.z) < 3) continue;
+      w.issue({ type: 'move', unitIds: [u.id], x: to.x, z: to.z, attackMove: true });
+    }
   }
 
   // ---------- Start ----------

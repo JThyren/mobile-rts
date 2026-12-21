@@ -227,7 +227,7 @@ function buildGroundGeometry(map: GameMap): THREE.BufferGeometry {
       const h11 = map.heights[(z + 1) * n + x + 1];
       const avg = (h00 + h10 + h01 + h11) / 4;
       c.copy(low).lerp(high, Math.min(1, avg / 1.6));
-      const dBase = Math.min(...map.playerStarts.map((s) => Math.hypot(x + 0.5 - s.tx, z + 0.5 - s.tz)));
+      const dBase = map.bare ? Infinity : Math.min(...map.playerStarts.map((s) => Math.hypot(x + 0.5 - s.tx, z + 0.5 - s.tz)));
       if (dBase < 6) c.lerp(dirt, (1 - dBase / 6) * 0.65);
       const v = (hash2(x, z, 99) - 0.5) * 0.05;
       c.offsetHSL(0, 0, v);
