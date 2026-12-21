@@ -893,7 +893,7 @@ export class Controller {
     // Markerat stadshus: tryck på ett djur (även egna får) = samlingsplats där, inte markera djuret.
     const rp = this.rallyProducer();
     if (rp && rp.kind === 'townCenter' && ground) {
-      const animal = this.unitNearScreen(sx, sy, 30, (u) => isAnimal(u.kind) && (u.carcass ? u.food > 0 : u.hp > 0));
+      const animal = this.unitNearScreen(sx, sy, 30, (u) => isAnimal(u.kind) && (u.carcass ? u.food > 0 : u.hp > 0) && this.world.canSeeUnit(PLAYER, u));
       if (animal) {
         this.setRallyAt(rp, ground.x, ground.z, sx, sy);
         return;
@@ -1302,7 +1302,7 @@ export class Controller {
     const radius = Math.max(28, settings.aimAssist);
     // Djur (får, vilt, kadaver): nya villagers slaktar/jagar det, som att rallya till fåren i AoE2.
     const animal = p.kind === 'townCenter'
-      ? this.unitNearScreen(sx, sy, radius, (u) => isAnimal(u.kind) && (u.carcass ? u.food > 0 : u.hp > 0) && (u.owner === PLAYER || this.world.visibleTo(PLAYER, u.x, u.z)))
+      ? this.unitNearScreen(sx, sy, radius, (u) => isAnimal(u.kind) && (u.carcass ? u.food > 0 : u.hp > 0) && this.world.canSeeUnit(PLAYER, u))
       : undefined;
     const n = animal ? undefined : this.nodeNearScreen(sx, sy, radius);
     const b = animal || n ? undefined : this.world.buildingAtTile(Math.floor(x), Math.floor(z));
@@ -1583,7 +1583,7 @@ export class Controller {
 
   /**
    * Jakt nära skärmpunkten för de markerade: villagers slaktar får (även egna), jagar hjort och vildsvin
-   * och samlar från kadaver. Soldater anfaller levande djur. Bara djur spelaren ser (egna får alltid).
+   * och samlar från kadaver. Soldater anfaller levande djur. Egna får alltid, utforskade hjortar och vildsvin även i dimman.
    */
   private huntContext(sx: number, sy: number, radius: number, units: Unit[]): ContextInfo | null {
     const vill = units.some((u) => u.kind === 'villager');
@@ -1593,7 +1593,7 @@ export class Controller {
       if (!isAnimal(u.kind)) return false;
       if (u.carcass ? !vill || u.food <= 0 : u.hp <= 0) return false;
       if (!u.carcass && !vill && u.owner === PLAYER) return false; // soldater slaktar inte egna får
-      return u.owner === PLAYER || this.world.visibleTo(PLAYER, u.x, u.z);
+      return this.world.canSeeUnit(PLAYER, u);
     });
     if (!t) return null;
     if (t.carcass) return { kind: 'hunt', icon: RESOURCES.food.icon, label: 'Samla mat', targetId: t.id };

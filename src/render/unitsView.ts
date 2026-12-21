@@ -371,8 +371,10 @@ export class UnitsView {
         this.units.set(u.id, o);
         this.root.add(o.root);
       }
-      // I ett skydd, eller en fiende/ett djur i dimman: syns inte.
-      o.root.visible = u.garrisonedIn === null && (u.owner === PLAYER || !this.sees || this.sees(u.x, u.z));
+      // I ett skydd, eller en fiende/ett okänt djur i dimman: syns inte.
+      // Utforskade vildsvin och hjortar (och deras kadaver) syns genom dimman (som i AoE2).
+      const inSight = u.owner === PLAYER || !this.sees || this.sees(u.x, u.z);
+      o.root.visible = u.garrisonedIn === null && (inSight || this.world.canSeeUnit(PLAYER, u));
       if (!o.root.visible) continue;
       const x = u.px + (u.x - u.px) * alpha;
       const z = u.pz + (u.z - u.pz) * alpha;
@@ -433,7 +435,7 @@ export class UnitsView {
       o.ring.material = selected ? MAT.ring : MAT.hoverRing;
 
       const frac = u.hp / this.world.stats(u.owner, u.kind).hp;
-      o.bar.group.visible = selected || frac < 1 || u.kind === 'dummy';
+      o.bar.group.visible = inSight && (selected || frac < 1 || u.kind === 'dummy');
       if (o.bar.group.visible) {
         o.bar.set(frac, frac < 0.35 ? MAT.barLow : MAT.barFill);
         o.bar.group.quaternion.copy(camera.quaternion);

@@ -160,17 +160,21 @@ export class Minimap {
     g.imageSmoothingEnabled = true;
     g.drawImage(this.fog, 0, 0, px, px);
 
-    // Enheter: prickar i lagfärg, markerade vita. Fiender och djur bara där spelaren ser.
+    // Enheter: prickar i lagfärg, markerade vita. Fiender och vilda får bara där spelaren ser;
+    // utforskade hjortar och vildsvin syns även i dimman (lite dämpade), precis som i 3D-vyn.
     // Djur utan ägare (vilda får, hjortar, vildsvin) ljusa och mindre; kadaver syns inte.
     const r = Math.max(1.5 * dpr, k * 0.7);
     for (const u of world.units) {
       if (u.garrisonedIn !== null || u.carcass) continue;
-      if (u.owner !== PLAYER && !world.visibleTo(PLAYER, u.x, u.z)) continue;
+      if (!world.canSeeUnit(PLAYER, u)) continue;
       const wild = u.owner < 0;
+      const inSight = u.owner === PLAYER || world.visibleTo(PLAYER, u.x, u.z);
+      g.globalAlpha = inSight ? 1 : 0.55;
       g.fillStyle = this.ctrl.selection.has(u.id) ? '#ffffff' : wild ? '#efe6cf' : hex(TEAM_COLORS[u.owner] ?? 0x888888);
       const rr = wild || isAnimal(u.kind) ? r * 0.75 : r;
       g.fillRect(u.x * k - rr / 2, u.z * k - rr / 2, rr, rr);
     }
+    g.globalAlpha = 1;
 
     // Reliker: guldfärgade romber med mörk kant där spelaren har utforskat (som i AoE2).
     // Burna reliker syns bara när bäraren syns; reliker i kloster ritas inte (klostret syns ju).

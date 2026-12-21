@@ -1956,7 +1956,7 @@ export class World {
       else if (t.kind === 'sheep' && t.owner === owner) rank = 3;
       else if (t.kind === 'deer' && kind === 'deer') rank = 4;
       else continue;
-      if (t.owner !== owner && !this.visibleTo(owner, t.x, t.z)) continue;
+      if (!this.canSeeUnit(owner, t)) continue;
       const d = dist(p, t);
       if (d > radius || (safe && !safe(t))) continue;
       if (rank < bestRank || (rank === bestRank && d < bd)) {
@@ -3056,6 +3056,14 @@ export class World {
   /** Ser laget punkten? (Någon egen enhet eller byggnad har den inom synhåll.) */
   visibleTo(owner: number, x: number, z: number): boolean {
     return this.isVisible(owner, Math.floor(x), Math.floor(z));
+  }
+
+  /** Syns enheten för laget? Egna alltid, vildsvin och hjortar även i utforskad dimma (som i AoE2), övriga bara i direkt synhåll. */
+  canSeeUnit(owner: number, u: Unit): boolean {
+    if (u.garrisonedIn !== null) return false;
+    if (u.owner === owner) return true;
+    if (u.kind === 'boar' || u.kind === 'deer') return this.isExplored(owner, Math.floor(u.x), Math.floor(u.z));
+    return this.visibleTo(owner, u.x, u.z);
   }
 
   /** Rivning: ofärdiga byggen avbryts (med återbetalning), färdiga försvinner utan ersättning. */
