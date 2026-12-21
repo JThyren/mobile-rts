@@ -186,6 +186,15 @@ const GEO = {
   javelin: new THREE.CylinderGeometry(0.018, 0.018, 0.6, 4).rotateX(Math.PI / 2),
   /** Pil i luften. */
   arrow: new THREE.BoxGeometry(0.025, 0.025, 0.42),
+  /** Katapultens sten och ballistans bult i luften. */
+  rock: new THREE.DodecahedronGeometry(0.11, 0),
+  bolt: mergeGeometries([
+    new THREE.CylinderGeometry(0.022, 0.022, 0.62, 4).rotateX(Math.PI / 2),
+    new THREE.ConeGeometry(0.045, 0.12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.36),
+  ]),
+  /** Dammpuff vid katapultens nedslag (skalas till skaderadien). */
+  impact: new THREE.RingGeometry(0.55, 1, 20).rotateX(-Math.PI / 2),
+  impactDust: new THREE.CircleGeometry(0.75, 10).rotateX(-Math.PI / 2),
   dPost: new THREE.CylinderGeometry(0.05, 0.05, 0.75, 5).translate(0, 0.37, 0),
   dBody: new THREE.CylinderGeometry(0.17, 0.2, 0.36, 6).translate(0, 0.45, 0),
   dHead: new THREE.IcosahedronGeometry(0.12, 0).translate(0, 0.74, 0),
@@ -220,6 +229,8 @@ const MAT = {
   mane: lambert(0x3b2a1e),
   leather: lambert(0x7a5634),
   arrow: lambert(0x5a4632),
+  rockShot: lambert(0x8f8a80),
+  wheel: lambert(0x4a3b2c),
   wool: lambert(0xf1ece0),
   sheepFace: lambert(0x3a332c),
   deer: lambert(0xa8703f),
@@ -257,6 +268,9 @@ interface UnitObj {
   carry?: THREE.Mesh;
   /** Munk: reliken den bär (syns bara då). */
   relic?: THREE.Group;
+  /** Katapult: kastarmen (svänger när den skjuter) och stenen i skopan. */
+  arm?: THREE.Object3D;
+  armStone?: THREE.Object3D;
   /** Ägaren, typen och kadaver-läget objektet skapades för (fåret byter färg, djuret faller, enheten uppgraderas). */
   owner: number;
   kind: UnitKind;
@@ -312,6 +326,7 @@ export class UnitsView {
   private units = new Map<number, UnitObj>();
   private buildings = new Map<number, BuildingObj>();
   private arrowMeshes: THREE.Mesh[] = [];
+  private impactMeshes: THREE.Group[] = [];
   private tcSel: THREE.Mesh | null = null;
   private ghostObj: THREE.Group | null = null;
   private ghostKind: BuildingKind | null = null;
@@ -392,6 +407,17 @@ export class UnitsView {
       o.body.scale.set(1, squash, 1);
 
       if (o.relic) o.relic.visible = carriers.has(u.id);
+      if (o.arm) {
+        // Katapulten: armen slår upp mot stoppbommen när den skjuter, står kvar en stund och vevas sedan tillbaka.
+        const t = time - u.lastAttackAt;
+        const reload = UNIT_TYPES[u.kind].cooldown * 0.8;
+        let a = MANGONEL_ARM_REST;
+        if (t < 0.15) a = MANGONEL_ARM_REST + (MANGONEL_ARM_FIRED - MANGONEL_ARM_REST) * Math.sin((t / 0.15) * (Math.PI / 2));
+        else if (t < 0.6) a = MANGONEL_ARM_FIRED;
+        else if (t < reload) a = MANGONEL_ARM_FIRED + (MANGONEL_ARM_REST - MANGONEL_ARM_FIRED) * ((t - 0.6) / (reload - 0.6));
+        o.arm.rotation.x = a;
+        if (o.armStone) o.armStone.visible = t >= reload || t < 0.05;
+      }
       if (o.carry) {
         o.carry.visible = u.carry > 0.5 && u.carryKind !== null;
         if (o.carry.visible) {
@@ -541,17 +567,54 @@ export class UnitsView {
       const z = p ? p.pz + (p.z - p.pz) * alpha : 0;
       m.visible = !!p && (p.owner === PLAYER || !this.sees || this.sees(x, z));
       if (!p || !m.visible) return;
-      m.geometry = p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? GEO.javelin : GEO.arrow;
-      const t = this.world.unitById(p.targetId);
+      if (p.mode === 'bolt') {
+        // Ballistans bult: nästan rak bana i axelhöjd.
+        m.geometry = GEO.bolt;
+        m.material = MAT.arrow;
+        m.position.set(x, heightAt(map, x, z) + 0.5, z);
+        m.rotation.set(0, Math.atan2(p.dx ?? 0, p.dz ?? 1), 0);
+        return;
+      }
+      const ground = p.mode === 'ground';
+      m.geometry = ground ? GEO.rock : p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? GEO.javelin : GEO.arrow;
+      m.material = ground ? MAT.rockShot : MAT.arrow;
+      const t = ground ? { x: p.tx ?? x, z: p.tz ?? z } : this.world.unitById(p.targetId);
       const done = Math.hypot(x - p.fromX, z - p.fromZ);
       const left = t ? Math.hypot(t.x - x, t.z - z) : 0;
       const f = done / Math.max(0.01, done + left);
-      const arc = Math.sin(f * Math.PI) * Math.min(1.2, (done + left) * 0.18);
-      m.position.set(x, heightAt(map, x, z) + 0.55 + arc, z);
+      // Katapultstenen går i en hög båge, pilar i en låg.
+      const arc = Math.sin(f * Math.PI) * (ground ? Math.min(3.2, (done + left) * 0.4) : Math.min(1.2, (done + left) * 0.18));
+      m.position.set(x, heightAt(map, x, z) + (ground ? 0.75 : 0.55) + arc, z);
       const dx = p.x - p.px;
       const dz = p.z - p.pz;
       m.rotation.set(0, Math.atan2(dx, dz), 0);
-      m.rotateX(-Math.cos(f * Math.PI) * 0.6); // näsan upp i början, ner på slutet
+      if (ground) m.rotateX(time * 6); // stenen snurrar
+      else m.rotateX(-Math.cos(f * Math.PI) * 0.6); // näsan upp i början, ner på slutet
+    });
+
+    // --- Katapultens nedslag: en ring som växer till skaderadien och ett dammoln som tonar bort ---
+    const impacts = this.world.impacts;
+    while (this.impactMeshes.length < impacts.length) {
+      const ring = new THREE.Mesh(GEO.impact, new THREE.MeshBasicMaterial({ color: 0xf3e3c3, transparent: true, depthWrite: false }));
+      const dust = new THREE.Mesh(GEO.impactDust, new THREE.MeshBasicMaterial({ color: 0xb89d77, transparent: true, depthWrite: false }));
+      ring.renderOrder = 3;
+      dust.renderOrder = 3;
+      const g = new THREE.Group();
+      g.add(ring, dust);
+      this.impactMeshes.push(g);
+      this.root.add(g);
+    }
+    this.impactMeshes.forEach((g, i) => {
+      const im = impacts[i];
+      g.visible = !!im && (!this.sees || this.sees(im.x, im.z));
+      if (!im || !g.visible) return;
+      const k = Math.min(1, (time - im.time) / 0.8);
+      g.position.set(im.x, heightAt(map, im.x, im.z) + 0.06, im.z);
+      const [ring, dust] = g.children as THREE.Mesh[];
+      ring.scale.setScalar(im.radius * (0.5 + 0.6 * k));
+      (ring.material as THREE.MeshBasicMaterial).opacity = 0.75 * (1 - k);
+      dust.scale.setScalar(im.radius * (0.6 + 0.5 * k));
+      (dust.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - k) * (1 - k);
     });
 
     // --- Markerat stadshus (samlingsplatsen ritas av RallyLines) ---
@@ -689,8 +752,104 @@ export class UnitsView {
 const BAR_Y: Record<UnitKind, number> = {
   villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, knight: 1.5, dummy: 1.05,
   longswordsman: 1.2, pikeman: 1.85, crossbowman: 1.05, eliteSkirmisher: 1.05, lightCavalry: 1.35, monk: 1.0,
+  mangonel: 1.05, scorpion: 0.95,
   sheep: 0.7, deer: 1.15, boar: 0.85,
 };
+
+// ---------- Belägringsvapen ----------
+// Modellerna byggs en gång per sort (sammanslagen geometri per material). 'team' = ägarens lagfärg.
+
+type SiegeMat = THREE.Material | 'team';
+const MANGONEL_ARM_REST = 0.32;
+const MANGONEL_ARM_FIRED = 1.75;
+
+/** Slår ihop delarna per material. */
+function mergeByMat(parts: [THREE.BufferGeometry, SiegeMat][]): [THREE.BufferGeometry, SiegeMat][] {
+  const by = new Map<SiegeMat, THREE.BufferGeometry[]>();
+  for (const [g, m] of parts) {
+    if (!by.has(m)) by.set(m, []);
+    by.get(m)!.push(g.index ? g.toNonIndexed() : g);
+  }
+  return [...by].map(([m, gs]) => [mergeGeometries(gs), m]);
+}
+
+const wheelGeo = (r: number, w: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, w, 10).rotateZ(Math.PI / 2).translate(x, y, z);
+
+/**
+ * Katapult: hjulförsedd ram, två stolpar med en stoppbom (vaddering i lagfärg), torsionsknippe av rep.
+ * Kastarmen med skopa och sten är en egen grupp (MANGONEL_ARM) som svänger när den skjuter.
+ */
+function buildMangonelParts(): [THREE.BufferGeometry, SiegeMat][] {
+  const p: [THREE.BufferGeometry, SiegeMat][] = [];
+  for (const x of [-0.24, 0.24]) p.push([new THREE.BoxGeometry(0.08, 0.09, 0.9).translate(x, 0.2, 0), MAT.tool]);
+  for (const z of [-0.38, 0.38, 0]) p.push([new THREE.BoxGeometry(0.56, 0.07, 0.08).translate(0, 0.22, z), MAT.tool]);
+  for (const [x, z] of [[-0.31, -0.28], [0.31, -0.28], [-0.31, 0.3], [0.31, 0.3]]) {
+    p.push([wheelGeo(0.14, 0.05, x, 0.14, z), MAT.wheel]);
+    p.push([wheelGeo(0.04, 0.07, x, 0.14, z), MAT.metal]);
+  }
+  // Stolpar och stoppbom framtill; vadderingen i lagfärg.
+  for (const x of [-0.19, 0.19]) {
+    p.push([new THREE.BoxGeometry(0.07, 0.48, 0.07).translate(x, 0.48, 0.16), MAT.tool]);
+    p.push([new THREE.BoxGeometry(0.05, 0.42, 0.05).rotateX(0.55).translate(x, 0.42, 0.32), MAT.tool]); // stötta
+  }
+  p.push([new THREE.BoxGeometry(0.46, 0.07, 0.08).translate(0, 0.72, 0.16), MAT.tool]);
+  p.push([new THREE.BoxGeometry(0.22, 0.1, 0.12).translate(0, 0.72, 0.13), 'team']);
+  // Torsionsknippet (rep) som armen sitter i.
+  p.push([new THREE.CylinderGeometry(0.075, 0.075, 0.42, 8).rotateZ(Math.PI / 2).translate(0, 0.3, -0.02), MAT.straw]);
+  // Sidobräder i lagfärg.
+  for (const x of [-0.29, 0.29]) p.push([new THREE.BoxGeometry(0.02, 0.08, 0.5).translate(x, 0.26, 0), 'team']);
+  return mergeByMat(p);
+}
+
+/** Kastarmen (i vila bakåt, mot −z) med skopa i änden. Stenen läggs till separat. */
+const MANGONEL_ARM: [THREE.BufferGeometry, THREE.Material][] = [
+  [mergeGeometries([
+    new THREE.BoxGeometry(0.07, 0.07, 0.62).translate(0, 0, -0.3),
+  ]), MAT.tool],
+  [new THREE.CylinderGeometry(0.1, 0.06, 0.07, 8).translate(0, 0.04, -0.6), MAT.wheel],
+];
+
+/**
+ * Ballista: kärra på två hjul med en sköld i lagfärg framtill, och på en svängtapp en stor armborst:
+ * lång stock, två bågarmar ur torsionsramar, sträng och en laddad bult.
+ */
+function buildScorpionParts(): [THREE.BufferGeometry, SiegeMat][] {
+  const p: [THREE.BufferGeometry, SiegeMat][] = [];
+  p.push([new THREE.BoxGeometry(0.46, 0.07, 0.62).translate(0, 0.22, -0.04), MAT.tool]);
+  for (const x of [-0.3, 0.3]) {
+    p.push([wheelGeo(0.17, 0.05, x, 0.17, -0.06), MAT.wheel]);
+    p.push([wheelGeo(0.045, 0.08, x, 0.17, -0.06), MAT.metal]);
+  }
+  p.push([new THREE.BoxGeometry(0.05, 0.05, 0.4).rotateX(-0.35).translate(0, 0.14, -0.48), MAT.tool]); // dragstång bak
+  p.push([new THREE.BoxGeometry(0.48, 0.22, 0.04).translate(0, 0.33, 0.28), 'team']); // sköld
+  p.push([new THREE.BoxGeometry(0.5, 0.04, 0.05).translate(0, 0.45, 0.28), MAT.tool]);
+  p.push([new THREE.CylinderGeometry(0.05, 0.07, 0.24, 6).translate(0, 0.37, -0.02), MAT.tool]); // svängtapp
+  // Stocken och torsionsramarna.
+  p.push([new THREE.BoxGeometry(0.09, 0.07, 0.82).translate(0, 0.53, 0.02), MAT.tool]);
+  for (const x of [-0.09, 0.09]) p.push([new THREE.BoxGeometry(0.07, 0.2, 0.09).translate(x, 0.55, 0.3), MAT.metal]);
+  // Bågarmarna svept bakåt, och strängen från spetsarna till låset.
+  for (const sx of [-1, 1]) {
+    p.push([new THREE.BoxGeometry(0.3, 0.04, 0.04).rotateY(sx * 0.45).translate(sx * 0.25, 0.56, 0.25), MAT.tool]);
+    p.push([new THREE.CylinderGeometry(0.006, 0.006, 0.42, 3).rotateZ(Math.PI / 2).rotateY(sx * -0.62).translate(sx * 0.19, 0.57, 0.06), MAT.straw]);
+  }
+  // Laddad bult med spets.
+  p.push([new THREE.CylinderGeometry(0.018, 0.018, 0.62, 4).rotateX(Math.PI / 2).translate(0, 0.59, 0.14), MAT.arrow]);
+  p.push([new THREE.ConeGeometry(0.04, 0.1, 4).rotateX(Math.PI / 2).translate(0, 0.59, 0.49), MAT.metal]);
+  // Liten vimpel i lagfärg på en stång vid skölden.
+  p.push([new THREE.CylinderGeometry(0.012, 0.012, 0.45, 4).translate(0.22, 0.6, 0.27), MAT.tool]);
+  p.push([new THREE.BoxGeometry(0.02, 0.1, 0.16).translate(0.22, 0.76, 0.19), 'team']);
+  return mergeByMat(p);
+}
+
+const SIEGE_PARTS = new Map<UnitKind, [THREE.BufferGeometry, SiegeMat][]>();
+function siegeParts(kind: 'mangonel' | 'scorpion'): [THREE.BufferGeometry, SiegeMat][] {
+  let parts = SIEGE_PARTS.get(kind);
+  if (!parts) {
+    parts = kind === 'mangonel' ? buildMangonelParts() : buildScorpionParts();
+    SIEGE_PARTS.set(kind, parts);
+  }
+  return parts;
+}
 
 function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
   const root = new THREE.Group();
@@ -871,6 +1030,8 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     add(GEO.ropeEnd, team);
     add(GEO.staff, MAT.tool);
     add(GEO.staffTop, MAT.tool);
+  } else if (kind === 'mangonel' || kind === 'scorpion') {
+    for (const [geo, m] of siegeParts(kind)) add(geo, m === 'team' ? team : m);
   } else if (kind === 'dummy') {
     add(GEO.dPost, MAT.post);
     add(GEO.dBody, MAT.straw);
@@ -884,6 +1045,24 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     carry.castShadow = true;
     carry.visible = false;
     body.add(carry);
+  }
+  let arm: THREE.Object3D | undefined;
+  let armStone: THREE.Object3D | undefined;
+  if (kind === 'mangonel') {
+    // Kastarmen sitter på en axel i torsionsknippet och ligger bakåt i vila (mot −z).
+    arm = new THREE.Group();
+    arm.position.set(0, 0.3, -0.02);
+    arm.rotation.x = MANGONEL_ARM_REST;
+    for (const [geo, m] of MANGONEL_ARM) {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.castShadow = true;
+      arm.add(mesh);
+    }
+    armStone = new THREE.Mesh(GEO.rock, MAT.rockShot);
+    armStone.position.set(0, 0.09, -0.6);
+    armStone.scale.setScalar(0.8);
+    arm.add(armStone);
+    body.add(arm);
   }
   let relic: THREE.Group | undefined;
   if (kind === 'monk') {
@@ -915,7 +1094,7 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     body.add(lie);
     bar.group.visible = false;
   }
-  return { root, body, ring, bar, carry, relic, legs, owner, kind, carcass };
+  return { root, body, ring, bar, carry, relic, arm, armStone, legs, owner, kind, carcass };
 }
 
 /** Reliken: gyllene skrin, med ett pulserande sken på marken när den ligger ute (glow). */
@@ -1122,6 +1301,18 @@ class Kit {
     const geo = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
     return this.mesh(geo, color, x, y, z, tag);
   }
+  /** Mansardtak (ladugård): brant nedtill, flackt upptill. Nocken längs z, gavlar åt ±x. */
+  gambrel(w: number, d: number, h: number, color: number, x: number, y: number, z: number, tag: Tag = 'roof'): THREE.Mesh {
+    const shape = new THREE.Shape();
+    shape.moveTo(-w / 2, 0);
+    shape.lineTo(w / 2, 0);
+    shape.lineTo(w * 0.34, h * 0.62);
+    shape.lineTo(0, h);
+    shape.lineTo(-w * 0.34, h * 0.62);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
+    return this.mesh(geo, color, x, y, z, tag);
+  }
   /** Liggande stock längs x. */
   log(len: number, r: number, color: number, x: number, y: number, z: number, tag?: Tag): THREE.Mesh {
     const m = this.mesh(new THREE.CylinderGeometry(r, r, len, 6), color, x, y + r, z, tag);
@@ -1206,6 +1397,18 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
       break;
     case 'blacksmith':
       buildBlacksmith(k, team);
+      break;
+    case 'barracks':
+      buildBarracks(k, team, age);
+      break;
+    case 'archery':
+      buildArcheryRange(k, team, age);
+      break;
+    case 'stable':
+      buildStable(k, team, age);
+      break;
+    case 'siegeWorkshop':
+      buildSiegeWorkshop(k, team, age);
       break;
     default:
       buildGeneric(k, kind, team, age);
@@ -1408,7 +1611,8 @@ function applyAgeStyle(base: Kit, kind: BuildingKind, team: number, age: Age): v
   if (box.isEmpty()) return;
   // Klostret är byggt i sten och har ett eget torn: sockel, hörnkedjor och fana passar inte dess form.
   // Smedjan är en öppen verkstad med lös skorsten: inte heller den passar formen.
-  if (kind === 'monastery' || kind === 'blacksmith') return;
+  // De militära produktionsbyggnaderna har egna former (gård, skjul, hage) och sätter själva sockel och fana.
+  if (kind === 'monastery' || kind === 'blacksmith' || OWN_AGE_STYLE.has(kind)) return;
   const k = new Kit(base.g);
   const w = box.max.x - box.min.x;
   const d = box.max.z - box.min.z;
@@ -1427,15 +1631,43 @@ function applyAgeStyle(base: Kit, kind: BuildingKind, team: number, age: Age): v
   if (kind === 'house' && a < 2) return;
   // Fana (borgtiden) eller vimpel (feodaltiden) i lagfärg ovanpå taket.
   const top = roofBox.isEmpty() ? wallTop : roofBox.max.y;
-  const poleH = a >= 2 ? 0.85 : 0.5;
   const px = roofBox.isEmpty() ? cx : (roofBox.min.x + roofBox.max.x) / 2;
   const pz = roofBox.isEmpty() ? cz : (roofBox.min.z + roofBox.max.z) / 2;
+  ageFlag(k, team, a, px, top, pz);
+}
+
+/** Epokens flagga på en stång: vimpel i feodaltiden, fana med guldkant i borgtiden (inget i mörka tiden). */
+function ageFlag(k: Kit, team: number, a: number, px: number, top: number, pz: number): void {
+  if (a === 0) return;
+  const poleH = a >= 2 ? 0.85 : 0.5;
   k.box(0.045, poleH, 0.045, C.woodDark, px, top - 0.08, pz, 'roof');
   if (a >= 2) {
     k.box(0.42, 0.28, 0.03, team, px + 0.22, top + poleH - 0.38, pz, 'roof');
     k.box(0.42, 0.05, 0.035, C.gold, px + 0.22, top + poleH - 0.12, pz, 'roof');
   } else {
     k.mesh(new THREE.ConeGeometry(0.1, 0.36, 3).rotateZ(-Math.PI / 2), team, px + 0.18, top + poleH - 0.18, pz, 'roof');
+  }
+}
+
+/** Stensockel under väggarna från feodaltiden (sten i borgtiden). */
+function agePlinth(k: Kit, a: number, w: number, d: number, x: number, z: number): void {
+  if (a === 0) return;
+  k.box(w + 0.1, a >= 2 ? 0.26 : 0.15, d + 0.1, a >= 2 ? C.rock : C.stone, x, FOOT - 0.02, z, 'wall');
+}
+
+/** Byggnader som sätter epokens sockel och fana själva (applyAgeStyle färgar bara om väggarna). */
+const OWN_AGE_STYLE = new Set<BuildingKind>(['barracks', 'archery', 'stable', 'siegeWorkshop']);
+
+/** Staket: stolpar och två slanor från (x0, z0) till (x1, z1). */
+function fence(k: Kit, x0: number, z0: number, x1: number, z1: number, posts: number): void {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const ry = Math.atan2(x1 - x0, z1 - z0);
+  for (let i = 0; i <= posts; i++) {
+    const t = i / posts;
+    k.box(0.06, 0.36, 0.06, C.woodDark, x0 + (x1 - x0) * t, FOOT - 0.1, z0 + (z1 - z0) * t, 'roof');
+  }
+  for (const h of [0.08, 0.2]) {
+    k.box(0.035, 0.04, len, C.wood, (x0 + x1) / 2, FOOT + h, (z0 + z1) / 2, 'roof').rotation.y = ry;
   }
 }
 
@@ -1586,6 +1818,308 @@ function buildGeneric(k: Kit, kind: BuildingKind, team: number, age: Age = 'dark
     k.box(0.06, 0.8, 0.06, PALETTE.woodDark, 0, roofY + st.roofH - 0.2, 0, 'roof');
     k.box(0.4, 0.25, 0.03, team, 0.2, roofY + st.roofH + 0.3, 0, 'roof');
   }
+}
+
+// ---------- Militära produktionsbyggnader ----------
+// Var och en har sin egen siluett, så att de går att känna igen på långt håll:
+// kasern = långhus med vakttorn och övningsgård, skyttebana = öppet skjul och skottavlor,
+// stall = ladugård med mansardtak och hage med häst, belägringsverkstad = öppen timmerhall med trampkran.
+
+/** Halmdocka på en stolpe med en bindel i lagfärg (kasernens övningsgård). */
+function trainingDummy(k: Kit, team: number, x: number, z: number): void {
+  k.cyl(0.03, 0.03, 0.62, 5, C.woodDark, x, FOOT - 0.05, z, 'roof');
+  k.cyl(0.1, 0.12, 0.3, 6, 0xd9c27a, x, FOOT + 0.22, z, 'roof');
+  k.mesh(new THREE.IcosahedronGeometry(0.08, 0), 0xd9c27a, x, FOOT + 0.6, z, 'roof');
+  k.box(0.42, 0.04, 0.04, C.woodDark, x, FOOT + 0.42, z, 'roof');
+  k.cyl(0.122, 0.122, 0.06, 6, team, x, FOOT + 0.36, z, 'roof');
+}
+
+/**
+ * Kasern: ett långhus längst bak (nocken längs x) med port och tre sköldar i lagfärg på fasaden,
+ * ett fyrkantigt vakttorn framme till vänster och en inhägnad övningsgård med halmdockor och ett vapenställ.
+ */
+function buildBarracks(k: Kit, team: number, age: Age): void {
+  const a = ageIndex(age);
+  const y = FOOT;
+  const wallH = [0.8, 0.9, 1.0, 1.0][a];
+  const hx = 0.15;
+  const hz = -0.72;
+  const hw = 2.4;
+  const hd = 1.05;
+  agePlinth(k, a, hw, hd, hx, hz);
+  k.box(hw, wallH, hd, C.wood, hx, y, hz, 'wall');
+  // Timmer (mörka tiden) eller korsvirke (feodaltiden): mörka band; i borgtiden blir de mörk sten.
+  k.box(hw + 0.02, 0.07, hd + 0.02, C.woodDark, hx, y + wallH * 0.5, hz, 'wall');
+  for (const x of [hx - hw / 2, hx + hw / 2]) k.box(0.1, wallH, 0.1, C.woodDark, x, y, hz + hd / 2, 'wall');
+  const roof = k.gable(hd + 0.3, hw + 0.2, 0.75, team, hx, y + wallH, hz);
+  roof.rotation.y = Math.PI / 2;
+  const front = hz + hd / 2 + 0.02;
+  k.box(0.42, 0.6, 0.04, C.door, hx + 0.35, y, front, 'wall');
+  for (const x of [hx - 0.25, hx + 0.95]) {
+    k.cyl(0.14, 0.14, 0.04, 8, team, x, y + wallH * 0.62, front + 0.02, 'roof').rotation.x = Math.PI / 2;
+    k.cyl(0.04, 0.04, 0.05, 6, C.metal, x, y + wallH * 0.62, front + 0.04, 'roof').rotation.x = Math.PI / 2;
+  }
+  // Vakttornet framme till vänster: högre än långhuset, med bröstvärn (trä) eller tinnar (sten).
+  const tx = -0.95;
+  const tz = 0.5;
+  const tw = 0.72;
+  const th = wallH + 1.0;
+  agePlinth(k, a, tw, tw, tx, tz);
+  k.box(tw, th, tw, C.wood, tx, y, tz, 'wall');
+  k.box(0.16, 0.24, 0.04, 0x3b2a1c, tx, y + th - 0.5, tz + tw / 2 + 0.01, 'wall'); // skottglugg
+  if (a >= 2) {
+    k.box(tw + 0.12, 0.08, tw + 0.12, AGE_STONE_DARK, tx, y + th, tz, 'wall');
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      k.box(0.16, 0.16, 0.16, AGE_STONE, tx + dx * (tw / 2 - 0.02), y + th + 0.08, tz + dz * (tw / 2 - 0.02), 'wall');
+    }
+  } else {
+    k.box(tw + 0.14, 0.12, tw + 0.14, C.woodDark, tx, y + th, tz, 'wall');
+  }
+  const cap = k.cone((tw + 0.2) / Math.SQRT2, 0.6, 4, team, tx, y + th + (a >= 2 ? 0.24 : 0.12), tz, 'roof');
+  cap.rotation.y = Math.PI / 4;
+  // Flaggan sitter alltid på tornet (stång i alla epoker, fana från feodaltiden).
+  const top = y + th + (a >= 2 ? 0.24 : 0.12) + 0.55;
+  if (a === 0) {
+    k.box(0.045, 0.6, 0.045, C.woodDark, tx, top - 0.08, tz, 'roof');
+    k.box(0.36, 0.22, 0.03, team, tx + 0.19, top + 0.24, tz, 'roof');
+  } else {
+    ageFlag(k, team, a, tx, top, tz);
+  }
+  // Övningsgården till höger om tornet: staket, två halmdockor och ett vapenställ med spjut och sköldar.
+  fence(k, -0.45, 1.32, 1.35, 1.32, 5);
+  fence(k, 1.35, -0.1, 1.35, 1.32, 4);
+  trainingDummy(k, team, 0.05, 0.75);
+  trainingDummy(k, team, 0.85, 0.45);
+  const rz = 0.02;
+  k.box(0.05, 0.45, 0.05, C.woodDark, -0.2, y, rz, 'roof');
+  k.box(0.05, 0.45, 0.05, C.woodDark, 0.5, y, rz, 'roof');
+  k.box(0.75, 0.05, 0.05, C.woodDark, 0.15, y + 0.4, rz, 'roof');
+  for (const x of [-0.08, 0.08, 0.24]) {
+    const sp = k.cyl(0.015, 0.015, 0.8, 4, C.woodDark, x, y, rz - 0.04, 'roof');
+    sp.rotation.x = -0.12;
+    k.cone(0.035, 0.1, 4, C.metal, x, y + 0.79, rz - 0.13, 'roof');
+  }
+  k.cyl(0.13, 0.13, 0.04, 8, team, 0.42, y + 0.18, rz + 0.05, 'roof').rotation.x = Math.PI / 2 - 0.2;
+}
+
+/** Skottavla på en bock: halm med ringar (lagfärg och rött i mitten). Vänd mot riktningen ry. */
+function archeryTarget(k: Kit, team: number, x: number, z: number, ry: number): void {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = ry;
+  k.g.add(g);
+  const t = new Kit(g);
+  const y = FOOT;
+  for (const sx of [-0.16, 0.16]) t.box(0.04, 0.5, 0.04, C.woodDark, sx, y - 0.05, -0.05, 'roof').rotation.x = 0.2;
+  t.box(0.04, 0.5, 0.04, C.woodDark, 0, y - 0.05, -0.16, 'roof').rotation.x = -0.35;
+  const ring = (r: number, color: number, dz: number) => {
+    t.cyl(r, r, 0.05, 12, color, 0, y + 0.42, dz, 'roof').rotation.x = Math.PI / 2;
+  };
+  ring(0.27, 0xd9c27a, 0);
+  ring(0.2, C.cloth, 0.012);
+  ring(0.13, team, 0.024);
+  ring(0.055, 0xc0392b, 0.036);
+  // Några pilar som sitter i tavlan.
+  for (const [ax, ay] of [[0.06, 0.05], [-0.1, -0.06], [0.12, -0.1]]) {
+    t.box(0.015, 0.015, 0.22, C.woodDark, ax, y + 0.42 + ay, 0.12, 'roof');
+  }
+}
+
+/**
+ * Skyttebana: ett öppet skjul längs vänsterkanten (skärmtak i lagfärg, bågar på bakväggen, en tunna pilar),
+ * skjutbanor med repslanor över gården och tre stora skottavlor till höger, vridna mot kameran.
+ */
+function buildArcheryRange(k: Kit, team: number, age: Age): void {
+  const a = ageIndex(age);
+  const y = FOOT;
+  // Skjulet byggs i en egen grupp: lokalt x = längs skjulet (världens −z), lokalt +z = öppen framsida (världens +x).
+  const shed = new THREE.Group();
+  shed.position.set(-0.92, 0, -0.05);
+  shed.rotation.y = Math.PI / 2;
+  k.g.add(shed);
+  const s = new Kit(shed);
+  const len = 2.5;
+  const wallH = [0.85, 0.95, 1.05, 1.05][a];
+  agePlinth(s, a, len, 0.12, 0, -0.42);
+  s.box(len, wallH, 0.12, C.wood, 0, y, -0.42, 'wall');
+  for (const x of [-len / 2, len / 2]) s.box(0.1, wallH * 0.8, 0.85, C.wood, x, y, -0.05, 'wall');
+  for (const x of [-len / 2 + 0.05, 0, len / 2 - 0.05]) s.box(0.09, wallH * 0.78, 0.09, C.woodDark, x, y, 0.38, 'wall');
+  s.leanTo(len + 0.2, 1.0, team, 0, y + wallH + 0.25, y + wallH * 0.75, -0.02);
+  // Bågar på bakväggen och en tunna med pilar.
+  for (const x of [-0.7, -0.35, 0]) {
+    s.mesh(new THREE.TorusGeometry(0.22, 0.018, 4, 10, Math.PI).rotateZ(Math.PI / 2), C.woodDark, x, y + 0.5, -0.33, 'roof');
+  }
+  s.cyl(0.12, 0.11, 0.3, 8, C.woodDark, 0.6, y, -0.15, 'roof');
+  s.cone(0.12, 0.12, 8, 0xd9c27a, 0.6, y + 0.3, -0.15, 'roof');
+  // Skjutlinjen: en bänk framför skjulet.
+  s.box(1.6, 0.06, 0.14, C.wood, -0.2, y + 0.22, 0.6, 'roof');
+  for (const x of [-0.85, 0.45]) s.box(0.06, 0.22, 0.1, C.woodDark, x, y, 0.6, 'roof');
+  // Fana (från feodaltiden) på skjulets tak, en vimpelstång i mörka tiden.
+  const top = y + wallH + 0.25;
+  if (a === 0) {
+    s.box(0.045, 0.55, 0.045, C.woodDark, len / 2 - 0.05, top - 0.08, -0.4, 'roof');
+    s.mesh(new THREE.ConeGeometry(0.1, 0.36, 3).rotateZ(-Math.PI / 2), team, len / 2 + 0.13, top + 0.3, -0.4, 'roof');
+  } else {
+    ageFlag(s, team, a, len / 2 - 0.05, top, -0.4);
+  }
+  // Repslanor som delar banorna, och skottavlorna.
+  for (const z of [-0.55, 0.35]) {
+    for (const x of [-0.15, 1.3]) k.box(0.05, 0.3, 0.05, C.woodDark, x, y - 0.05, z, 'roof');
+    k.box(1.45, 0.025, 0.025, 0xd9c27a, 0.575, y + 0.22, z, 'roof');
+  }
+  for (const [x, z] of [[1.12, -1.0], [1.12, -0.1], [1.12, 0.8]]) archeryTarget(k, team, x, z, -Math.PI / 2 + 0.75);
+}
+
+/**
+ * Stall: en ladugård med mansardtak i lagfärg, stora dubbeldörrar med kryss och en höglucka mot kameran,
+ * en hage med staket och en häst, ett vattentråg, höbalar och en sadel på staketet.
+ */
+function buildStable(k: Kit, team: number, age: Age): void {
+  const a = ageIndex(age);
+  const y = FOOT;
+  const bx = -0.55;
+  const bz = -0.35;
+  const bw = 1.55;
+  const bd = 2.0;
+  const wallH = [0.75, 0.85, 0.95, 0.95][a];
+  agePlinth(k, a, bw, bd, bx, bz);
+  k.box(bw, wallH, bd, C.wood, bx, y, bz, 'wall');
+  // Bjälkar i hörnen (mörkt trä, mörk sten i borgtiden).
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) k.box(0.1, wallH, 0.1, C.woodDark, bx + (sx * bw) / 2, y, bz + (sz * bd) / 2, 'wall');
+  k.gambrel(bw + 0.3, bd + 0.2, 1.05, team, bx, y + wallH, bz);
+  // Gaveln mot kameran: dubbeldörrar med kryss och en höglucka med hö.
+  const fz = bz + bd / 2 + 0.02;
+  k.box(0.8, wallH * 0.85, 0.04, C.door, bx, y, fz, 'wall');
+  for (const sx of [-1, 1]) {
+    const br = k.box(0.04, wallH * 0.95, 0.03, C.woodDark, bx + sx * 0.2, y + 0.02, fz + 0.02, 'roof');
+    br.rotation.z = sx * 0.5;
+  }
+  k.box(0.03, wallH * 0.85, 0.035, C.woodDark, bx, y, fz + 0.02, 'roof');
+  k.box(0.36, 0.3, 0.05, 0x3b2a1c, bx, y + wallH + 0.25, fz - 0.06, 'roof');
+  k.box(0.28, 0.12, 0.1, 0xd9c27a, bx, y + wallH + 0.25, fz - 0.02, 'roof');
+  // Flaggan på nocken.
+  ageFlag(k, team, a === 0 ? 1 : a, bx, y + wallH + 1.0, bz - 0.4);
+  // Hagen till höger med en häst.
+  fence(k, 0.4, -1.3, 1.38, -1.3, 3);
+  fence(k, 1.38, -1.3, 1.38, 1.3, 6);
+  fence(k, 0.4, 1.3, 1.38, 1.3, 3);
+  const horse = new THREE.Group();
+  horse.userData.roof = true;
+  horse.position.set(0.92, 0.02, 0.15);
+  horse.rotation.y = -Math.PI / 2 - 0.35; // från sidan mot kameran, nosen mot ladan
+  horse.scale.setScalar(1.1);
+  for (const geo of [GEO.horseBody, GEO.horseNeck, GEO.horseHead]) horse.add(new THREE.Mesh(geo, MAT.horse));
+  horse.add(new THREE.Mesh(GEO.horseTail, MAT.mane));
+  for (const [x, z] of [[-0.09, 0.24], [0.09, 0.24], [-0.09, -0.24], [0.09, -0.24]]) {
+    const leg = new THREE.Mesh(GEO.horseLeg, MAT.horse);
+    leg.position.set(x, 0, z);
+    horse.add(leg);
+  }
+  horse.add(new THREE.Mesh(GEO.saddle, mat(team)));
+  horse.traverse((c) => (c.castShadow = true));
+  k.g.add(horse);
+  // Vattentråg i hagen, höbalar vid ladan, sadel på staketet.
+  k.box(0.5, 0.16, 0.2, C.woodDark, 0.95, y - 0.08, -0.95, 'roof');
+  k.box(0.44, 0.02, 0.14, 0x5c7f95, 0.95, y + 0.07, -0.95, 'roof');
+  for (const [x, z] of [[0.1, 1.05], [0.1, 0.65]]) k.cyl(0.17, 0.17, 0.32, 8, 0xd9c27a, x, y + 0.01, z, 'roof').rotation.z = Math.PI / 2;
+  k.cyl(0.15, 0.15, 0.3, 8, 0xd9c27a, -0.2, y, 1.0, 'roof');
+  k.box(0.2, 0.08, 0.26, team, 1.38, y + 0.2, 0.55, 'roof');
+}
+
+/**
+ * Belägringsverkstad (4×4): en hög, öppen timmerhall med sadeltak i lagfärg och en halvfärdig katapult inne,
+ * en trampkran med stort hjul och bom till höger, och framför: en färdig ballista, stockar, stenkulor och ett reservhjul.
+ */
+function buildSiegeWorkshop(k: Kit, team: number, age: Age): void {
+  const a = ageIndex(age);
+  const y = FOOT;
+  const hx = -0.55;
+  const hz = -0.75;
+  const hw = 2.4;
+  const hd = 1.5;
+  const postH = [1.3, 1.4, 1.5, 1.5][a];
+  agePlinth(k, a, hw, 0.14, hx, hz - hd / 2);
+  // Bakvägg av plank och stolpar runt hallen; framsidan är öppen.
+  k.box(hw, postH, 0.12, C.wood, hx, y, hz - hd / 2, 'wall');
+  for (const x of [hx - hw / 2, hx, hx + hw / 2]) {
+    for (const z of [hz - hd / 2, hz + hd / 2]) k.box(0.13, postH, 0.13, C.woodDark, x, y, z, 'wall');
+  }
+  for (const z of [hz - hd / 2, hz + hd / 2]) k.box(hw + 0.1, 0.12, 0.14, C.woodDark, hx, y + postH - 0.12, z, 'wall');
+  // Snedsträvor i hörnen under takbjälken.
+  for (const x of [hx - hw / 2 + 0.2, hx + hw / 2 - 0.2]) {
+    k.box(0.06, 0.45, 0.06, C.woodDark, x, y + postH - 0.5, hz + hd / 2, 'wall').rotation.z = x < hx ? -0.75 : 0.75;
+  }
+  const roof = k.gable(hd + 0.35, hw + 0.3, 0.85, team, hx, y + postH, hz);
+  roof.rotation.y = Math.PI / 2;
+  ageFlag(k, team, a === 0 ? 1 : a, hx - hw / 2 + 0.1, y + postH + 0.8, hz);
+  // En halvfärdig katapult i hallen (samma modell som enheten, lite större).
+  const wip = new THREE.Group();
+  wip.userData.roof = true;
+  wip.position.set(hx + 0.1, y - 0.05, hz + 0.05);
+  wip.rotation.y = 0.5;
+  wip.scale.setScalar(1.35);
+  for (const [geo, m] of siegeParts('mangonel')) {
+    const mesh = new THREE.Mesh(geo, m === 'team' ? mat(team) : m);
+    mesh.castShadow = true;
+    wip.add(mesh);
+  }
+  k.g.add(wip);
+  // Trampkran till höger: ett stort hjul (mot kameran) mellan två bockar, en hög mast och en bom med en sten i repet.
+  const cx = 1.25;
+  const cz = -1.05;
+  const wy = y + 0.62;
+  k.mesh(new THREE.TorusGeometry(0.55, 0.05, 5, 16), C.woodDark, cx, wy, cz, 'roof');
+  k.mesh(new THREE.TorusGeometry(0.55, 0.05, 5, 16), C.woodDark, cx, wy, cz - 0.3, 'roof');
+  for (let i = 0; i < 4; i++) {
+    k.box(0.05, 1.08, 0.05, C.wood, cx, wy - 0.54, cz, 'roof').rotation.z = (i * Math.PI) / 4;
+  }
+  k.cyl(0.06, 0.06, 0.42, 6, C.woodDark, cx, wy - 0.21, cz - 0.15, 'roof').rotation.x = Math.PI / 2;
+  for (const z of [cz + 0.12, cz - 0.42]) {
+    for (const sx of [-1, 1]) k.box(0.06, 0.72, 0.06, C.woodDark, cx + sx * 0.18, y - 0.05, z, 'roof').rotation.z = sx * 0.3;
+  }
+  const mx = cx + 0.35;
+  const mz = cz - 0.35;
+  const mastH = 2.3;
+  k.box(0.13, mastH, 0.13, C.woodDark, mx, y, mz, 'wall');
+  // Bommen lutar ut mot gården; repet hänger rakt ned från toppen.
+  const boomLen = 1.5;
+  const boomAng = 0.55;
+  const boom = k.mesh(new THREE.BoxGeometry(0.09, boomLen, 0.09).translate(0, boomLen / 2, 0), C.wood, mx, y + mastH - 0.35, mz, 'roof');
+  boom.rotation.set(boomAng, 0, 0.35);
+  boom.updateMatrix();
+  const tip = new THREE.Vector3(0, boomLen, 0).applyMatrix4(boom.matrix);
+  const ropeLen = tip.y - (y + 0.75);
+  k.cyl(0.012, 0.012, ropeLen, 4, 0xd9c27a, tip.x, y + 0.75, tip.z, 'roof');
+  k.mesh(new THREE.DodecahedronGeometry(0.16, 0), C.rock, tip.x, y + 0.62, tip.z, 'roof');
+  k.mesh(new THREE.ConeGeometry(0.08, 0.3, 3).rotateZ(-Math.PI / 2), team, tip.x + 0.15, tip.y + 0.05, tip.z, 'roof');
+  // Framför hallen: en färdig ballista, en stockhög, stenkulor och ett reservhjul.
+  const bal = new THREE.Group();
+  bal.userData.roof = true;
+  bal.position.set(1.05, y - 0.05, 1.0);
+  bal.rotation.y = -0.5;
+  bal.scale.setScalar(1.3);
+  for (const [geo, m] of siegeParts('scorpion')) {
+    const mesh = new THREE.Mesh(geo, m === 'team' ? mat(team) : m);
+    mesh.castShadow = true;
+    bal.add(mesh);
+  }
+  k.g.add(bal);
+  for (const [lx, ly, lz] of [[-1.15, 0, 1.0], [-1.15, 0, 1.2], [-1.15, 0, 1.4], [-1.15, 0.16, 1.1], [-1.15, 0.16, 1.3]]) {
+    k.log(0.9, 0.08, C.trunk, lx, y + ly - 0.04, lz, 'roof');
+  }
+  for (const [sx, sz, sy] of [[-0.15, 1.2, 0], [0.07, 1.25, 0], [-0.05, 1.42, 0], [-0.04, 1.28, 0.13]]) {
+    k.mesh(new THREE.DodecahedronGeometry(0.1, 0), C.rock, sx, y + 0.06 + sy, sz, 'roof');
+  }
+  // Reservhjul lutat mot stockhögen: fälg och ekrar.
+  const wheel = new THREE.Group();
+  wheel.userData.roof = true;
+  wheel.position.set(-0.6, y + 0.27, 1.15);
+  wheel.rotation.set(0, Math.PI / 2, -0.25);
+  const wk = new Kit(wheel);
+  wk.mesh(new THREE.TorusGeometry(0.26, 0.04, 4, 12), C.woodDark, 0, 0, 0);
+  for (let i = 0; i < 3; i++) wk.mesh(new THREE.BoxGeometry(0.04, 0.5, 0.03), C.wood, 0, 0, 0).rotation.z = (i * Math.PI) / 3;
+  wk.mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 8).rotateX(Math.PI / 2), C.metal, 0, 0, 0);
+  k.g.add(wheel);
 }
 
 /**

@@ -361,6 +361,8 @@ function frame(): void {
   world.treeTuning.loneMax = settings.loneTreeMax;
   world.relicTuning.goldPerSecond = settings.relicGold;
   world.relicTuning.autoDeliver = settings.relicAutoDeliver;
+  world.siegeTuning.splash = settings.siegeSplash;
+  world.siegeTuning.friendlyFire = settings.siegeFriendlyFire;
   world.cheats = settings.gameMode === 'test'
     ? { resources: settings.testResources, instant: settings.testInstant, build: settings.testBuild, noReqs: settings.testNoReqs }
     : null;

@@ -186,7 +186,11 @@ export interface Producer {
   done: boolean;
 }
 
-/** En pil i luften. Följer målet och gör skadan när den når fram. */
+/**
+ * En pil i luften. Följer målet och gör skadan när den når fram.
+ * Belägring: en katapultsten ('ground') flyger till punkten där målet stod och skadar alla runt nedslaget;
+ * en ballistabult ('bolt') flyger rakt en bestämd sträcka och skadar alla fiender den passerar.
+ */
 export interface Projectile {
   id: number;
   owner: number;
@@ -204,6 +208,32 @@ export interface Projectile {
   shooter: UnitKind;
   /** Skyttens id (vildsvin vänder sig mot den som träffade). */
   shooterId: number;
+  /** Saknas = följer målet (pil, kastspjut). */
+  mode?: 'ground' | 'bolt';
+  /** 'ground': nedslagspunkten. 'bolt': punkten bulten siktades mot (för renderingen). */
+  tx?: number;
+  tz?: number;
+  /** 'bolt': riktning (enhetsvektor), sträcka kvar och enheter som redan träffats. */
+  dx?: number;
+  dz?: number;
+  left?: number;
+  hits?: number[];
+}
+
+/** Ett nedslag från en katapult (för renderingen: dammpuff). Rensas efter en sekund. */
+export interface Impact {
+  x: number;
+  z: number;
+  radius: number;
+  time: number;
+}
+
+/** Belägringens inställningar som påverkar känslan (sätts från inställningarna). */
+export interface SiegeTuning {
+  /** Katapultstenens skaderadie (rutor). */
+  splash: number;
+  /** Katapultstenen skadar också egna enheter (som i AoE2). */
+  friendlyFire: boolean;
 }
 
 export interface Building {
@@ -302,6 +332,12 @@ const VISIBILITY_TICKS = 4;
 const HERD_TICKS = 10;
 /** Kastspjutets fart när villagers jagar. */
 const HUNT_PROJECTILE_SPEED = 8;
+/** Ballistans bult flyger så här långt förbi räckvidden (eller målet, om det står längre bort). */
+const BOLT_OVERSHOOT = 1.5;
+/** Bulten träffar enheter vars mitt är så här nära dess bana, utöver enhetens radie. */
+const BOLT_WIDTH = 0.12;
+/** Nedslagen sparas så här länge för renderingen (sekunder). */
+const IMPACT_SECONDS = 0.8;
 /** Som AoE2:s lobbyval: normal dimma, hela kartan utforskad, eller allt synligt. */
 export type RevealMode = 'normal' | 'explored' | 'all';
 /** Inställningar för djuren som påverkar känslan (sätts från inställningarna). */
@@ -356,6 +392,9 @@ export class World {
   /** Köer och samlingsplatser, per producent-id. */
   readonly production = new Map<number, ProducerState>();
   projectiles: Projectile[] = [];
+  /** Katapultnedslag den senaste sekunden (renderingen ritar en dammpuff). */
+  impacts: Impact[] = [];
+  siegeTuning: SiegeTuning = { splash: 1, friendlyFire: true };
   /** Tempo (se Tuning). */
   tuning: Tuning = { ...DEFAULT_TUNING };
   /** Befolkningsplats per stadshus och per hus (från inställningarna). */
@@ -1341,12 +1380,39 @@ export class World {
         const tdef = UNIT_TYPES[t.kind];
         const range = this.stats(u.owner, u.kind).range;
         const edge = dist(u, t) - def.radius - tdef.radius;
+        if (def.minRange && edge < def.minRange) {
+          // För nära för belägringsvapnet: släpp målet (ta ett annat inom räckhåll, eller stå still).
+          const r = u.resume;
+          u.path = [];
+          if (r && r.type !== 'idle') {
+            u.resume = null;
+            this.startOrder(u, r);
+          } else {
+            this.nextOrder(u);
+          }
+          break;
+        }
         if (edge <= range + 0.05) {
           u.path = [];
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
           if (u.cooldown === 0) {
             const dmg = this.damageFor(u, t);
-            if (def.projectileSpeed) {
+            if (def.splash) {
+              // Katapult: stenen landar där målet står nu (den som flyttar sig hinner undan).
+              this.projectiles.push({
+                id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
+                targetId: t.id, damage: this.stats(u.owner, u.kind).damage, speed: def.projectileSpeed ?? 7, shooter: u.kind, shooterId: u.id,
+                mode: 'ground', tx: t.x, tz: t.z,
+              });
+            } else if (def.passThrough) {
+              // Ballista: bulten flyger rakt mot målet och vidare till räckviddens slut (och lite till).
+              const d = dist(u, t) || 1;
+              this.projectiles.push({
+                id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
+                targetId: t.id, damage: this.stats(u.owner, u.kind).damage, speed: def.projectileSpeed ?? 12, shooter: u.kind, shooterId: u.id,
+                mode: 'bolt', tx: t.x, tz: t.z, dx: (t.x - u.x) / d, dz: (t.z - u.z) / d, left: Math.max(d, range + def.radius) + BOLT_OVERSHOOT, hits: [],
+              });
+            } else if (def.projectileSpeed) {
               this.projectiles.push({
                 id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
                 targetId: t.id, damage: dmg, speed: def.projectileSpeed, shooter: u.kind, shooterId: u.id,
@@ -2513,6 +2579,20 @@ export class World {
     return (Math.max(1, as.damage - armor) + bonus) * height * this.tuning.damage;
   }
 
+  /** Skada från ett belägringsvapen (sten eller bult) mot en enhet: rustning och klassbonus räknas vid träffen. */
+  private siegeDamage(shooter: UnitKind, attack: number, t: Unit): number {
+    const ad = UNIT_TYPES[shooter];
+    const ts = this.stats(t.owner, t.kind);
+    const armor = ad.attackType === 'melee' ? ts.meleeArmor : ts.pierceArmor;
+    const bonus = ad.bonus?.[UNIT_TYPES[t.kind].class] ?? 0;
+    return (Math.max(1, attack - armor) + bonus) * this.tuning.damage;
+  }
+
+  /** Kan träffas av en sten eller bult: lever, står ute (inte i ett skydd) och är inget kadaver. */
+  private hittable(t: Unit): boolean {
+    return t.hp > 0 && !t.carcass && t.garrisonedIn === null;
+  }
+
   private hit(t: Unit, damage: number, from?: Unit): void {
     t.hp -= damage;
     t.lastHitAt = this.time;
@@ -2535,9 +2615,56 @@ export class World {
 
   private updateProjectiles(dt: number): void {
     const keep: Projectile[] = [];
+    this.impacts = this.impacts.filter((i) => this.time - i.time < IMPACT_SECONDS);
     for (const p of this.projectiles) {
       p.px = p.x;
       p.pz = p.z;
+      if (p.mode === 'ground') {
+        // Katapultsten: till nedslagspunkten, sedan skada på alla inom radien (hälften i kanten).
+        const gx = p.tx!;
+        const gz = p.tz!;
+        const d = Math.hypot(gx - p.x, gz - p.z);
+        const step = p.speed * dt;
+        if (d > step) {
+          p.x += ((gx - p.x) / d) * step;
+          p.z += ((gz - p.z) / d) * step;
+          keep.push(p);
+          continue;
+        }
+        p.x = gx;
+        p.z = gz;
+        const radius = this.siegeTuning.splash;
+        const from = this.unitById(p.shooterId);
+        for (const t of this.units) {
+          if (!this.hittable(t)) continue;
+          if (t.owner === p.owner && !this.siegeTuning.friendlyFire) continue;
+          const r = Math.hypot(t.x - gx, t.z - gz) - UNIT_TYPES[t.kind].radius;
+          if (r > radius) continue;
+          const falloff = r <= radius / 2 ? 1 : 1 - (r - radius / 2) / radius;
+          this.hit(t, this.siegeDamage(p.shooter, p.damage, t) * falloff, t.owner === p.owner ? undefined : from);
+        }
+        this.impacts.push({ x: gx, z: gz, radius, time: this.time });
+        continue;
+      }
+      if (p.mode === 'bolt') {
+        // Ballistabult: rakt fram, skadar varje fiende den passerar (en gång var).
+        const step = Math.min(p.speed * dt, p.left!);
+        const ax = p.x;
+        const az = p.z;
+        p.x += p.dx! * step;
+        p.z += p.dz! * step;
+        p.left! -= step;
+        const from = this.unitById(p.shooterId);
+        for (const t of this.units) {
+          if (t.owner === p.owner || !this.hittable(t) || p.hits!.includes(t.id)) continue;
+          if (t.owner === GAIA && t.id !== p.targetId) continue; // djur träffas bara om de var målet
+          if (distToSegment(t.x, t.z, ax, az, p.x, p.z) > UNIT_TYPES[t.kind].radius + BOLT_WIDTH) continue;
+          p.hits!.push(t.id);
+          this.hit(t, this.siegeDamage(p.shooter, p.damage, t), from);
+        }
+        if (p.left! > 0) keep.push(p);
+        continue;
+      }
       const t = this.unitById(p.targetId);
       if (!t || t.hp <= 0 || t.garrisonedIn !== null) continue; // målet borta: pilen försvinner
       const d = Math.hypot(t.x - p.x, t.z - p.z);
@@ -2635,10 +2762,13 @@ export class World {
   private nearestEnemy(u: Unit, range: number): Unit | undefined {
     let best: Unit | undefined;
     let bd = range;
+    const def = UNIT_TYPES[u.kind];
     for (const e of this.units) {
       // Djur anfalls aldrig av sig själv (bara på order, som i AoE2).
       if (e.owner === u.owner || e.hp <= 0 || e.garrisonedIn !== null || isAnimal(e.kind) || e.owner === GAIA) continue;
       const d = dist(u, e);
+      // Belägringsvapen kan inte skjuta på fiender som står för nära.
+      if (def.minRange && d - def.radius - UNIT_TYPES[e.kind].radius < def.minRange) continue;
       if (d < bd) {
         bd = d;
         best = e;
@@ -2755,6 +2885,15 @@ interface FootprintRect {
   tx: number;
   tz: number;
   size: number;
+}
+
+/** Avstånd från punkten (x, z) till sträckan a–b. */
+function distToSegment(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const l2 = vx * vx + vz * vz;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0;
+  return Math.hypot(x - (ax + vx * t), z - (az + vz * t));
 }
 
 function distToRect(u: { x: number; z: number }, b: FootprintRect): number {

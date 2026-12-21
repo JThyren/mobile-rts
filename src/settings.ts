@@ -259,6 +259,10 @@ export const SETTINGS = [
   { key: 'carcassDecay', section: 'Djur och jakt', label: 'Kadaver ruttnar', type: 'range', min: 0, max: 1, step: 0.05, default: 0.2, unit: 'mat/s', help: 'Ett dödat djur förlorar så här mycket mat per sekund (som i AoE2). Slakta ett får i taget och låt flera villagers dela på det.' },
   { key: 'deerScareRadius', section: 'Djur och jakt', label: 'Hjortar flyr inom', type: 'range', min: 1, max: 5, step: 0.1, default: 2.6, unit: 'rutor', help: 'Hjortar springer bort från enheter som kommer så här nära. Rid upp bakom en hjort med spejaren för att driva den till stadshuset.' },
 
+  // --- Belägring ---
+  { key: 'siegeSplash', section: 'Belägring', label: 'Katapultstenens skaderadie', type: 'range', min: 0.3, max: 2.5, step: 0.1, default: 1, unit: 'rutor', help: 'Stenen landar där målet stod när den sköts och skadar alla inom radien: full skada i mitten, hälften i kanten. Står trupperna tätt träffas många.' },
+  { key: 'siegeFriendlyFire', section: 'Belägring', label: 'Katapulten skadar egna', type: 'toggle', default: true, help: 'Som i AoE2: egna enheter nära nedslaget skadas också. Skjut inte in i en strid där de egna står.' },
+
   // --- Minikarta ---
   { key: 'minimap', section: 'Minikarta', label: 'Visa minikarta', type: 'toggle', default: true, help: 'Uppe till höger. Tryck eller dra på den för att flytta kameran.' },
   { key: 'minimapSize', section: 'Minikarta', label: 'Storlek', type: 'range', min: 80, max: 220, step: 5, default: 120, unit: 'px' },

@@ -6,11 +6,13 @@ export type UnitKind =
   | 'longswordsman' | 'pikeman' | 'crossbowman' | 'eliteSkirmisher' | 'lightCavalry'
   // Klostret (borgtiden): munken hämtar reliker till klostret (som i AoE2).
   | 'monk'
+  // Belägringsverkstaden (borgtiden): katapult (sten med områdesskada) och ballista (bult som går igenom leden).
+  | 'mangonel' | 'scorpion'
   // Djur (som i AoE2): får (går att ta och flytta), hjortar (flyr, spejaren kan driva dem), vildsvin (slår tillbaka).
   | 'sheep' | 'deer' | 'boar';
 
 /** Klass styr bonusskada och vilka uppgraderingar som gäller. */
-export type UnitClass = 'villager' | 'infantry' | 'archer' | 'cavalry' | 'monk' | 'dummy' | 'animal';
+export type UnitClass = 'villager' | 'infantry' | 'archer' | 'cavalry' | 'monk' | 'siege' | 'dummy' | 'animal';
 export type AttackType = 'melee' | 'pierce';
 export type Age = 'dark' | 'feudal' | 'castle' | 'imperial';
 
@@ -37,6 +39,15 @@ export interface UnitDef {
   bonus?: Partial<Record<UnitClass, number>>;
   /** Skjuter projektiler med den här farten (rutor/s). Saknas = närstrid. */
   projectileSpeed?: number;
+  /** Kortaste avstånd (kant till kant) som enheten kan skjuta på. Närmare fiender kan den inte träffa. */
+  minRange?: number;
+  /**
+   * Belägring: stenen landar där målet stod när den sköts och skadar alla inom radien (rutor), även egna
+   * (som AoE2:s mangonel). Full skada i mitten, hälften i kanten. Radien kan ändras i inställningarna.
+   */
+  splash?: number;
+  /** Belägring: bulten flyger rakt, förbi målet, och skadar alla fiender den passerar (som AoE2:s scorpion). */
+  passThrough?: boolean;
   /** Hur långt bort enheten själv upptäcker fiender i aggressiv hållning (0 = aldrig). */
   aggro: number;
   /** Synvidd i rutor. Laget ser allt som någon egen enhet eller byggnad ser. */
@@ -127,6 +138,20 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
     aggro: 0, sight: 8, cost: { gold: 100 }, trainTime: 25, age: 'castle',
   },
+  // --- Belägringsverkstaden (borgtiden). Kostnader som i AoE2 DE, tider halva, fart ~3× (0,6 → 1,8). ---
+  // Katapult (AoE2:s mangonel): tung sten i en båge som landar där målet stod och skadar alla runt om.
+  // Når 7 men kan inte skjuta på fiender närmare än 3. Tål pilar (6), men dör snabbt i närstrid.
+  mangonel: {
+    name: 'Katapult', plural: 'katapulter', icon: '☄️', class: 'siege', hp: 50, speed: 1.8, radius: 0.45,
+    damage: 40, attackType: 'melee', range: 7, minRange: 3, splash: 1, cooldown: 6, armor: { melee: 0, pierce: 6 },
+    projectileSpeed: 7, aggro: 8, sight: 9, cost: { wood: 160, gold: 135 }, trainTime: 23, age: 'castle',
+  },
+  // Ballista (AoE2:s scorpion): stor armborst på hjul. Bulten går igenom leden och skadar alla fiender på vägen.
+  scorpion: {
+    name: 'Ballista', plural: 'ballistor', icon: '🔩', class: 'siege', hp: 40, speed: 1.9, radius: 0.4,
+    damage: 11, attackType: 'pierce', range: 7, minRange: 2, passThrough: true, cooldown: 3.6, armor: { melee: 0, pierce: 7 },
+    projectileSpeed: 14, aggro: 8, sight: 9, cost: { wood: 75, gold: 75 }, trainTime: 15, age: 'castle',
+  },
   // --- Djur. Ägs av ingen (GAIA) tills en spelare hittar fåren. Räknas inte i befolkningen. ---
   // Får: långsamma, ägs av den som hittar dem och kan flyttas hem till stadshuset (som i AoE2).
   sheep: {
@@ -206,6 +231,7 @@ export const TRAINS: Partial<Record<ProducerKind, UnitKind[]>> = {
   archery: ['archer', 'skirmisher'],
   stable: ['scout', 'knight'],
   monastery: ['monk'],
+  siegeWorkshop: ['mangonel', 'scorpion'],
 };
 
 /** Högst så många saker i en byggnads kö. */
@@ -233,12 +259,12 @@ export const AGE_INFO: Record<Age, { name: string; numeral: string }> = {
 /**
  * Byggnader som räknas för att avancera från en epok (som i AoE2: två valfria färdiga byggnader
  * från listan, samma sort räknas två gånger). Hus och åkrar räknas inte.
- * Borgtidens byggnader (borg, kloster, universitet, belägringsverkstad) finns inte än.
+ * Av borgtidens byggnader finns kloster och belägringsverkstad (borg och universitet kommer senare).
  */
 export const AGE_UP_BUILDINGS: Record<Age, BuildingKind[]> = {
   dark: ['barracks', 'mill', 'lumber', 'mine'],
   feudal: ['market', 'archery', 'stable', 'blacksmith'],
-  castle: ['monastery'],
+  castle: ['monastery', 'siegeWorkshop'],
   imperial: [],
 };
 export const AGE_UP_BUILDINGS_NEEDED = 2;
@@ -304,7 +330,7 @@ export const TECHS: Record<TechId, TechDef> = {
   // Epoker (stadshuset). Blockerar stadshusets kö medan de forskas, som i AoE2.
   feudalAge: { name: 'Feodaltiden', icon: '⏫', help: 'Avancera till feodaltiden. Kräver 2 byggnader från mörka tiden (kasern, kvarn, sågverk, gruvläger).', cost: { food: 500 }, time: 65, advance: 'feudal' },
   castleAge: { name: 'Borgtiden', icon: '⏫', help: 'Avancera till borgtiden. Kräver 2 byggnader från feodaltiden (skyttebana, stall, smedja, marknad).', cost: { food: 800, gold: 200 }, time: 80, age: 'feudal', advance: 'castle' },
-  imperialAge: { name: 'Imperietiden', icon: '⏫', help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kommer senare).', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
+  imperialAge: { name: 'Imperietiden', icon: '⏫', help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kloster, belägringsverkstad).', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
   // Stadshuset
   loom: { name: 'Vävstol', icon: '🧵', help: 'Villagers: +15 hälsa och +1/+2 rustning', cost: { gold: 50 }, time: 13, classes: ['villager'], hp: 15, meleeArmor: 1, pierceArmor: 2 },
   wheelbarrow: { name: 'Skottkärra', icon: '🛒', help: 'Villagers går 10 % fortare och bär 25 % mer', cost: { food: 175, wood: 50 }, time: 38, age: 'feudal', classes: ['villager'], speed: 0.1, carry: 0.25 },
@@ -451,6 +477,8 @@ export type BuildingCategory = 'eco' | 'mil';
 export type BuildingKind =
   | 'house' | 'mill' | 'farm' | 'lumber' | 'mine' | 'market'
   | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall' | 'monastery'
+  /** Belägringsverkstad (borgtiden): katapult och ballista. */
+  | 'siegeWorkshop'
   /** Portar i murarna (som i AoE2): egna enheter går igenom, fiender inte. */
   | 'palisadeGate' | 'gate'
   /** Nytt stadshus (borgtiden). Ett bygge tills det är klart – sedan ett stadshus som det från start. */
@@ -505,6 +533,8 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Fler stadshus i borgtiden, som i AoE2 DE (275 trä + 100 sten; byggtid ~1/3 av AoE2:s 150 s).
   townCenter: { name: 'Stadshus', category: 'eco', size: 4, buildTime: 50, icon: '🏛️', cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
   monastery: { name: 'Kloster', category: 'eco', size: 3, buildTime: 13, icon: '⛪', cost: { wood: 175 }, age: 'castle' },
+  // Belägringsverkstad som i AoE2 DE: 200 trä, borgtiden, kräver smedja, 4×4 rutor. Byggtid ~1/3 av AoE2:s 40 s.
+  siegeWorkshop: { name: 'Belägringsverkstad', category: 'mil', size: 4, buildTime: 13, icon: '🛠️', cost: { wood: 200 }, age: 'castle', requires: 'blacksmith' },
   // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel
   // som för de andra byggnaderna. Stenmuren kommer i borgtiden (ägarens val; i AoE2 redan i feodaltiden).
   palisade: { name: 'Palissad', category: 'mil', size: 1, buildTime: 2, icon: '🚧', cost: { wood: 3 }, sight: 2, wall: true },
@@ -560,7 +590,7 @@ export function wallLine(ax: number, az: number, bx: number, bz: number): { tx: 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
   // Som AoE2 DE: smedja och kloster ligger i ekonomimenyn.
   eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'blacksmith', 'market', 'monastery', 'townCenter'],
-  mil: ['barracks', 'archery', 'stable', 'tower', 'palisade', 'palisadeGate', 'stoneWall', 'gate'],
+  mil: ['barracks', 'archery', 'stable', 'siegeWorkshop', 'tower', 'palisade', 'palisadeGate', 'stoneWall', 'gate'],
 };
 
 // ---------- Resurser ----------
