@@ -580,11 +580,17 @@ function frame(): void {
   world.towerArrowTuning.damage = settings.towerArrowDamage;
   world.towerArrowTuning.range = settings.towerArrowRange;
   world.towerArrowTuning.reload = settings.towerArrowReload;
+  world.castleArrowTuning.max = settings.castleArrowsMax;
+  world.castleArrowTuning.base = settings.castleArrowsBase;
+  world.castleArrowTuning.damage = settings.castleArrowDamage;
+  world.castleArrowTuning.range = settings.castleArrowRange;
+  world.castleArrowTuning.reload = settings.castleArrowReload;
   world.cheats = settings.gameMode === 'test'
     ? { resources: settings.testResources, instant: settings.testInstant, build: settings.testBuild, noReqs: settings.testNoReqs }
     : null;
   world.popTuning.house = settings.housePop;
   world.popTuning.townCenter = settings.tcPop;
+  world.popTuning.castle = settings.castlePop;
   while (simAcc >= TICK_SECONDS) {
     world.tick(TICK_SECONDS);
     simAcc -= TICK_SECONDS;

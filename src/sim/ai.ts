@@ -334,7 +334,8 @@ export class Ai {
 
   /** Har råd efter det som redan reserverats för viktigare saker? */
   private canSpend(cost: Cost): boolean {
-    return canAfford(this.avail, cost);
+    // Bara det som köpet kostar: för mycket reserverat trä ska inte stoppa en borg som bara kostar sten.
+    return RESOURCE_KINDS.every((k) => !cost[k] || this.avail[k] >= cost[k]!);
   }
 
   /** Köpt: dras av från båda. */
@@ -403,11 +404,11 @@ export class Ai {
     let r: Record<ResourceKind, number>;
     if (a === 0) r = { food: 0.62, wood: 0.38, gold: n >= 17 ? 0.08 : 0, stone: 0 };
     else if (a === 1) r = { food: 0.44, wood: 0.33, gold: 0.23, stone: 0 };
-    else r = { food: 0.4, wood: 0.27, gold: 0.28, stone: this.lv.extraTcs ? 0.05 : 0.02 };
+    else r = { food: 0.4, wood: 0.27, gold: 0.28, stone: this.wantsCastle(w) ? 0.12 : this.lv.extraTcs ? 0.05 : 0.02 };
     // Mycket på lager: färre på den resursen. Snart en epok: mer mat och guld.
     const stock = w.stock[this.owner];
     for (const k of RESOURCE_KINDS) {
-      const big = k === 'stone' ? 350 : 500;
+      const big = k === 'stone' ? (this.wantsCastle(w) ? 800 : 350) : 500;
       if (stock[k] > big * 2.4) r[k] *= 0.15;
       else if (stock[k] > big * 1.4) r[k] *= 0.45;
       else if (stock[k] > big) r[k] *= 0.75;
@@ -884,9 +885,15 @@ export class Ai {
       stable: Math.max(1, Math.round((n / 22) * p * (mix.arch > 0.4 ? 1.4 : 1))),
       blacksmith: 1,
       siegeWorkshop: n >= 30 ? 1 : 0,
+      castle: this.wantsCastle(w) ? 1 : 0,
       monastery: n >= 38 ? 1 : 0,
       market: n >= 34 || w.stock[this.owner].gold > 600 ? 1 : 0,
     };
+  }
+
+  /** Sparar sten till en borg: normal och svår, en borg, när ekonomin står stadigt i borgtiden. */
+  private wantsCastle(w: World): boolean {
+    return this.lv.extraTcs > 0 && ageIndex(w.age[this.owner]) >= 2 && this.vills.length >= 36 && !this.mineB(w, 'castle').length;
   }
 
   private militaryBuildings(w: World): void {
@@ -898,6 +905,7 @@ export class Ai {
     if (next && ageNeed > 0 && this.vills.length >= this.lv.ageAt[ageIndex(next) - 1] - 4) {
       for (const k of AGE_UP_BUILDINGS[w.age[this.owner]]) {
         if (k === 'mill' || k === 'lumber' || k === 'mine') continue; // kommer av sig själva
+        if (k === 'castle') continue; // för dyr bara för epokens skull
         want[k] = Math.max(want[k] ?? 0, 1);
       }
     }
@@ -911,7 +919,7 @@ export class Ai {
       const ax = this.home.x + this.dir.x * (fwd ? 7 : 2);
       const az = this.home.z + this.dir.z * (fwd ? 7 : 2);
       const at = this.findSpot(w, kind, ax, az, fwd ? 0 : 5, 18, fwd ? this.dir : { x: this.dir.z, z: -this.dir.x });
-      if (this.build(w, kind, at, kind === 'siegeWorkshop' ? 3 : 2)) started++;
+      if (this.build(w, kind, at, kind === 'castle' ? 5 : kind === 'siegeWorkshop' ? 3 : 2)) started++;
     }
   }
 
@@ -1011,6 +1019,7 @@ export class Ai {
       const n = s.cls === 'melee' ? cls.infantry + cls.cavalry : cls[s.cls];
       if (n >= 4 && this.research(w, s.tech)) return;
     }
+    if (this.army.length >= 10 && this.research(w, 'conscription')) return;
     for (const t of LINE_UPS) {
       const from = TECHS[t].upgrade!.from;
       if (this.army.filter((u) => u.kind === from).length >= 3 && this.research(w, t)) return;
@@ -1061,7 +1070,7 @@ export class Ai {
     const s = w.stock[o];
     // Guld behövs till armén: sälj det som ligger och skräpar.
     if (s.gold < 300) {
-      const k = (['food', 'wood', 'stone'] as const).filter((r) => s[r] > (r === 'stone' ? 650 : 700)).sort((a, b) => s[b] - s[a])[0];
+      const k = (['food', 'wood', 'stone'] as const).filter((r) => s[r] > (r === 'stone' ? (this.wantsCastle(w) ? 900 : 650) : 700)).sort((a, b) => s[b] - s[a])[0];
       if (k) {
         w.issue({ type: 'trade', unitIds: [], owner: o, resource: k, action: 'sell' });
         this.lastTrade = w.time;
@@ -1229,7 +1238,7 @@ export class Ai {
       for (const u of group) if (dist(u, c) > 14 && u.order.type !== 'attack') w.issue({ type: 'move', unitIds: [u.id], x: c.x, z: c.z, attackMove: true });
       // Mål: närmaste synliga fiende (villagers först), annars nästa kända mål.
       const prey = w.units
-        .filter((e) => e.owner === this.enemy && e.hp > 0 && e.garrisonedIn === null && !isAnimal(e.kind) && dist(e, c) < 14 && w.isVisible(o, Math.floor(e.x), Math.floor(e.z)))
+        .filter((e) => e.owner === this.enemy && e.hp > 0 && e.garrisonedIn === null && !isAnimal(e.kind) && dist(e, c) < 14 && w.isVisible(o, Math.floor(e.x), Math.floor(e.z)) && !this.underCastle(w, e))
         .sort((a, b) => (a.kind === 'villager' ? -3 : 0) + dist(a, c) - ((b.kind === 'villager' ? -3 : 0) + dist(b, c)))[0];
       if (prey) {
         this.lastEnemyNearTarget = t;
@@ -1258,13 +1267,23 @@ export class Ai {
     if (group.length) w.issue({ type: 'move', unitIds: group.map((u) => u.id), x: this.staging.x, z: this.staging.z, attackMove: false });
   }
 
+  /** Står platsen inom skotthåll för en känd fiendeborg? (Den går inte att förstöra, så dit går man inte frivilligt.) */
+  private underCastle(w: World, p: { x: number; z: number }): boolean {
+    return w.buildings.some((b) => {
+      if (b.kind !== 'castle' || b.owner !== this.enemy || b.progress < 1 || !w.isExplored(this.owner, b.tx + 2, b.tz + 2)) return false;
+      const dx = Math.max(b.tx - p.x, 0, p.x - (b.tx + b.size));
+      const dz = Math.max(b.tz - p.z, 0, p.z - (b.tz + b.size));
+      return Math.hypot(dx, dz) < w.arrowRange(this.enemy, 'castle') + 1;
+    });
+  }
+
   /** Anfallsmål: där fiendens villagers senast setts (flest på en gång), annars stadshuset/basen. */
   private pickTarget(w: World, not?: { x: number; z: number } | null): { x: number; z: number } {
     let best: { x: number; z: number } | null = null;
     let bs = -Infinity;
     const vills = [...this.seen.values()].filter((s) => s.kind === 'villager' && w.time - s.t < 90);
     for (const s of vills) {
-      if (not && dist(s, not) < 5) continue;
+      if ((not && dist(s, not) < 5) || this.underCastle(w, s)) continue;
       let n = 0;
       for (const q of vills) if (dist(q, s) < 6) n++;
       const score = n * 3 - dist(s, this.home) * 0.05 - (w.time - s.t) * 0.05;

@@ -244,6 +244,8 @@ export const QUEUE_MAX = 10;
  */
 export const POP_TOWN_CENTER = 5;
 export const POP_HOUSE = 5;
+/** Borgen ger lika mycket som i AoE2: 20. */
+export const POP_CASTLE = 20;
 export const POP_MAX = 200;
 /** Sandlådan börjar med en hel armé: stadshuset ger extra plats där. */
 export const SANDBOX_POP_BONUS = 10;
@@ -261,15 +263,18 @@ export const AGE_INFO: Record<Age, { name: string; numeral: string }> = {
 /**
  * Byggnader som räknas för att avancera från en epok (som i AoE2: två valfria färdiga byggnader
  * från listan, samma sort räknas två gånger). Hus och åkrar räknas inte.
- * Av borgtidens byggnader finns kloster och belägringsverkstad (borg och universitet kommer senare).
+ * Av borgtidens byggnader finns kloster, belägringsverkstad och borg (universitet kommer senare).
+ * Borgen räcker ensam för imperietiden (AGE_UP_WEIGHT), som i AoE2.
  */
 export const AGE_UP_BUILDINGS: Record<Age, BuildingKind[]> = {
   dark: ['barracks', 'mill', 'lumber', 'mine'],
   feudal: ['market', 'archery', 'stable', 'blacksmith'],
-  castle: ['monastery', 'siegeWorkshop'],
+  castle: ['monastery', 'siegeWorkshop', 'castle'],
   imperial: [],
 };
 export const AGE_UP_BUILDINGS_NEEDED = 2;
+/** Byggnader som räknas som fler än en (annars 1). */
+export const AGE_UP_WEIGHT: Partial<Record<BuildingKind, number>> = { castle: 2 };
 
 /** Spellägen: match (AoE2-start i mörka tiden), sandlåda (armé och dockor, borgtiden) eller stridslabb (ställ upp två arméer). */
 export type GameMode = 'match' | 'sandbox' | 'battle';
@@ -290,7 +295,9 @@ export type TechId =
   // Smedjans borgtidsnivå
   | 'ironCasting' | 'chainMail' | 'chainBarding' | 'bodkinArrow' | 'leatherArmor'
   // Linjeuppgraderingar i produktionsbyggnaderna (borgtiden)
-  | 'longswordsmanUp' | 'pikemanUp' | 'crossbowmanUp' | 'eliteSkirmisherUp' | 'lightCavalryUp';
+  | 'longswordsmanUp' | 'pikemanUp' | 'crossbowmanUp' | 'eliteSkirmisherUp' | 'lightCavalryUp'
+  // Borgen (imperietiden)
+  | 'conscription';
 
 export interface TechDef {
   name: string;
@@ -315,6 +322,8 @@ export interface TechDef {
   carry?: number;
   /** Insamlingstakt per resurs, andel. */
   gather?: Partial<Record<ResourceKind, number>>;
+  /** Träningstakt i CONSCRIPTION_BUILDINGS, andel (0.33 = +33 %). */
+  trainRate?: number;
   /** Mer mat i varje åker (nya och omsådda). */
   farmFood?: number;
   attack?: number;
@@ -332,7 +341,7 @@ export const TECHS: Record<TechId, TechDef> = {
   // Epoker (stadshuset). Blockerar stadshusets kö medan de forskas, som i AoE2.
   feudalAge: { name: 'Feodaltiden', icon: ICON.feudal, help: 'Avancera till feodaltiden. Kräver 2 byggnader från mörka tiden (kasern, kvarn, sågverk, gruvläger).', cost: { food: 500 }, time: 65, advance: 'feudal' },
   castleAge: { name: 'Borgtiden', icon: ICON.castle, help: 'Avancera till borgtiden. Kräver 2 byggnader från feodaltiden (skyttebana, stall, smedja, marknad).', cost: { food: 800, gold: 200 }, time: 80, age: 'feudal', advance: 'castle' },
-  imperialAge: { name: 'Imperietiden', icon: ICON.imperial, help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kloster, belägringsverkstad).', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
+  imperialAge: { name: 'Imperietiden', icon: ICON.imperial, help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kloster, belägringsverkstad) eller en borg.', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
   // Stadshuset
   loom: { name: 'Vävstol', icon: '🧵', help: 'Villagers: +15 hälsa och +1/+2 rustning', cost: { gold: 50 }, time: 13, classes: ['villager'], hp: 15, meleeArmor: 1, pierceArmor: 2 },
   wheelbarrow: { name: 'Skottkärra', icon: ICON.wheelbarrow, help: 'Villagers går 10 % fortare och bär 25 % mer', cost: { food: 175, wood: 50 }, time: 38, age: 'feudal', classes: ['villager'], speed: 0.1, carry: 0.25 },
@@ -366,6 +375,8 @@ export const TECHS: Record<TechId, TechDef> = {
   crossbowmanUp: { name: 'Armborstskytt', icon: ICON.crossbow, help: 'Bågskyttar blir armborstskyttar: 35 hälsa, 5 skada, räckvidd 5. Gäller också de som redan finns.', cost: { food: 125, gold: 75 }, time: 18, age: 'castle', upgrade: { from: 'archer', to: 'crossbowman' } },
   eliteSkirmisherUp: { name: 'Elitkastare', icon: ICON.javelins, help: 'Kastare blir elitkastare: 35 hälsa, +4 mot skyttar, 0/4 rustning, räckvidd 5. Gäller också de som redan finns.', cost: { wood: 230, gold: 130 }, time: 25, age: 'castle', upgrade: { from: 'skirmisher', to: 'eliteSkirmisher' } },
   lightCavalryUp: { name: 'Lätt ryttare', icon: '🏇', help: 'Spejare blir lätta ryttare: 60 hälsa, 7 skada, synvidd 10. Gäller också de som redan finns.', cost: { food: 150, gold: 50 }, time: 23, age: 'castle', upgrade: { from: 'scout', to: 'lightCavalry' } },
+  // Borgen (imperietiden, som i AoE2: Conscription).
+  conscription: { name: 'Värnplikt', icon: '📯', help: 'Kasern, skyttebana och stall tränar 33 % fortare', cost: { food: 150, gold: 150 }, time: 30, age: 'imperial', trainRate: 0.33 },
 };
 
 /** Typen som spelaren tränar och har i stället för `kind`, med linjeuppgraderingarna. */
@@ -404,7 +415,11 @@ export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
   barracks: ['longswordsmanUp', 'pikemanUp'],
   archery: ['crossbowmanUp', 'eliteSkirmisherUp'],
   stable: ['lightCavalryUp'],
+  castle: ['conscription'],
 };
+
+/** Byggnader som tränar fortare med värnplikt (som i AoE2). */
+export const CONSCRIPTION_BUILDINGS: ReadonlySet<ProducerKind> = new Set<ProducerKind>(['barracks', 'archery', 'stable', 'castle']);
 
 /** En enhets värden med spelarens uppgraderingar. */
 export interface UnitStats {
@@ -481,6 +496,8 @@ export type BuildingKind =
   | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall' | 'monastery'
   /** Belägringsverkstad (borgtiden): katapult och ballista. */
   | 'siegeWorkshop'
+  /** Borg (borgtiden): starkaste försvaret, plats för 20 i skydd, +20 befolkning. */
+  | 'castle'
   /** Portar i murarna (som i AoE2): egna enheter går igenom, fiender inte. */
   | 'palisadeGate' | 'gate'
   /** Nytt stadshus (borgtiden). Ett bygge tills det är klart – sedan ett stadshus som det från start. */
@@ -538,6 +555,16 @@ export const TOWER_ARROWS_MAX = 5;
 export const TOWER_ARROW_DAMAGE = 8;
 export const TOWER_ARROW_RANGE = 8;
 export const TOWER_ARROW_RELOAD = 2;
+/**
+ * Borgens pilar (som i AoE2 DE: 11 skada, räckvidd 8, 5 pilar tom och högst 21, men utan minsta räckvidd).
+ * En pil till per villager inne. Får smedjans piluppgraderingar, som tornet. En salva som är större än vad
+ * som behövs för att döda närmaste fienden delas mellan flera.
+ */
+export const CASTLE_ARROWS_BASE = 5;
+export const CASTLE_ARROWS_MAX = 21;
+export const CASTLE_ARROW_DAMAGE = 11;
+export const CASTLE_ARROW_RANGE = 8;
+export const CASTLE_ARROW_RELOAD = 2;
 
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Kostnader som i AoE2.
@@ -559,6 +586,8 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   monastery: { name: 'Kloster', category: 'eco', size: 3, buildTime: 13, icon: '⛪', cost: { wood: 175 }, age: 'castle' },
   // Belägringsverkstad som i AoE2 DE: 200 trä, borgtiden, kräver smedja, 4×4 rutor. Byggtid ~1/3 av AoE2:s 40 s.
   siegeWorkshop: { name: 'Belägringsverkstad', category: 'mil', size: 4, buildTime: 13, icon: ICON.siegeWorkshop, cost: { wood: 200 }, age: 'castle', requires: 'blacksmith' },
+  // Borgen som i AoE2 DE: 650 sten, 4×4 rutor, plats för 20, synvidd 11. Byggtid ~1/3 av AoE2:s 200 s.
+  castle: { name: 'Borg', category: 'mil', size: 4, buildTime: 67, icon: '🏰', garrison: 20, cost: { stone: 650 }, sight: 11, age: 'castle' },
   // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel
   // som för de andra byggnaderna. Stenmuren kommer i borgtiden (ägarens val; i AoE2 redan i feodaltiden).
   palisade: { name: 'Palissad', category: 'mil', size: 1, buildTime: 2, icon: '🚧', cost: { wood: 3 }, sight: 2, wall: true },
@@ -614,7 +643,7 @@ export function wallLine(ax: number, az: number, bx: number, bz: number): { tx: 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
   // Som AoE2 DE: smedja och kloster ligger i ekonomimenyn.
   eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'blacksmith', 'market', 'monastery', 'townCenter'],
-  mil: ['barracks', 'archery', 'stable', 'siegeWorkshop', 'tower', 'palisade', 'palisadeGate', 'stoneWall', 'gate'],
+  mil: ['barracks', 'archery', 'stable', 'siegeWorkshop', 'castle', 'tower', 'palisade', 'palisadeGate', 'stoneWall', 'gate'],
 };
 
 // ---------- Resurser ----------
