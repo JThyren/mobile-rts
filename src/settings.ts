@@ -193,6 +193,11 @@ export const SETTINGS = [
   { key: 'towerArrowDamage', section: 'Stadshus', label: 'Torn: skada per pil', type: 'range', min: 1, max: 20, step: 1, default: 8, help: 'Före målets pilrustning och smedjans piluppgraderingar (skalas inte ner av stridstempot). Ingen minsta räckvidd.' },
   { key: 'towerArrowRange', section: 'Stadshus', label: 'Torn: räckvidd', type: 'range', min: 4, max: 12, step: 0.5, default: 8, unit: 'rutor', help: 'Räknat från tornets vägg, före smedjans piluppgraderingar (ingen minsta räckvidd). AoE2: 8.' },
   { key: 'towerArrowReload', section: 'Stadshus', label: 'Torn: tid mellan salvorna', type: 'range', min: 0.5, max: 4, step: 0.1, default: 2, unit: 's', help: 'AoE2: 2 s.' },
+  { key: 'castleArrowsMax', section: 'Stadshus', label: 'Borg: högst så många pilar per salva', type: 'range', min: 0, max: 25, step: 1, default: 21, help: 'Borgen skjuter även tom, plus en pil per villager inne upp till taket. AoE2: 21. 0 = borgen skjuter aldrig.' },
+  { key: 'castleArrowsBase', section: 'Stadshus', label: 'Borg: pilar utan någon inne', type: 'range', min: 0, max: 10, step: 1, default: 5, help: 'AoE2: 5. Räknas in i taket.' },
+  { key: 'castleArrowDamage', section: 'Stadshus', label: 'Borg: skada per pil', type: 'range', min: 1, max: 25, step: 1, default: 11, help: 'Före målets pilrustning och smedjans piluppgraderingar (skalas inte ner av stridstempot). AoE2: 11.' },
+  { key: 'castleArrowRange', section: 'Stadshus', label: 'Borg: räckvidd', type: 'range', min: 4, max: 14, step: 0.5, default: 8, unit: 'rutor', help: 'Räknat från borgens vägg, före smedjans piluppgraderingar (ingen minsta räckvidd). AoE2: 8.' },
+  { key: 'castleArrowReload', section: 'Stadshus', label: 'Borg: tid mellan salvorna', type: 'range', min: 0.5, max: 4, step: 0.1, default: 2, unit: 's', help: 'AoE2: 2 s.' },
   { key: 'tcCardSize', section: 'Stadshus', label: 'TC-kortets storlek', type: 'range', min: 44, max: 90, step: 2, default: 62, unit: 'px', help: 'Gäller också knappen för lediga villagers bredvid.' },
   { key: 'idleButton', section: 'Stadshus', label: 'Knapp för lediga villagers', type: 'toggle', default: true, help: 'Bredvid TC-kortet. Tryck = nästa lediga villager och kameran dit, håll inne = alla lediga. Siffran visar hur många som står still.' },
   { key: 'autoScoutStart', section: 'Stadshus', label: 'Autospana med första spejaren', type: 'toggle', default: false, help: 'Spejaren du börjar med går själv runt och utforskar kartan från start, närmast basen först. En egen order stänger av det. Knappen 🧭 Autospana på markerad spejare slår på det igen.' },
@@ -281,6 +286,7 @@ export const SETTINGS = [
   { key: 'ageBannerTime', section: 'Match', label: 'Epok-banderoll', type: 'range', min: 1, max: 8, step: 0.5, default: 4, unit: 's' },
   { key: 'housePop', section: 'Match', label: 'Befolkning per hus', type: 'range', min: 1, max: 15, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: ett hus ger plats för 5 (taket är 200).' },
   { key: 'tcPop', section: 'Match', label: 'Befolkning per stadshus', type: 'range', min: 0, max: 20, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: stadshuset ger plats för 5. Sandlådan ger 10 extra.' },
+  { key: 'castlePop', section: 'Match', label: 'Befolkning per borg', type: 'range', min: 0, max: 40, step: 5, default: 20, unit: '👥', help: 'Som i AoE2: en borg ger plats för 20.' },
 
   // --- Djur och jakt ---
   { key: 'carcassDecay', section: 'Djur och jakt', label: 'Kadaver ruttnar', type: 'range', min: 0, max: 1, step: 0.05, default: 0.2, unit: 'mat/s', help: 'Ett dödat djur förlorar så här mycket mat per sekund (som i AoE2). Slakta ett får i taget och låt flera villagers dela på det.' },

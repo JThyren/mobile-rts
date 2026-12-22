@@ -21,7 +21,7 @@ export const BATTLE_UNITS: UnitKind[] = [
 
 /** Byggnaderna i byggmenyn (murarna målas med fingret, resten placeras med ett tryck). */
 export const BATTLE_BUILDINGS: BuildingKind[] = [
-  'palisade', 'palisadeGate', 'stoneWall', 'gate', 'tower', 'house', 'barracks', 'archery', 'stable', 'blacksmith', 'mill', 'siegeWorkshop',
+  'palisade', 'palisadeGate', 'stoneWall', 'gate', 'tower', 'castle', 'house', 'barracks', 'archery', 'stable', 'blacksmith', 'mill', 'siegeWorkshop',
 ];
 
 export interface BattleTeam {

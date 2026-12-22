@@ -10,6 +10,8 @@ import {
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
   MELEE_STRIKE_DELAY, TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED,
   TOWER_ARROWS_BASE, TOWER_ARROWS_MAX, TOWER_ARROW_DAMAGE, TOWER_ARROW_RANGE, TOWER_ARROW_RELOAD,
+  CASTLE_ARROWS_BASE, CASTLE_ARROWS_MAX, CASTLE_ARROW_DAMAGE, CASTLE_ARROW_RANGE, CASTLE_ARROW_RELOAD,
+  POP_CASTLE, AGE_UP_WEIGHT, CONSCRIPTION_BUILDINGS,
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_BUILD_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
@@ -150,6 +152,7 @@ export type SimEvent =
 /** En byggnad man kan söka skydd i: stadshuset (negativt id) eller ett färdigt torn (byggnadens id). */
 export interface Shelter {
   id: number;
+  kind: ProducerKind;
   owner: number;
   tx: number;
   tz: number;
@@ -439,12 +442,14 @@ export class World {
   tcArrowTuning = { base: 0, perVillager: 1, max: TC_ARROWS_MAX, damage: TC_ARROW_DAMAGE, range: TC_ARROW_RANGE, reload: TC_ARROW_RELOAD };
   /** Tornets pilar: skjuter base (1) även tomt, plus en pil per villager inne upp till max. */
   towerArrowTuning = { base: TOWER_ARROWS_BASE, perVillager: 1, max: TOWER_ARROWS_MAX, damage: TOWER_ARROW_DAMAGE, range: TOWER_ARROW_RANGE, reload: TOWER_ARROW_RELOAD };
-  /** Omladdning kvar per stadshus och torn (skyddets id). */
+  /** Borgens pilar: som tornets, men fler (base 5, högst 21). */
+  castleArrowTuning = { base: CASTLE_ARROWS_BASE, perVillager: 1, max: CASTLE_ARROWS_MAX, damage: CASTLE_ARROW_DAMAGE, range: CASTLE_ARROW_RANGE, reload: CASTLE_ARROW_RELOAD };
+  /** Omladdning kvar per stadshus, torn och borg (skyddets id). */
   private tcArrowCooldown = new Map<number, number>();
   /** Tempo (se Tuning). */
   tuning: Tuning = { ...DEFAULT_TUNING };
-  /** Befolkningsplats per stadshus och per hus (från inställningarna). */
-  popTuning = { townCenter: POP_TOWN_CENTER, house: POP_HOUSE };
+  /** Befolkningsplats per stadshus, per hus och per borg (från inställningarna). */
+  popTuning = { townCenter: POP_TOWN_CENTER, house: POP_HOUSE, castle: POP_CASTLE };
   /** Omsådd av åkrar per spelare (som i AoE2 DE): när en åker tar slut sås den om om träet räcker. */
   autoReseed: boolean[] = [true, true];
   /**
@@ -665,7 +670,11 @@ export class World {
     let cap = 0;
     const perTc = this.popTuning.townCenter + (this.mode === 'sandbox' ? SANDBOX_POP_BONUS : 0);
     for (const o of this.map.objects) if (o.kind === 'townCenter' && o.owner === owner) cap += perTc;
-    for (const b of this.buildings) if (b.owner === owner && b.kind === 'house' && b.progress >= 1) cap += this.popTuning.house;
+    for (const b of this.buildings) {
+      if (b.owner !== owner || b.progress < 1) continue;
+      if (b.kind === 'house') cap += this.popTuning.house;
+      else if (b.kind === 'castle') cap += this.popTuning.castle;
+    }
     return Math.min(POP_MAX, cap);
   }
 
@@ -689,7 +698,8 @@ export class World {
   /** Byggnader som räknas för att avancera från spelarens epok: { have, need }. */
   ageUpBuildings(owner: number): { have: number; need: number } {
     const kinds = AGE_UP_BUILDINGS[this.age[owner]];
-    const have = this.buildings.filter((b) => b.owner === owner && b.progress >= 1 && kinds.includes(b.kind)).length;
+    let have = 0;
+    for (const b of this.buildings) if (b.owner === owner && b.progress >= 1 && kinds.includes(b.kind)) have += AGE_UP_WEIGHT[b.kind] ?? 1;
     return { have, need: AGE_UP_BUILDINGS_NEEDED };
   }
 
@@ -749,6 +759,13 @@ export class World {
     return f;
   }
 
+  /** Träningstakt för enheter i byggnaden (värnplikt), multiplikator. */
+  trainMult(owner: number, kind: ProducerKind): number {
+    let f = 1;
+    if (CONSCRIPTION_BUILDINGS.has(kind)) for (const id of this.techs[owner] ?? []) f += TECHS[id].trainRate ?? 0;
+    return f;
+  }
+
   /** Mat i en ny eller omsådd åker. */
   farmFood(owner: number): number {
     let f = FARM_FOOD;
@@ -787,12 +804,12 @@ export class World {
     const out: Shelter[] = [];
     this.map.objects.forEach((o, i) => {
       if (o.kind === 'townCenter') {
-        out.push({ id: -(i + 1), owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, capacity: TOWN_CENTER_GARRISON });
+        out.push({ id: -(i + 1), kind: 'townCenter', owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, capacity: TOWN_CENTER_GARRISON });
       }
     });
     for (const b of this.buildings) {
       const cap = BUILDING_TYPES[b.kind].garrison ?? 0;
-      if (cap > 0 && b.progress >= 1) out.push({ id: b.id, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, capacity: cap });
+      if (cap > 0 && b.progress >= 1) out.push({ id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, capacity: cap });
     }
     return out;
   }
@@ -2661,7 +2678,7 @@ export class World {
       if (!item) continue;
       // Fullt i befolkningen: enheten väntar (forskning går ändå).
       if (item.unit && this.popUsed(p.owner) >= this.popCap(p.owner)) continue;
-      st.progress += dt * this.tuning.train;
+      st.progress += dt * this.tuning.train * (item.unit ? this.trainMult(p.owner, p.kind) : 1);
       const time = item.unit ? UNIT_TYPES[this.trainKind(p.owner, item.unit)].trainTime : TECHS[item.tech!].time;
       // Testläget: klart direkt (en sak per tick). Auto-produktionen går i vanlig takt – annars
       // fylls kartan med villagers på några sekunder.
@@ -2892,15 +2909,25 @@ export class World {
     }
   }
 
-  /** Hur många pilar ett skydd (stadshus eller färdigt torn) skjuter per salva just nu. */
+  /** Pilvärdena för en sorts skydd (stadshus, borg eller torn). */
+  private arrowTuning(kind: ProducerKind | undefined): World['towerArrowTuning'] {
+    return kind === 'townCenter' ? this.tcArrowTuning : kind === 'castle' ? this.castleArrowTuning : this.towerArrowTuning;
+  }
+
+  /** Räckvidden för en byggnads pilar från väggen, med ägarens piluppgraderingar. */
+  arrowRange(owner: number, kind: ProducerKind): number {
+    return this.arrowTuning(kind).range + (kind === 'townCenter' ? 0 : this.towerTechBonus(owner).range);
+  }
+
+  /** Hur många pilar ett skydd (stadshus, färdigt torn eller borg) skjuter per salva just nu. */
   tcArrows(shelterId: number): number {
-    const t = shelterId < 0 ? this.tcArrowTuning : this.towerArrowTuning;
+    const t = this.arrowTuning(shelterId < 0 ? 'townCenter' : this.buildingById(shelterId)?.kind);
     let inside = 0;
     for (const u of this.units) if (u.garrisonedIn === shelterId && u.kind === 'villager') inside++;
     return Math.min(t.max, t.base + inside * t.perVillager);
   }
 
-  /** Smedjans piluppgraderingar för torn (fjäderpilar, pansarpilar: +1 skada och +1 räckvidd per steg). */
+  /** Smedjans piluppgraderingar för torn och borgar (fjäderpilar, pansarpilar: +1 skada och +1 räckvidd per steg). */
   private towerTechBonus(owner: number): { attack: number; range: number } {
     let attack = 0;
     let range = 0;
@@ -2914,7 +2941,8 @@ export class World {
   }
 
   /**
-   * Stadshus (med villagers inne) och färdiga torn skjuter pilar mot närmaste synliga fiende inom räckhåll.
+   * Stadshus (med villagers inne), färdiga torn och borgar skjuter pilar mot närmaste synliga fiende inom räckhåll.
+   * Borgen har så många pilar att de som inte behövs för den närmaste går vidare till nästa.
    * Ingen minsta räckvidd: även fiender som står direkt intill väggen beskjuts.
    * Pilarna utgår från taket/torntoppen (nära mitten), så de alltid syns tydligt även på helt nära håll,
    * och skadan skalas inte ner av stridstempot.
@@ -2922,7 +2950,7 @@ export class World {
   private updateTownCenterArrows(dt: number): void {
     for (const sh of this.shelters()) {
       const isTc = sh.id < 0;
-      const t = isTc ? this.tcArrowTuning : this.towerArrowTuning;
+      const t = this.arrowTuning(sh.kind);
       const cd = (this.tcArrowCooldown.get(sh.id) ?? 0) - dt;
       if (cd > 0) {
         this.tcArrowCooldown.set(sh.id, cd);
@@ -2934,32 +2962,41 @@ export class World {
         continue;
       }
       const bonus = isTc ? { attack: 0, range: 0 } : this.towerTechBonus(sh.owner);
-      const range = t.range + bonus.range;
+      const range = this.arrowRange(sh.owner, sh.kind);
       const attack = t.damage + bonus.attack;
       const cx = sh.tx + sh.size / 2;
       const cz = sh.tz + sh.size / 2;
-      let best: Unit | undefined;
-      let bestD = Infinity;
+      const inRange: { e: Unit; d: number }[] = [];
       for (const e of this.units) {
         if (e.owner === sh.owner || e.owner < 0 || e.hp <= 0 || e.carcass || e.garrisonedIn !== null) continue;
         if (isAnimal(e.kind) || e.kind === 'dummy') continue;
         // Avstånd från byggnadens vägg (ingen minsta räckvidd – även d <= 0 träffas).
         const d = distToRect(e, sh) - UNIT_TYPES[e.kind].radius;
-        if (d > range || d >= bestD || !this.visibleTo(sh.owner, e.x, e.z)) continue;
-        best = e;
-        bestD = d;
+        if (d > range || !this.visibleTo(sh.owner, e.x, e.z)) continue;
+        inRange.push({ e, d });
       }
+      inRange.sort((p, q) => p.d - q.d); // stabil: lika långt bort = ordningen i enhetslistan
+      const best = inRange[0]?.e;
       if (!best) {
         this.tcArrowCooldown.set(sh.id, 0);
         continue;
       }
-      const ts = this.stats(best.owner, best.kind);
-      const dmg = Math.max(1, attack - ts.pierceArmor);
+      const dmgTo = (e: Unit) => Math.max(1, attack - this.stats(e.owner, e.kind).pierceArmor);
+      // Ett mål per pil. Stadshus och torn: alla på den närmaste. Borgen: så många som dödar den närmaste,
+      // sedan nästa. Blir det pilar över får den närmaste resten.
+      const targets: Unit[] = [];
+      if (sh.kind === 'castle') {
+        for (const { e } of inRange) {
+          for (let k = Math.ceil(e.hp / dmgTo(e)); k > 0 && targets.length < n; k--) targets.push(e);
+          if (targets.length >= n) break;
+        }
+      }
+      while (targets.length < n) targets.push(best);
       const d = Math.hypot(best.x - cx, best.z - cz) || 1;
       const ux = (best.x - cx) / d;
       const uz = (best.z - cz) / d;
       const spacing = Math.min(0.32, (sh.size * 0.6) / Math.max(1, n));
-      const fromY = isTc ? 2.4 : 2.7;
+      const fromY = isTc ? 2.4 : sh.kind === 'castle' ? 3.1 : 2.7;
       for (let i = 0; i < n; i++) {
         // Pilarna utgår från byggnadens mitt/tak och sprids ut längs bredden mot målet.
         const side = (i - (n - 1) / 2) * spacing;
@@ -2967,7 +3004,7 @@ export class World {
         const z = cz + ux * side;
         this.projectiles.push({
           id: this.nextId++, owner: sh.owner, x, z, px: x, pz: z, fromX: x, fromZ: z, fromY,
-          targetId: best.id, damage: dmg, speed: TC_ARROW_SPEED, shooter: 'archer', shooterId: -1,
+          targetId: targets[i].id, damage: dmgTo(targets[i]), speed: TC_ARROW_SPEED, shooter: 'archer', shooterId: -1,
         });
       }
       this.tcArrowCooldown.set(sh.id, t.reload);

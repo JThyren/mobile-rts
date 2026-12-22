@@ -1462,7 +1462,7 @@ const MODEL_SCALE: Partial<Record<BuildingKind, number>> = { house: 1.3, mill: 1
 
 /** Höjd över marken för byggets förloppsmätare (och avbryt-knappen bredvid). */
 export function buildBarY(kind: BuildingKind): number {
-  return kind === 'tower' ? 2.7 : kind === 'farm' ? 0.9 : BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
+  return kind === 'castle' ? 3.4 : kind === 'tower' ? 2.7 : kind === 'farm' ? 0.9 : BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
 }
 
 /** Förloppsmätarens skala (bredd = 0.6 × skala). */
@@ -1491,6 +1491,7 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
   if (BUILDING_TYPES[kind].gate) return buildGateModel(kind, team, mask);
   // Nytt stadshus under bygge: samma modell som stadshusen på kartan (väggarna växer under bygget).
   if (kind === 'townCenter') return buildTownCenter(owner, age, (x) => x);
+  if (kind === 'castle') return buildCastle(team, age);
   const base = new Kit();
   foundation(base, s);
   const k = new Kit(base.g);
@@ -1537,6 +1538,176 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
   }
   applyAgeStyle(base, kind, team, age);
   return base.g;
+}
+
+// ---------- Borgen ----------
+
+/**
+ * Borg (4×4, som AoE2:s borg i siluetten): ringmur med tinnar, fyra runda hörntorn med bred fot, porthus med
+ * fällgaller mot kameran och en hög kärna med hörntorn på taket och en stor fana. Lagfärg på kärnans tak och
+ * på fanorna. Imperietiden: ljusare sten, koniska tak med guldknopp på hörntornen, högre spira och guldkanter.
+ * Geometrin slås ihop per färg och tagg (få ritanrop trots alla tinnar).
+ */
+function buildCastle(team: number, age: Age): THREE.Group {
+  const imp = age === 'imperial';
+  const stone = imp ? 0xe6dcc6 : AGE_STONE;
+  const dark = AGE_STONE_DARK;
+  const hole = 0x3b2a1c;
+  const parts = new Map<string, { color: number; tag: Tag; geos: THREE.BufferGeometry[] }>();
+  const put = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, tag: Tag = 'wall', ry = 0) => {
+    if (ry) geo.rotateY(ry);
+    geo.translate(x, y, z);
+    const key = `${color}:${tag}`;
+    let p = parts.get(key);
+    if (!p) parts.set(key, (p = { color, tag, geos: [] }));
+    p.geos.push(geo.index ? geo.toNonIndexed() : geo);
+  };
+  /** Låda och cylinder med underkanten på y. */
+  const box = (w: number, h: number, d: number, color: number, x: number, y: number, z: number, tag: Tag = 'wall', ry = 0) =>
+    put(new THREE.BoxGeometry(w, h, d), color, x, y + h / 2, z, tag, ry);
+  const cyl = (rt: number, rb: number, h: number, seg: number, color: number, x: number, y: number, z: number, tag: Tag = 'wall') =>
+    put(new THREE.CylinderGeometry(rt, rb, h, seg), color, x, y + h / 2, z, tag);
+  /** Pyramidtak med halvbredden lo. */
+  const pyramid = (lo: number, h: number, color: number, x: number, y: number, z: number) =>
+    put(new THREE.CylinderGeometry(0, lo * Math.SQRT2, h, 4, 1), color, x, y + h / 2, z, 'roof', Math.PI / 4);
+  /** Tinnar runt en kvadrat med halvbredden r. */
+  const crenels = (cx: number, cz: number, r: number, y: number, n: number, s: number) => {
+    for (let i = 0; i < n; i++) {
+      const t = -r + s / 2 + (i * (2 * r - s)) / (n - 1);
+      box(s, s, s, stone, cx + t, y, cz - r + s / 2);
+      box(s, s, s, stone, cx + t, y, cz + r - s / 2);
+      if (i === 0 || i === n - 1) continue;
+      box(s, s, s, stone, cx - r + s / 2, y, cz + t);
+      box(s, s, s, stone, cx + r - s / 2, y, cz + t);
+    }
+  };
+  /** Fana som hänger på en vägg: vridning ry, 0 = mot kameran. */
+  const banner = (w: number, h: number, x: number, top: number, z: number, ry = 0) => {
+    box(w, h, 0.04, team, x, top - h, z, 'roof', ry);
+    box(w + 0.05, 0.05, 0.06, imp ? C.gold : C.woodDark, x, top, z, 'roof', ry);
+    if (imp) box(w, 0.05, 0.05, C.gold, x, top - h, z, 'roof', ry);
+  };
+
+  // --- Grund: stenfot ned i marken (för sluttningar) och borggård ---
+  const y = 0.2;
+  box(3.8, 0.9 + y, 3.8, C.rock, 0, -0.9, 0);
+  box(2.7, 0.04, 2.7, PALETTE.dirt, 0, y, 0);
+
+  // --- Ringmuren ---
+  const R = 1.42; // murens och hörntornens mitt
+  const wallTop = y + 1.25;
+  const T = 0.36;
+  for (const [x, z, w, d] of [[0, -R, 2 * R, T], [-R, 0, T, 2 * R], [R, 0, T, 2 * R], [0, R, 2 * R, T]]) {
+    box(w, wallTop - y, d, stone, x, y, z);
+    box(w + 0.08, 0.2, d + 0.12, dark, x, y, z); // sockel
+    box(w + 0.02, 0.07, d + 0.08, dark, x, wallTop - 0.14, z); // list under tinnarna
+  }
+  for (const t of [-0.8, -0.4, 0, 0.4, 0.8]) {
+    for (const s of [-1, 1]) box(0.14, 0.17, 0.2, stone, s * (R + 0.08), wallTop, t, 'wall', Math.PI / 2);
+    box(0.2, 0.17, 0.14, stone, t, wallTop, -R - 0.08);
+  }
+  for (const [x, z, ry] of [[R + T / 2 + 0.01, 0, Math.PI / 2], [-R - T / 2 - 0.01, 0, -Math.PI / 2], [0, -R - T / 2 - 0.01, Math.PI]] as const) {
+    banner(0.42, 0.62, x, wallTop - 0.2, z, ry);
+    const c = Math.cos(ry);
+    const sn = Math.sin(ry);
+    for (const t of [-0.55, 0.55]) box(0.07, 0.34, 0.03, hole, x + t * c, y + 0.5, z - t * sn, 'wall', ry); // skottgluggar
+  }
+
+  // --- Runda hörntorn: bred fot, utkragad krona med tinnar ---
+  const towerTop = y + (imp ? 2.15 : 2.0);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = sx * R;
+    const z = sz * R;
+    cyl(0.38, 0.46, 0.45, 10, dark, x, y - 0.02, z);
+    cyl(0.36, 0.39, towerTop - y - 0.3, 10, stone, x, y + 0.3, z);
+    cyl(0.45, 0.37, 0.16, 10, dark, x, towerTop - 0.16, z);
+    cyl(0.45, 0.45, 0.12, 10, stone, x, towerTop, z);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      box(0.17, 0.17, 0.12, stone, x + Math.sin(a) * 0.38, towerTop + 0.12, z + Math.cos(a) * 0.38, 'wall', a);
+    }
+    // Skottgluggar utåt.
+    const out = Math.atan2(sx, sz);
+    for (const da of [-0.6, 0.6]) {
+      const a = out + da;
+      box(0.07, 0.32, 0.05, hole, x + Math.sin(a) * 0.365, towerTop - 0.72, z + Math.cos(a) * 0.365, 'wall', a);
+    }
+    if (imp) {
+      put(new THREE.ConeGeometry(0.36, 0.72, 10), team, x, towerTop + 0.12 + 0.36, z, 'roof');
+      put(new THREE.OctahedronGeometry(0.07, 0), C.gold, x, towerTop + 0.9, z, 'roof');
+    } else {
+      // Liten vimpel på varje torn.
+      box(0.035, 0.6, 0.035, C.woodDark, x, towerTop + 0.1, z, 'roof');
+      put(new THREE.ConeGeometry(0.1, 0.34, 3).rotateZ(-Math.PI / 2), team, x + 0.18, towerTop + 0.58, z, 'roof');
+    }
+  }
+
+  // --- Porthuset (+z, mot kameran): två fyrkantiga torn, port med rundbåge och fällgaller ---
+  const gz = R + 0.06;
+  const gTop = y + 1.7;
+  for (const s of [-1, 1]) {
+    box(0.42, gTop - y, 0.6, stone, s * 0.5, y, gz);
+    box(0.48, 0.24, 0.66, dark, s * 0.5, y, gz);
+    box(0.48, 0.08, 0.66, dark, s * 0.5, gTop, gz);
+    crenels(s * 0.5, gz, 0.24, gTop + 0.08, 2, 0.16);
+    box(0.07, 0.3, 0.03, hole, s * 0.5, y + 1.15, gz + 0.31);
+    banner(0.24, 0.5, s * 0.5, y + 1.0, gz + 0.32);
+  }
+  box(0.6, 0.62, 0.5, stone, 0, y + 0.86, gz);
+  for (const x of [-0.18, 0.02, 0.22]) box(0.12, 0.14, 0.14, stone, x - 0.02, y + 1.48, gz + 0.17);
+  box(0.56, 0.62, 0.05, hole, 0, y, gz + 0.22);
+  put(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 10, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), hole, 0, y + 0.62, gz + 0.24);
+  for (const x of [-0.18, -0.06, 0.06, 0.18]) box(0.035, 0.76, 0.03, C.metal, x, y + 0.08, gz + 0.27, 'roof');
+  for (const h of [0.26, 0.5, 0.72]) box(0.5, 0.035, 0.03, C.metal, 0, y + h, gz + 0.275, 'roof');
+  box(0.6, 0.07, 0.3, C.woodDark, 0, y - 0.04, gz + 0.38, 'roof'); // brygga
+
+  // --- Kärnan: högt fyrkantigt torn bakom porten, med hörntorn och tak i lagfärg ---
+  const kz = -0.22;
+  const K = 0.8;
+  const kTop = y + (imp ? 2.95 : 2.7);
+  box(2 * K + 0.16, 0.35, 2 * K + 0.16, dark, 0, y, kz);
+  box(2 * K, kTop - y, 2 * K, stone, 0, y, kz);
+  // Strävpelare mitt på sidorna.
+  for (const s of [-1, 1]) for (const t of [-0.3, 0.3]) box(0.1, kTop - y - 0.5, 0.16, stone, s * (K + 0.04), y, kz + t);
+  box(2 * K + 0.14, 0.12, 2 * K + 0.14, dark, 0, kTop - 0.12, kz);
+  crenels(0, kz, K + 0.05, kTop, 6, 0.17);
+  // Fönster mot kameran: två rundbågade fönster och en stor fana mellan dem.
+  const fz = kz + K + 0.015;
+  for (const x of [-0.5, 0.5]) {
+    box(0.2, 0.3, 0.04, hole, x, kTop - 0.85, fz);
+    put(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 8, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), hole, x, kTop - 0.55, fz);
+  }
+  banner(0.46, 0.95, 0, kTop - 0.22, fz + 0.02);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = sx * K;
+    const z = kz + sz * K;
+    cyl(0.2, 0.12, 0.3, 8, dark, x, kTop - 0.4, z);
+    cyl(0.2, 0.2, 0.5, 8, stone, x, kTop - 0.1, z);
+    cyl(0.24, 0.24, 0.08, 8, dark, x, kTop + 0.4, z);
+    put(new THREE.ConeGeometry(0.25, imp ? 0.55 : 0.4, 8), team, x, kTop + 0.48 + (imp ? 0.275 : 0.2), z, 'roof');
+  }
+  const roofH = imp ? 1.15 : 0.6;
+  pyramid(K - 0.12, roofH, team, 0, kTop, kz);
+  if (imp) put(new THREE.OctahedronGeometry(0.1, 0), C.gold, 0, kTop + roofH, kz, 'roof');
+  // Den stora fanan högst upp.
+  const top = kTop + roofH - 0.1;
+  const poleH = 0.95;
+  box(0.055, poleH, 0.055, C.woodDark, 0, top, kz, 'roof');
+  box(0.72, 0.42, 0.04, team, 0.38, top + poleH - 0.46, kz, 'roof');
+  box(0.72, 0.06, 0.05, C.gold, 0.38, top + poleH - 0.06, kz, 'roof');
+
+  const g = new THREE.Group();
+  for (const p of parts.values()) {
+    const m = new THREE.Mesh(mergeGeometries(p.geos), mat(p.color));
+    m.castShadow = true;
+    m.receiveShadow = true;
+    if (p.tag === 'wall') {
+      m.userData.wall = true;
+      m.userData.finalMat = m.material;
+    } else if (p.tag === 'roof') m.userData.roof = true;
+    g.add(m);
+  }
+  return g;
 }
 
 // ---------- Murar ----------

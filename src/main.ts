@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './style.css';
-import { installGoldIcon } from './ui/goldIcon';
+import { installIcons } from './ui/icons';
 import { settings, setSetting, onSettingChange, directScheme, joystickScheme, crossPanScheme, crosshairScheme } from './settings';
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS, type RevealMode } from './sim/world';
@@ -39,7 +39,7 @@ import { BattleLab } from './ui/battleLab';
 
 const app = document.getElementById('app')!;
 // Guldikonen: 🪙 (silvermynt på iPhone) ritas som en guldtacka i hela gränssnittet.
-installGoldIcon(document.body);
+installIcons(document.body);
 
 // --- Renderare ---
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -588,11 +588,17 @@ function frame(): void {
   world.towerArrowTuning.damage = settings.towerArrowDamage;
   world.towerArrowTuning.range = settings.towerArrowRange;
   world.towerArrowTuning.reload = settings.towerArrowReload;
+  world.castleArrowTuning.max = settings.castleArrowsMax;
+  world.castleArrowTuning.base = settings.castleArrowsBase;
+  world.castleArrowTuning.damage = settings.castleArrowDamage;
+  world.castleArrowTuning.range = settings.castleArrowRange;
+  world.castleArrowTuning.reload = settings.castleArrowReload;
   world.cheats = settings.gameMode === 'test'
     ? { resources: settings.testResources, instant: settings.testInstant, build: settings.testBuild, noReqs: settings.testNoReqs }
     : null;
   world.popTuning.house = settings.housePop;
   world.popTuning.townCenter = settings.tcPop;
+  world.popTuning.castle = settings.castlePop;
   while (simAcc >= TICK_SECONDS) {
     world.tick(TICK_SECONDS);
     simAcc -= TICK_SECONDS;

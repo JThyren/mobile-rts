@@ -1,7 +1,7 @@
 // Genvägskort för produktionsbyggnader (raden under 💤/⚔️ uppe till vänster). Ett kort per sort som
 // spelaren har en färdig byggnad av. Militära byggnader (kasern, skyttebana, stall) först och störst,
-// sedan mindre kort för byggnader som bara forskar (smedja, kvarn, sågverk, gruvläger).
-// Tryck = markera byggnaden (tryck igen = nästa av samma sort), dubbeltryck = kameran dit.
+// sedan mindre kort för byggnader som bara forskar (borg, smedja, kvarn, sågverk, gruvläger).
+// Tryck = alla byggnader av sorten, tryck igen = en i taget (sedan alla igen), dubbeltryck = kameran dit.
 // Ramen tänds i segment medan något tillverkas (den byggnad av sorten som har kommit längst).
 // Ett militärt kort som står still visar 💤; 👥 blinkar när kön står still för att befolkningen är full.
 // Är en militär byggnad markerad hamnar dess enheter i en kolumn direkt under kortet (ägarens önskan,
@@ -14,7 +14,6 @@ import { onTap } from './tap';
 
 /** Militära produktionsbyggnader (tränar enheter), i den ordning korten visas. */
 const MILITARY = (Object.keys(TRAINS) as (keyof typeof TRAINS)[]).filter((k): k is BuildingKind => k !== 'townCenter');
-/** Byggnader som bara forskar. Smedjan först (den hör till armén). */
 /**
  * Visas den här byggnadens enheter under dess genvägskort (och inte i åtgärdsfältet)? Kortet finns så fort
  * spelaren har en färdig byggnad av sorten, och bara färdiga byggnader tränar.
@@ -22,7 +21,8 @@ const MILITARY = (Object.keys(TRAINS) as (keyof typeof TRAINS)[]).filter((k): k 
 export function unitsUnderCard(kind: ProducerKind): boolean {
   return settings.prodCards && settings.prodCardUnits && (MILITARY as ProducerKind[]).includes(kind);
 }
-const OTHER: BuildingKind[] = (['blacksmith', 'mill', 'lumber', 'mine'] as BuildingKind[]).filter((k) => RESEARCHES[k] && !MILITARY.includes(k));
+/** Byggnader som bara forskar. Smedjan först (den hör till armén). */
+const OTHER: BuildingKind[] = (['castle', 'blacksmith', 'mill', 'lumber', 'mine'] as BuildingKind[]).filter((k) => RESEARCHES[k] && !MILITARY.includes(k));
 
 const SEGMENTS = 12;
 const PATH = 120;

@@ -243,7 +243,7 @@ export class ActionBar {
     if (this.ctrl.ghost) {
       const g = this.ctrl.ghost;
       // Huset visar hur mycket befolkningsplats det ger.
-      const name = BUILDING_TYPES[g.kind].name + (g.kind === 'house' ? ` (+${settings.housePop} 👥)` : '');
+      const name = BUILDING_TYPES[g.kind].name + (g.kind === 'house' ? ` (+${settings.housePop} 👥)` : g.kind === 'castle' ? ` (+${settings.castlePop} 👥)` : '');
       if (g.missingReq) this.summary.textContent = `${name}: ${g.missingReq.toLowerCase()}`;
       else if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
       else if (g.unexplored) this.summary.textContent = `${name}: outforskad mark – spana dit först`;

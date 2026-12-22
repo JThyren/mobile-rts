@@ -199,7 +199,7 @@ export class BattleLab {
     button(head, '✕', () => this.setOpen(false), false, 'lab-close');
 
     const tabs = el('div', 'lab-tabs');
-    for (const [t, label] of [['army', '🪖 Arméer'], ['terrain', '⛰️ Terräng'], ['build', '🏠 Bygg']] as [Tab, string][]) {
+    for (const [t, label] of [['army', '⚔️ Arméer'], ['terrain', '⛰️ Terräng'], ['build', '🏠 Bygg']] as [Tab, string][]) {
       button(tabs, label, () => {
         this.tab = t;
         if (t === 'terrain' && (this.tool === 'build' || this.tool === 'anchor')) this.tool = 'none';
@@ -220,7 +220,7 @@ export class BattleLab {
     if (this.tab === 'army') {
       const team = setup.teams[this.team];
       const opts = el('div', 'lab-row lab-opts');
-      button(opts, team.ai ? '🤖 Datorn styr' : this.team === 0 ? '🎮 Du styr' : '🛡️ Står kvar', () => {
+      button(opts, team.ai ? '🤖 Datorn styr' : this.team === 0 ? '🎮 Du styr' : '⚓ Står kvar', () => {
         team.ai = !team.ai;
         this.changed();
       }, team.ai);
@@ -230,7 +230,7 @@ export class BattleLab {
         this.changed();
       });
       const smith = el('div', 'lab-row lab-opts');
-      el('span', 'lab-label', '⚒️ Smedja', smith);
+      el('span', 'lab-label', `${BUILDING_TYPES.blacksmith.icon} Smedja`, smith);
       for (const lvl of [0, 1, 2] as const) {
         button(smith, ['Ingen', 'Nivå 1', 'Nivå 2'][lvl], () => {
           team.smith = lvl;
