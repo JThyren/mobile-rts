@@ -253,8 +253,8 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - Kommer senare: att stadshus kan förstöras (när byggnader får hälsa), avståndsregel mellan stadshus.
 
 ### Murar: palissad och stenmur (byggt – ägarens önskan, kostnader som i AoE2 DE)
-- **Palissad** 🚧 (mörka tiden): 3 trä per ruta, 2 s byggtid per ruta. Spetsade stockar i rad med en tvärslå. Ikonen (ägarens önskan): ingen emoji passar, så 🚧 ritas i hela gränssnittet som en egen SVG – fem vässade trästörar med två tvärslåar (samma teknik som guldtackan, `src/ui/goldIcon.ts`).
-- **Stenmur** 🧱 (**borgtiden** – ägarens val; i AoE2 kommer den redan i feodaltiden): 5 sten per ruta, 3 s per ruta. Murbitar med tinnar och en pelare (med lagfärg) i ändar, hörn och korsningar.
+- **Palissad** 🚧 (mörka tiden): 3 trä per ruta, 2 s byggtid per ruta. Spetsade stockar i rad med en tvärslå. Ikonen (ägarens önskan): ingen emoji passar, så 🚧 ritas i hela gränssnittet som en egen SVG – fem vässade trästörar med två tvärslåar (samma teknik som guldtackan, `src/ui/icons.ts`).
+- **Stenmur** (**borgtiden** – ägarens val; i AoE2 kommer den redan i feodaltiden): 5 sten per ruta, 3 s per ruta. Murbitar med tinnar och en pelare (med lagfärg) i ändar, hörn och korsningar.
 - Finns i byggmenyn under Militär. Kostnaden visas per ruta ("3🪵/ruta").
 - **Villagers hittar alltid en ruta att bygga från om det finns någon** (fel som ägaren hittade: en mur längs skogen ville de inte bygga klart). Förr valde villagern den ruta runt bygget som låg närmast fågelvägen, och gick den inte att nå (en ficka bakom muren mot skogen, klippan eller kartkanten) gav den upp. Nu söker vägen till den närmaste rutan *som går att nå*, i en enda sökning. Går ingen sida att nå räcker villagern fram från ett hörn snett intill (gäller allt som villagers går till: bygge, avlämning, åker, skydd). Kvar som i AoE2: en bit som är helt instängd av träd går inte att bygga. Grunder blockerar fortfarande direkt när de läggs (i AoE2 först när bygget börjar).
 - **Läggs ut med två tryck:** första trycket sätter startrutan, andra trycket slutrutan, och raden däremellan läggs ut. I korshårslägena siktar man med korshåret (båda tummarna placerar), i direkt-läget trycker man på kartan (eller drar spöket och trycker 🔨). Mellan trycken visar spöket hela raden: grön ruta = läggs ut, röd = går inte (träd, byggnad, fyndighet) eller pengarna räcker inte. Texten överst visar antal rutor och vad de kostar. ✕ Avbryt backar först startrutan, sedan stängs spöket. Spöket ligger kvar efter placeringen (nästa mur kan börja där den förra slutade – egen mur räknas som giltig start/slut och hoppas över).
@@ -319,8 +319,14 @@ Bärbuskarna tar slut, så åkrar är den hållbara maten.
 Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 
 ### Ikoner
+- **Genomgång av alla ikoner** (ägarens önskan): varje ikon ska föreställa det den står för, och två olika saker ska inte ha samma ikon (en uppgradering delar ikon med enheten den ger). Passar en vanlig emoji behålls den, annars ritas en egen SVG. Tecknen finns i `src/sim/icons.ts` (`ICON`), bilderna i `src/ui/icons.ts`. **Ny enhet, byggnad eller uppgradering: rita en ikon där om ingen emoji passar.**
+  - Enheter: spjut, korsade pikar, armborst, kastspjut med sköld (elit: två), tunnhjälm (pansarryttare), munk i kåpa, katapult, ballista, halmdocka. Spejare 🐎, lätt ryttare 🏇.
+  - Byggnader: väderkvarn, yxa i huggkubbe (sågverk), gruvvagn, marknadsstånd, hall med korsade svärd (kasern), måltavla (skyttebana), hästsko (stall), städ (smedja), hjul och hammare (belägringsverkstad), stentorn, stenmur, stenport, palissadport. Åker 🌾.
+  - Uppgraderingar: epoker som sköld med II/III/IV, skottkärra, handkärra, plog, hacka eller gruvschakt med guld/sten, fyra olika rustningar, två hästpansar, pansarpil.
+  - Relik = relikskrin i guld. Hållningen Stå kvar = ⚓.
+  - Låsta byggnader i menyn har ljusare ikon, så att den syns mot den mörka knappen.
 - Stadshuset har ikonen 🏛️. 🏰 är reserverad för borgen (castle) som kommer senare.
-- **Guld = guldtacka** (ägarens önskan: 🪙 ser ut som ett silvermynt på iPhone). Koden skriver fortfarande 🪙 överallt; `src/ui/goldIcon.ts` byter varje 🪙 i gränssnittet mot en egen ritad guldtacka (SVG) och behåller tecknet dolt, så att texterna är oförändrade. Gäller resursraden, kostnader, flytande +10, marknaden och uppgraderingsknappar.
+- **Guld = guldtacka** (ägarens önskan: 🪙 ser ut som ett silvermynt på iPhone). Koden skriver fortfarande 🪙 överallt; `src/ui/icons.ts` byter varje 🪙 i gränssnittet mot en egen ritad guldtacka (SVG) och behåller tecknet dolt, så att texterna är oförändrade. Gäller resursraden, kostnader, flytande +10, marknaden och uppgraderingsknappar.
 
 ### Åtgärdsfältet som rutnät (standard)
 Ägaren ville ha kommandona i ett rutnät längre ner på skärmen, och byggmenyn som i AoE2.

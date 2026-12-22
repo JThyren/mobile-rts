@@ -1,5 +1,7 @@
 // Enhets- och byggnadsdata. Egna namn och siffror – bara platshållare för prototypen.
 
+import { ICON } from './icons';
+
 export type UnitKind =
   | 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'knight' | 'dummy'
   // Borgtidens uppgraderingar av linjerna (som i AoE2): enheterna byter typ när uppgraderingen är klar.
@@ -76,7 +78,7 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   },
   // Spjutlinjen: billig och svag, men stor bonus mot ryttare.
   spearman: {
-    name: 'Spjutbärare', plural: 'spjutbärare', icon: '🔱', class: 'infantry', hp: 45, speed: 2.5, radius: 0.3,
+    name: 'Spjutbärare', plural: 'spjutbärare', icon: ICON.spear, class: 'infantry', hp: 45, speed: 2.5, radius: 0.3,
     damage: 3, attackType: 'melee', range: 0.45, cooldown: 1.5, armor: { melee: 0, pierce: 0 },
     bonus: { cavalry: 14 }, aggro: 6, sight: 6, cost: { food: 35, wood: 25 }, trainTime: 12, age: 'feudal',
   },
@@ -89,7 +91,7 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   // Kastarlinjen: billig mot-skytt utan guld. Tål pilar och gör bonus mot skyttar, klen mot allt annat.
   // Räknas som skytt (får skyttarnas uppgraderingar).
   skirmisher: {
-    name: 'Kastare', plural: 'kastare', icon: '🎯', class: 'archer', hp: 30, speed: 2.4, radius: 0.27,
+    name: 'Kastare', plural: 'kastare', icon: ICON.javelin, class: 'archer', hp: 30, speed: 2.4, radius: 0.27,
     damage: 2, attackType: 'pierce', range: 4, cooldown: 2.4, armor: { melee: 0, pierce: 3 },
     bonus: { archer: 3 }, projectileSpeed: 8, aggro: 6, sight: 7, cost: { food: 25, wood: 35 }, trainTime: 14, age: 'feudal',
   },
@@ -101,7 +103,7 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   },
   // Tunga ryttarlinjen: dyr, tålig och slår hårt. Kontras av spjutbärare (+14 mot ryttare).
   knight: {
-    name: 'Pansarryttare', plural: 'pansarryttare', icon: '🏇', class: 'cavalry', hp: 100, speed: 3.3, radius: 0.4,
+    name: 'Pansarryttare', plural: 'pansarryttare', icon: ICON.knight, class: 'cavalry', hp: 100, speed: 3.3, radius: 0.4,
     damage: 10, attackType: 'melee', range: 0.3, cooldown: 1.8, armor: { melee: 2, pierce: 2 },
     aggro: 6, sight: 5, cost: { food: 60, gold: 75 }, trainTime: 24, age: 'castle',
   },
@@ -112,29 +114,29 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     aggro: 6, sight: 6, cost: { food: 50, gold: 20 }, trainTime: 14, age: 'castle',
   },
   pikeman: {
-    name: 'Pikenerare', plural: 'pikenerare', icon: '🔱', class: 'infantry', hp: 55, speed: 2.5, radius: 0.3,
+    name: 'Pikenerare', plural: 'pikenerare', icon: ICON.pikes, class: 'infantry', hp: 55, speed: 2.5, radius: 0.3,
     damage: 4, attackType: 'melee', range: 0.55, cooldown: 1.5, armor: { melee: 0, pierce: 0 },
     bonus: { cavalry: 22 }, aggro: 6, sight: 6, cost: { food: 35, wood: 25 }, trainTime: 12, age: 'castle',
   },
   crossbowman: {
-    name: 'Armborstskytt', plural: 'armborstskyttar', icon: '🏹', class: 'archer', hp: 35, speed: 2.3, radius: 0.28,
+    name: 'Armborstskytt', plural: 'armborstskyttar', icon: ICON.crossbow, class: 'archer', hp: 35, speed: 2.3, radius: 0.28,
     damage: 5, attackType: 'pierce', range: 5, cooldown: 2, armor: { melee: 0, pierce: 0 },
     projectileSpeed: 11, aggro: 7, sight: 8, cost: { wood: 25, gold: 45 }, trainTime: 15, age: 'castle',
   },
   eliteSkirmisher: {
-    name: 'Elitkastare', plural: 'elitkastare', icon: '🎯', class: 'archer', hp: 35, speed: 2.4, radius: 0.28,
+    name: 'Elitkastare', plural: 'elitkastare', icon: ICON.javelins, class: 'archer', hp: 35, speed: 2.4, radius: 0.28,
     damage: 3, attackType: 'pierce', range: 5, cooldown: 2.4, armor: { melee: 0, pierce: 4 },
     bonus: { archer: 4 }, projectileSpeed: 9, aggro: 7, sight: 8, cost: { food: 25, wood: 35 }, trainTime: 14, age: 'castle',
   },
   lightCavalry: {
-    name: 'Lätt ryttare', plural: 'lätta ryttare', icon: '🐎', class: 'cavalry', hp: 60, speed: 3.9, radius: 0.37,
+    name: 'Lätt ryttare', plural: 'lätta ryttare', icon: '🏇', class: 'cavalry', hp: 60, speed: 3.9, radius: 0.37,
     damage: 7, attackType: 'melee', range: 0.3, cooldown: 2, armor: { melee: 0, pierce: 2 },
     aggro: 6, sight: 10, cost: { food: 80 }, trainTime: 15, age: 'castle',
   },
   // Munken (som i AoE2 DE): 100 guld, 30 hälsa, långsam, slåss inte. Bär reliker till klostret.
   // Omvändelse och helande kommer senare.
   monk: {
-    name: 'Munk', plural: 'munkar', icon: '🧙', class: 'monk', hp: 30, speed: 2.0, radius: 0.27,
+    name: 'Munk', plural: 'munkar', icon: ICON.monk, class: 'monk', hp: 30, speed: 2.0, radius: 0.27,
     damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
     aggro: 0, sight: 8, cost: { gold: 100 }, trainTime: 25, age: 'castle',
   },
@@ -142,13 +144,13 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   // Katapult (AoE2:s mangonel): tung sten i en båge som landar där målet stod och skadar alla runt om.
   // Når 7 men kan inte skjuta på fiender närmare än 3. Tål pilar (6), men dör snabbt i närstrid.
   mangonel: {
-    name: 'Katapult', plural: 'katapulter', icon: '☄️', class: 'siege', hp: 50, speed: 1.8, radius: 0.45,
+    name: 'Katapult', plural: 'katapulter', icon: ICON.mangonel, class: 'siege', hp: 50, speed: 1.8, radius: 0.45,
     damage: 40, attackType: 'melee', range: 7, minRange: 3, splash: 1, cooldown: 6, armor: { melee: 0, pierce: 6 },
     projectileSpeed: 7, aggro: 8, sight: 9, cost: { wood: 160, gold: 135 }, trainTime: 23, age: 'castle',
   },
   // Ballista (AoE2:s scorpion): stor armborst på hjul. Bulten går igenom leden och skadar alla fiender på vägen.
   scorpion: {
-    name: 'Ballista', plural: 'ballistor', icon: '🔩', class: 'siege', hp: 40, speed: 1.9, radius: 0.4,
+    name: 'Ballista', plural: 'ballistor', icon: ICON.scorpion, class: 'siege', hp: 40, speed: 1.9, radius: 0.4,
     damage: 11, attackType: 'pierce', range: 7, minRange: 2, passThrough: true, cooldown: 3.6, armor: { melee: 0, pierce: 7 },
     projectileSpeed: 14, aggro: 8, sight: 9, cost: { wood: 75, gold: 75 }, trainTime: 15, age: 'castle',
   },
@@ -172,7 +174,7 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     aggro: 0, sight: 4, cost: {}, trainTime: 1, age: 'dark', food: 340,
   },
   dummy: {
-    name: 'Träningsdocka', plural: 'träningsdockor', icon: '🪆', class: 'dummy', hp: 120, speed: 0, radius: 0.32,
+    name: 'Träningsdocka', plural: 'träningsdockor', icon: ICON.dummy, class: 'dummy', hp: 120, speed: 0, radius: 0.32,
     damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
     aggro: 0, sight: 2, cost: {}, trainTime: 1, age: 'dark',
   },
@@ -328,42 +330,42 @@ export interface TechDef {
 // Kostnader som i AoE2, tider ungefär halva AoE2:s (som enheternas), före tempot.
 export const TECHS: Record<TechId, TechDef> = {
   // Epoker (stadshuset). Blockerar stadshusets kö medan de forskas, som i AoE2.
-  feudalAge: { name: 'Feodaltiden', icon: '⏫', help: 'Avancera till feodaltiden. Kräver 2 byggnader från mörka tiden (kasern, kvarn, sågverk, gruvläger).', cost: { food: 500 }, time: 65, advance: 'feudal' },
-  castleAge: { name: 'Borgtiden', icon: '⏫', help: 'Avancera till borgtiden. Kräver 2 byggnader från feodaltiden (skyttebana, stall, smedja, marknad).', cost: { food: 800, gold: 200 }, time: 80, age: 'feudal', advance: 'castle' },
-  imperialAge: { name: 'Imperietiden', icon: '⏫', help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kloster, belägringsverkstad).', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
+  feudalAge: { name: 'Feodaltiden', icon: ICON.feudal, help: 'Avancera till feodaltiden. Kräver 2 byggnader från mörka tiden (kasern, kvarn, sågverk, gruvläger).', cost: { food: 500 }, time: 65, advance: 'feudal' },
+  castleAge: { name: 'Borgtiden', icon: ICON.castle, help: 'Avancera till borgtiden. Kräver 2 byggnader från feodaltiden (skyttebana, stall, smedja, marknad).', cost: { food: 800, gold: 200 }, time: 80, age: 'feudal', advance: 'castle' },
+  imperialAge: { name: 'Imperietiden', icon: ICON.imperial, help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kloster, belägringsverkstad).', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
   // Stadshuset
   loom: { name: 'Vävstol', icon: '🧵', help: 'Villagers: +15 hälsa och +1/+2 rustning', cost: { gold: 50 }, time: 13, classes: ['villager'], hp: 15, meleeArmor: 1, pierceArmor: 2 },
-  wheelbarrow: { name: 'Skottkärra', icon: '🛒', help: 'Villagers går 10 % fortare och bär 25 % mer', cost: { food: 175, wood: 50 }, time: 38, age: 'feudal', classes: ['villager'], speed: 0.1, carry: 0.25 },
-  handCart: { name: 'Handkärra', icon: '🛞', help: 'Villagers går 10 % fortare och bär 50 % mer', cost: { food: 300, wood: 200 }, time: 28, age: 'castle', requiresTech: 'wheelbarrow', classes: ['villager'], speed: 0.1, carry: 0.5 },
+  wheelbarrow: { name: 'Skottkärra', icon: ICON.wheelbarrow, help: 'Villagers går 10 % fortare och bär 25 % mer', cost: { food: 175, wood: 50 }, time: 38, age: 'feudal', classes: ['villager'], speed: 0.1, carry: 0.25 },
+  handCart: { name: 'Handkärra', icon: ICON.handCart, help: 'Villagers går 10 % fortare och bär 50 % mer', cost: { food: 300, wood: 200 }, time: 28, age: 'castle', requiresTech: 'wheelbarrow', classes: ['villager'], speed: 0.1, carry: 0.5 },
   // Sågverket
   doubleBitAxe: { name: 'Dubbelyxa', icon: '🪓', help: 'Villagers hugger trä 20 % fortare', cost: { food: 100, wood: 50 }, time: 13, age: 'feudal', gather: { wood: 0.2 } },
   bowSaw: { name: 'Bågsåg', icon: '🪚', help: 'Villagers hugger trä 20 % fortare', cost: { food: 150, wood: 100 }, time: 25, age: 'castle', requiresTech: 'doubleBitAxe', gather: { wood: 0.2 } },
   // Kvarnen
   horseCollar: { name: 'Bogträ', icon: '🐴', help: 'Åkrar ger 75 mat mer', cost: { food: 75, wood: 75 }, time: 10, age: 'feudal', farmFood: 75 },
-  heavyPlow: { name: 'Tung plog', icon: '🪝', help: 'Åkrar ger 125 mat mer', cost: { food: 125, wood: 125 }, time: 20, age: 'castle', requiresTech: 'horseCollar', farmFood: 125 },
+  heavyPlow: { name: 'Tung plog', icon: ICON.heavyPlow, help: 'Åkrar ger 125 mat mer', cost: { food: 125, wood: 125 }, time: 20, age: 'castle', requiresTech: 'horseCollar', farmFood: 125 },
   // Gruvlägret
-  goldMining: { name: 'Guldbrytning', icon: '🪙', help: 'Villagers bryter guld 15 % fortare', cost: { food: 100, wood: 75 }, time: 15, age: 'feudal', gather: { gold: 0.15 } },
-  goldShaft: { name: 'Guldschakt', icon: '⛏️', help: 'Villagers bryter guld 15 % fortare', cost: { food: 175, wood: 75 }, time: 38, age: 'castle', requiresTech: 'goldMining', gather: { gold: 0.15 } },
-  stoneMining: { name: 'Stenbrytning', icon: '🪨', help: 'Villagers bryter sten 15 % fortare', cost: { food: 100, wood: 75 }, time: 15, age: 'feudal', gather: { stone: 0.15 } },
-  stoneShaft: { name: 'Stenschakt', icon: '🧱', help: 'Villagers bryter sten 15 % fortare', cost: { food: 175, wood: 75 }, time: 38, age: 'castle', requiresTech: 'stoneMining', gather: { stone: 0.15 } },
+  goldMining: { name: 'Guldbrytning', icon: ICON.goldMining, help: 'Villagers bryter guld 15 % fortare', cost: { food: 100, wood: 75 }, time: 15, age: 'feudal', gather: { gold: 0.15 } },
+  goldShaft: { name: 'Guldschakt', icon: ICON.goldShaft, help: 'Villagers bryter guld 15 % fortare', cost: { food: 175, wood: 75 }, time: 38, age: 'castle', requiresTech: 'goldMining', gather: { gold: 0.15 } },
+  stoneMining: { name: 'Stenbrytning', icon: ICON.stoneMining, help: 'Villagers bryter sten 15 % fortare', cost: { food: 100, wood: 75 }, time: 15, age: 'feudal', gather: { stone: 0.15 } },
+  stoneShaft: { name: 'Stenschakt', icon: ICON.stoneShaft, help: 'Villagers bryter sten 15 % fortare', cost: { food: 175, wood: 75 }, time: 38, age: 'castle', requiresTech: 'stoneMining', gather: { stone: 0.15 } },
   // Smedjan (feodaltiden)
   forging: { name: 'Härdat stål', icon: '⚒️', help: '+1 närstridsskada för fotfolk och ryttare', cost: { food: 150 }, time: 25, age: 'feudal', classes: ['infantry', 'cavalry'], attack: 1, meleeOnly: true },
-  scaleMail: { name: 'Fjällbrynja', icon: '🥋', help: '+1/+1 rustning för fotfolk', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
-  scaleBarding: { name: 'Hästpansar', icon: '🐎', help: '+1/+1 rustning för ryttare', cost: { food: 150 }, time: 23, age: 'feudal', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
+  scaleMail: { name: 'Fjällbrynja', icon: ICON.scaleMail, help: '+1/+1 rustning för fotfolk', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
+  scaleBarding: { name: 'Hästpansar', icon: ICON.scaleBarding, help: '+1/+1 rustning för ryttare', cost: { food: 150 }, time: 23, age: 'feudal', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
   fletching: { name: 'Fjäderpilar', icon: '🪶', help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 100, gold: 50 }, time: 15, age: 'feudal', classes: ['archer'], attack: 1, range: 1 },
-  paddedArmor: { name: 'Vadderad jacka', icon: '🧥', help: '+1/+1 rustning för skyttar', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
+  paddedArmor: { name: 'Vadderad jacka', icon: ICON.paddedArmor, help: '+1/+1 rustning för skyttar', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
   // Smedjan (borgtiden), kräver feodaltidens steg
   ironCasting: { name: 'Gjutjärn', icon: '🔨', help: '+1 närstridsskada för fotfolk och ryttare', cost: { food: 220, gold: 120 }, time: 38, age: 'castle', requiresTech: 'forging', classes: ['infantry', 'cavalry'], attack: 1, meleeOnly: true },
-  chainMail: { name: 'Ringbrynja', icon: '⛓️', help: '+1/+1 rustning för fotfolk', cost: { food: 200, gold: 100 }, time: 28, age: 'castle', requiresTech: 'scaleMail', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
-  chainBarding: { name: 'Ringpansar för häst', icon: '🛡️', help: '+1/+1 rustning för ryttare', cost: { food: 250, gold: 150 }, time: 30, age: 'castle', requiresTech: 'scaleBarding', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
-  bodkinArrow: { name: 'Pansarpilar', icon: '🎯', help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 200, gold: 100 }, time: 18, age: 'castle', requiresTech: 'fletching', classes: ['archer'], attack: 1, range: 1 },
-  leatherArmor: { name: 'Läderrustning', icon: '🦺', help: '+1/+1 rustning för skyttar', cost: { food: 150, gold: 150 }, time: 28, age: 'castle', requiresTech: 'paddedArmor', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
+  chainMail: { name: 'Ringbrynja', icon: ICON.chainMail, help: '+1/+1 rustning för fotfolk', cost: { food: 200, gold: 100 }, time: 28, age: 'castle', requiresTech: 'scaleMail', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
+  chainBarding: { name: 'Ringpansar för häst', icon: ICON.chainBarding, help: '+1/+1 rustning för ryttare', cost: { food: 250, gold: 150 }, time: 30, age: 'castle', requiresTech: 'scaleBarding', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
+  bodkinArrow: { name: 'Pansarpilar', icon: ICON.bodkinArrow, help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 200, gold: 100 }, time: 18, age: 'castle', requiresTech: 'fletching', classes: ['archer'], attack: 1, range: 1 },
+  leatherArmor: { name: 'Läderrustning', icon: ICON.leatherArmor, help: '+1/+1 rustning för skyttar', cost: { food: 150, gold: 150 }, time: 28, age: 'castle', requiresTech: 'paddedArmor', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
   // Linjeuppgraderingar (borgtiden). Alla enheter i linjen byter modell, namn och värden.
   longswordsmanUp: { name: 'Långsvärdsman', icon: '⚔️', help: 'Svärdsmän blir långsvärdsmän: 60 hälsa, 9 skada, 1/1 rustning. Gäller också de som redan finns.', cost: { food: 200, gold: 65 }, time: 23, age: 'castle', upgrade: { from: 'swordsman', to: 'longswordsman' } },
-  pikemanUp: { name: 'Pikenerare', icon: '🔱', help: 'Spjutbärare blir pikenerare: 55 hälsa, 4 skada, +22 mot ryttare, längre pik. Gäller också de som redan finns.', cost: { food: 215, gold: 90 }, time: 23, age: 'castle', upgrade: { from: 'spearman', to: 'pikeman' } },
-  crossbowmanUp: { name: 'Armborstskytt', icon: '🏹', help: 'Bågskyttar blir armborstskyttar: 35 hälsa, 5 skada, räckvidd 5. Gäller också de som redan finns.', cost: { food: 125, gold: 75 }, time: 18, age: 'castle', upgrade: { from: 'archer', to: 'crossbowman' } },
-  eliteSkirmisherUp: { name: 'Elitkastare', icon: '🎯', help: 'Kastare blir elitkastare: 35 hälsa, +4 mot skyttar, 0/4 rustning, räckvidd 5. Gäller också de som redan finns.', cost: { wood: 230, gold: 130 }, time: 25, age: 'castle', upgrade: { from: 'skirmisher', to: 'eliteSkirmisher' } },
-  lightCavalryUp: { name: 'Lätt ryttare', icon: '🐎', help: 'Spejare blir lätta ryttare: 60 hälsa, 7 skada, synvidd 10. Gäller också de som redan finns.', cost: { food: 150, gold: 50 }, time: 23, age: 'castle', upgrade: { from: 'scout', to: 'lightCavalry' } },
+  pikemanUp: { name: 'Pikenerare', icon: ICON.pikes, help: 'Spjutbärare blir pikenerare: 55 hälsa, 4 skada, +22 mot ryttare, längre pik. Gäller också de som redan finns.', cost: { food: 215, gold: 90 }, time: 23, age: 'castle', upgrade: { from: 'spearman', to: 'pikeman' } },
+  crossbowmanUp: { name: 'Armborstskytt', icon: ICON.crossbow, help: 'Bågskyttar blir armborstskyttar: 35 hälsa, 5 skada, räckvidd 5. Gäller också de som redan finns.', cost: { food: 125, gold: 75 }, time: 18, age: 'castle', upgrade: { from: 'archer', to: 'crossbowman' } },
+  eliteSkirmisherUp: { name: 'Elitkastare', icon: ICON.javelins, help: 'Kastare blir elitkastare: 35 hälsa, +4 mot skyttar, 0/4 rustning, räckvidd 5. Gäller också de som redan finns.', cost: { wood: 230, gold: 130 }, time: 25, age: 'castle', upgrade: { from: 'skirmisher', to: 'eliteSkirmisher' } },
+  lightCavalryUp: { name: 'Lätt ryttare', icon: '🏇', help: 'Spejare blir lätta ryttare: 60 hälsa, 7 skada, synvidd 10. Gäller också de som redan finns.', cost: { food: 150, gold: 50 }, time: 23, age: 'castle', upgrade: { from: 'scout', to: 'lightCavalry' } },
 };
 
 /** Typen som spelaren tränar och har i stället för `kind`, med linjeuppgraderingarna. */
@@ -459,7 +461,7 @@ export const STANCE_LIST: Stance[] = ['aggressive', 'defensive', 'standGround'];
 export const STANCES: Record<Stance, { name: string; icon: string; help: string }> = {
   aggressive: { name: 'Aggressiv', icon: '🔥', help: 'Stor aggro-radie, förföljer så länge laget ser fienden' },
   defensive: { name: 'Defensiv', icon: '🛡️', help: 'Liten aggro-radie, förföljer en bit och går tillbaka' },
-  standGround: { name: 'Stå kvar', icon: '🧱', help: 'Rör sig inte, anfaller inom vapnets räckvidd' },
+  standGround: { name: 'Stå kvar', icon: '⚓', help: 'Rör sig inte, anfaller inom vapnets räckvidd' },
 };
 /** Defensiv: aggro-radien är så här stor del av den aggressiva. */
 export const DEFENSIVE_AGGRO_FACTOR = 0.55;
@@ -540,34 +542,34 @@ export const TOWER_ARROW_RELOAD = 2;
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Kostnader som i AoE2.
   house: { name: 'Hus', category: 'eco', size: 2, buildTime: 8, icon: '🏠', cost: { wood: 25 } },
-  mill: { name: 'Kvarn', category: 'eco', size: 2, buildTime: 12, icon: '🌾', cost: { wood: 100 }, dropoff: ['food'] },
-  farm: { name: 'Åker', category: 'eco', size: 3, buildTime: 6, icon: '🌱', cost: { wood: 60 }, requires: 'mill', walkable: true },
-  lumber: { name: 'Sågverk', category: 'eco', size: 2, buildTime: 12, icon: '🪵', cost: { wood: 100 }, dropoff: ['wood'] },
-  mine: { name: 'Gruvläger', category: 'eco', size: 2, buildTime: 12, icon: '⛏️', cost: { wood: 100 }, dropoff: ['gold', 'stone'] },
-  market: { name: 'Marknad', category: 'eco', size: 3, buildTime: 20, icon: '⚖️', cost: { wood: 175 }, age: 'feudal' },
-  barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: '⚔️', cost: { wood: 175 } },
+  mill: { name: 'Kvarn', category: 'eco', size: 2, buildTime: 12, icon: ICON.mill, cost: { wood: 100 }, dropoff: ['food'] },
+  farm: { name: 'Åker', category: 'eco', size: 3, buildTime: 6, icon: '🌾', cost: { wood: 60 }, requires: 'mill', walkable: true },
+  lumber: { name: 'Sågverk', category: 'eco', size: 2, buildTime: 12, icon: ICON.lumber, cost: { wood: 100 }, dropoff: ['wood'] },
+  mine: { name: 'Gruvläger', category: 'eco', size: 2, buildTime: 12, icon: ICON.mine, cost: { wood: 100 }, dropoff: ['gold', 'stone'] },
+  market: { name: 'Marknad', category: 'eco', size: 3, buildTime: 20, icon: ICON.market, cost: { wood: 175 }, age: 'feudal' },
+  barracks: { name: 'Kasern', category: 'mil', size: 3, buildTime: 16, icon: ICON.barracks, cost: { wood: 175 } },
   // Som i AoE2: skyttebana och stall kräver en färdig kasern.
-  archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: '🏹', cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
-  stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: '🐎', cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
-  blacksmith: { name: 'Smedja', category: 'eco', size: 3, buildTime: 16, icon: '⚒️', cost: { wood: 150 }, age: 'feudal' },
-  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: '🗼', garrison: 5, cost: { wood: 35, stone: 125 }, sight: 10, age: 'feudal' },
+  archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: ICON.archery, cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
+  stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: ICON.stable, cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
+  blacksmith: { name: 'Smedja', category: 'eco', size: 3, buildTime: 16, icon: ICON.blacksmith, cost: { wood: 150 }, age: 'feudal' },
+  tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: ICON.tower, garrison: 5, cost: { wood: 35, stone: 125 }, sight: 10, age: 'feudal' },
   // Klostret (som i AoE2 DE: 175 trä, borgtiden). Munkar tränas här och relikerna ställs in här.
   // Fler stadshus i borgtiden, som i AoE2 DE (275 trä + 100 sten; byggtid ~1/3 av AoE2:s 150 s).
   townCenter: { name: 'Stadshus', category: 'eco', size: 4, buildTime: 50, icon: '🏛️', cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
   monastery: { name: 'Kloster', category: 'eco', size: 3, buildTime: 13, icon: '⛪', cost: { wood: 175 }, age: 'castle' },
   // Belägringsverkstad som i AoE2 DE: 200 trä, borgtiden, kräver smedja, 4×4 rutor. Byggtid ~1/3 av AoE2:s 40 s.
-  siegeWorkshop: { name: 'Belägringsverkstad', category: 'mil', size: 4, buildTime: 13, icon: '🛠️', cost: { wood: 200 }, age: 'castle', requires: 'blacksmith' },
+  siegeWorkshop: { name: 'Belägringsverkstad', category: 'mil', size: 4, buildTime: 13, icon: ICON.siegeWorkshop, cost: { wood: 200 }, age: 'castle', requires: 'blacksmith' },
   // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel
   // som för de andra byggnaderna. Stenmuren kommer i borgtiden (ägarens val; i AoE2 redan i feodaltiden).
   palisade: { name: 'Palissad', category: 'mil', size: 1, buildTime: 2, icon: '🚧', cost: { wood: 3 }, sight: 2, wall: true },
   // Portar som i AoE2 DE: 30 trä / 30 sten; byggtid ~1/3 av AoE2:s (30 s / 70 s).
-  palisadeGate: { name: 'Palissadport', category: 'mil', size: 1, buildTime: 10, icon: '🚪', cost: { wood: 30 }, sight: 3, gate: 'palisade' },
-  gate: { name: 'Stenport', category: 'mil', size: 1, buildTime: 23, icon: '🚪', cost: { stone: 30 }, sight: 3, age: 'castle', gate: 'stoneWall' },
-  stoneWall: { name: 'Stenmur', category: 'mil', size: 1, buildTime: 3, icon: '🧱', cost: { stone: 5 }, sight: 2, age: 'castle', wall: true },
+  palisadeGate: { name: 'Palissadport', category: 'mil', size: 1, buildTime: 10, icon: ICON.palisadeGate, cost: { wood: 30 }, sight: 3, gate: 'palisade' },
+  gate: { name: 'Stenport', category: 'mil', size: 1, buildTime: 23, icon: ICON.gate, cost: { stone: 30 }, sight: 3, age: 'castle', gate: 'stoneWall' },
+  stoneWall: { name: 'Stenmur', category: 'mil', size: 1, buildTime: 3, icon: ICON.stoneWall, cost: { stone: 5 }, sight: 2, age: 'castle', wall: true },
 };
 
 // ---------- Reliker (som i AoE2) ----------
-export const RELIC_ICON = '🏺';
+export const RELIC_ICON = ICON.relic;
 /** Antal reliker på matchkartan (som AoE2 för två spelare). */
 export const RELIC_COUNT = 5;
 /**

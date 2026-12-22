@@ -1028,7 +1028,7 @@ body {
   background: rgba(120, 112, 100, 0.55);
   color: rgba(255, 255, 255, 0.85);
 }
-.action-btn.locked .icon { opacity: 0.4; filter: grayscale(1); }
+.action-btn.locked .icon { opacity: 0.8; filter: grayscale(0.75) brightness(1.35); }
 .action-btn.locked .cost { color: #fff3c8; }
 
 /* --- Tumknappar vid vänster kant: kö (shift) och avmarkera --- */
