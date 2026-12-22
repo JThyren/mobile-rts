@@ -13,6 +13,7 @@ import { PALETTE } from './render/palette';
 import { Joystick } from './input/joystick';
 import { ThumbPan } from './input/thumbPan';
 import { BoxSelect } from './input/boxSelect';
+import { CrossHold } from './input/crossHold';
 import { DirectTouch } from './input/directTouch';
 import { readKeyboard, onKey } from './input/keyboard';
 import { zoneAt, TAP_MAX_MOVE_PX, tapMaxSeconds } from './input/zones';
@@ -194,6 +195,8 @@ const thumbPan = new ThumbPan(
   () => ctrl.stopFollow(),
 );
 const direct = new DirectTouch(touchLayer, rig, ctrl);
+// Korshårslägena: håll tummen stilla på box-ytan / panoreringsytan = anfall-gå till korshåret.
+const crossHold = new CrossHold(touchLayer, ctrl);
 const isDirect = directScheme;
 // Flytande knappar över byggnader (avbryt bygge, släpp ut ur skydd): eget lager ovanför touch-lagret men under åtgärdsfältet och menyerna.
 const cancelLayer = document.createElement('div');
@@ -420,11 +423,15 @@ const onPointerEnd = (e: PointerEvent) => {
   if (o === 'direct') {
     direct.up(e);
     ctrl.setHover(null);
-  } else if (o === 'thumb') thumbPan.up(e);
-  else if (o === 'joy') joystick.up(e);
+  } else if (o === 'thumb') {
+    // Har tummen hållits till anfall-gå räknas lyftet inte som ett tryck.
+    if (crossHold.release(e.pointerId)) thumbPan.reset();
+    else thumbPan.up(e);
+  } else if (o === 'joy') joystick.up(e);
   else if (o === 'pad') {
     const res = box.up(e);
     ctrl.setHover(null);
+    if (crossHold.release(e.pointerId)) return;
     if (res.type === 'box') ctrl.selectRect(res.rect);
     else if (res.type === 'tap') {
       const now = e.timeStamp;
@@ -484,6 +491,7 @@ onSettingChange((key) => {
       owners.clear();
       direct.reset();
       thumbPan.reset();
+      crossHold.reset();
       ctrl.cancelGhost();
       rig.stopGlide();
       break;
@@ -626,6 +634,7 @@ function frame(): void {
     rig.followTo(follow.x, follow.z, tau <= 0 ? 1 : 1 - Math.exp(-dt / tau));
   }
   ctrl.setHover(directMode ? direct.draw() : box.draw());
+  if (crosshairScheme()) crossHold.frame(now, [box.holdCandidate(), crossPanScheme() ? thumbPan.holdCandidate() : null]);
   actionBar.update();
   tcCards.update();
   buildingCancel.update(now);
@@ -667,8 +676,8 @@ function frame(): void {
   updateTileMarker(tx, tz);
 
   fog.update(dt, scene, now, true);
-  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureId());
-  rallyLines.sync(ctrl.shownStructureId());
+  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureIds());
+  rallyLines.sync(ctrl.shownStructureIds());
   waypoints.sync(ctrl.selection, ctrl.queueHeld);
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');
   renderer.render(scene, rig.camera);

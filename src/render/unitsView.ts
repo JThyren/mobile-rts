@@ -327,7 +327,7 @@ export class UnitsView {
   private buildings = new Map<number, BuildingObj>();
   private arrowMeshes: THREE.Mesh[] = [];
   private impactMeshes: THREE.Group[] = [];
-  private tcSel: THREE.Mesh | null = null;
+  private tcSel: THREE.Mesh[] = [];
   private ghostObj: THREE.Group | null = null;
   private ghostKind: BuildingKind | null = null;
   /** Rutan spökåkern senast böjdes efter marken på. */
@@ -352,7 +352,7 @@ export class UnitsView {
     this.setGhost(null);
   }
 
-  sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuilding: number | null = null): void {
+  sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuildings: readonly number[] = []): void {
     const map = this.world.map;
     const time = this.world.time;
 
@@ -522,7 +522,7 @@ export class UnitsView {
         const m = c as THREE.Mesh;
         if (m.isMesh && m.userData.wall) m.material = p < 1 ? MAT.scaffold : (m.userData.finalMat as THREE.Material);
       });
-      const isSel = b.id === selectedBuilding;
+      const isSel = selectedBuildings.includes(b.id);
       if (isSel && !o.sel) o.sel = createBuildingSelection(b.size);
       if (o.sel) {
         if (isSel && !o.sel.parent) o.root.add(o.sel);
@@ -638,17 +638,18 @@ export class UnitsView {
     });
 
     // --- Markerat stadshus (samlingsplatsen ritas av RallyLines) ---
-    const tc = selectedBuilding !== null && selectedBuilding < 0 ? this.world.producerById(selectedBuilding) : undefined;
-    if (tc) {
-      if (!this.tcSel) {
-        this.tcSel = createBuildingSelection(tc.size);
-        this.root.add(this.tcSel);
-      }
-      this.tcSel.visible = true;
-      this.tcSel.position.set(tc.tx + tc.size / 2, footprintHeight(this.world, tc.tx, tc.tz, tc.size) + 0.04, tc.tz + tc.size / 2);
-    } else if (this.tcSel) {
-      this.tcSel.visible = false;
+    // Alla markerade stadshus (TC-kortet markerar alla på en gång) får en ram.
+    const tcs = selectedBuildings.filter((id) => id < 0).map((id) => this.world.producerById(id)).filter((p) => !!p);
+    while (this.tcSel.length < tcs.length) {
+      const m = createBuildingSelection(tcs[this.tcSel.length]!.size);
+      this.tcSel.push(m);
+      this.root.add(m);
     }
+    this.tcSel.forEach((m, i) => {
+      const tc = tcs[i];
+      m.visible = !!tc;
+      if (tc) m.position.set(tc.tx + tc.size / 2, footprintHeight(this.world, tc.tx, tc.tz, tc.size) + 0.04, tc.tz + tc.size / 2);
+    });
 
     // --- Order-markeringar ---
     const now = performance.now();

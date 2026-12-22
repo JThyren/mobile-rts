@@ -133,7 +133,7 @@ export class ActionBar {
     // Epoken ingår: stadshuset visar bara nästa epok, så knapparna byts när man avancerar.
     const age = this.ctrl.world_().age[0];
     const inside = p ? this.ctrl.world_().garrisoned(p.id).length > 0 : false;
-    const base = `${mode}|${p ? `${p.id}:${p.done}:${inside}` : ''}|${this.ctrl.peekBuilding !== null}|${settings.actionLayout}|${gridPlacement().cols}|${age}`;
+    const base = `${mode}|${p ? `${p.id}:${p.done}:${inside}:${this.ctrl.selectedProducers().length}` : ''}|${this.ctrl.peekBuilding !== null}|${settings.actionLayout}|${gridPlacement().cols}|${age}`;
     // Ny markering: tillbaka till grundknapparna.
     if (base !== this.baseKey) {
       this.baseKey = base;
@@ -394,7 +394,8 @@ export class ActionBar {
         if (gb && gb.progress >= 1 && BUILDING_TYPES[gb.kind].gate) {
           out.push({ id: 'gateLock', icon: gb.locked ? '🔓' : '🔒', label: gb.locked ? 'Öppna' : 'Lås', action: () => this.ctrl.toggleGateLock() });
         }
-        if (p && (p.kind !== 'townCenter' || !p.done)) out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
+        // Riv gäller en byggnad: inte när alla av sorten är markerade.
+        if (p && (p.kind !== 'townCenter' || !p.done) && !this.ctrl.groupSelected()) out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
         // Öppnad från TC-kortet med enheter markerade: ⊘ stänger bara panelen.
         if (this.ctrl.peekBuilding !== null) out.push({ icon: '↩️', label: 'Stäng', pin: true, action: () => this.ctrl.closePanel() });
         else out.push(deselect);
@@ -457,7 +458,8 @@ export class ActionBar {
         const cost = b.querySelector('.cost');
         const badge = b.querySelector<HTMLElement>('.badge');
         if (kind === 'train') {
-          const n = st.queue.filter((q) => q.unit === what).length;
+          // Alla av sorten markerade (t.ex. alla stadshus): kön i alla räknas.
+          const n = this.ctrl.selectedProducers().reduce((sum, q) => sum + world.queueOf(q.id).queue.filter((x) => x.unit === what).length, 0);
           if (badge) badge.textContent = n ? String(n) : '';
           const lock = lockLabel(world, { unit: what as UnitKind });
           b.classList.toggle('locked', !!lock);

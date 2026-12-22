@@ -129,7 +129,8 @@ export const SETTINGS = [
     ],
   },
   { key: 'holdAttack', section: 'Ordrar', label: 'Håll på marken = anfall-gå', type: 'toggle', default: true, help: 'Direkt-läget, när soldater är markerade. Håll fingret stilla tills animationen är klar. Håller du på en fiende blir det anfall.' },
-  { key: 'holdAttackTime', section: 'Ordrar', label: 'Hålltid för anfall-gå', type: 'range', min: 0.25, max: 1, step: 0.05, default: 0.45, unit: 's', help: 'Drar du fingret innan dess blir det en box som vanligt.' },
+  { key: 'holdAttackTime', section: 'Ordrar', label: 'Hålltid för anfall-gå', type: 'range', min: 0.25, max: 1, step: 0.05, default: 0.45, unit: 's', help: 'Drar du fingret innan dess blir det en box som vanligt. Gäller också håll på box-ytan i korshårslägena.' },
+  { key: 'crossHoldAttack', section: 'Ordrar', label: 'Håll på box-ytan = anfall-gå', type: 'toggle', default: true, help: 'Korshårslägena, när soldater är markerade: håll tummen stilla på box-ytan (eller i panoreringsytan i Korshår + panorera) tills animationen vid korshåret är klar = anfall-gå till korshåret. Står en fiende under korshåret blir det anfall. Ett snabbt tryck är som förut en vanlig Gå-order.' },
   {
     key: 'holdStyle', section: 'Ordrar', label: 'Animation för håll', type: 'select', default: 'lockon',
     help: 'Ritas runt eller ovanför fingret så att tummen inte skymmer den.',
@@ -320,7 +321,7 @@ const J = ['crosshair', 'joystick'];
 const DEJ = ['direct', 'edge', 'joystick'];
 export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
   directBoxGain: DEJ, thumbPanZone: DP, thumbPanGain: DP, panGain: D, panInertia: DP, glideMinSpeed: DP, glideStrength: DP, glideMaxSpeed: DP, panFriction: DP, panAnchorSlop: D,
-  ghostOffset: DEJ, edgeGhost: DEJ, holdAttack: DEJ, holdAttackTime: DEJ, holdStyle: DEJ,
+  ghostOffset: DEJ, edgeGhost: DEJ, holdAttack: DEJ, crossHoldAttack: [...C, ...P],
   edgeWidth: E, edgeDelay: E, edgeSpeed: E, edgeRamp: E, edgeDir: E, edgeCorner: E,
   camMode: J, camMaxSpeed: J, camCurve: J, camSmoothing: J,
   joyPlacement: J, joyRadius: J, joyDeadzone: J, joyZoneWidth: J, joyHaptics: J, joyTapOrder: J,

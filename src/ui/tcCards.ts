@@ -1,6 +1,6 @@
-// TC-kort vid vänsterkanten: ett kort per eget stadshus, och bredvid det knapparna för lediga villagers och armén
+// TC-kort vid vänsterkanten: ett kort för alla egna stadshus, och bredvid det knapparna för lediga villagers och armén
 // (under dem genvägskorten för produktionsbyggnader, se prodCards.ts).
-// Enkeltryck = markera stadshuset (markerade enheter avmarkeras), dubbeltryck = kameran till stadshuset (cyklar).
+// Tryck = alla stadshus, sedan ett i taget (cyklar), dubbeltryck = kameran till stadshuset som visas.
 // Korten reagerar när tummen landar (inte när den lyfts), så att trycket inte tappas om tummen glider.
 // Ramen är segmenterad: segmenten tänds när villagern blir klar, i samlingsplatsens färg
 // (trä grön, sten grå, guld gul, mat röd, manuell punkt isblå). Dämpad när auto-produktionen är av.
@@ -23,12 +23,13 @@ const SEG = PATH / SEGMENTS;
 const GAP = 2.2;
 
 interface Card {
-  id: number;
   el: HTMLButtonElement;
   lit: SVGRectElement;
   track: SVGRectElement;
   rally: HTMLSpanElement;
   warn: HTMLSpanElement;
+  /** "×3" = antal stadshus, "2/3" = vilket som visas när man cyklar. */
+  count: HTMLSpanElement;
   badge: HTMLSpanElement;
   key: string;
 }
@@ -36,8 +37,9 @@ interface Card {
 export class TcCards {
   private readonly wrap: HTMLDivElement;
   private readonly host: HTMLDivElement;
-  private cards: Card[] = [];
-  private lastTap = { id: 0, at: -1e9 };
+  /** Ett enda kort för alla stadshus (ägarens önskan). Finns inget stadshus syns inget kort. */
+  private card: Card | null = null;
+  private lastTapAt = -1e9;
   private readonly idle: IdleButton;
   private readonly army: ArmyButton;
   private readonly prod: ProdCards;
@@ -50,7 +52,7 @@ export class TcCards {
     this.idle = new IdleButton(ctrl);
     this.army = new ArmyButton(ctrl);
     this.prod = new ProdCards(ctrl);
-    // Till höger om TC-korten: raden med 💤/⚔️ och under den genvägskorten för produktionsbyggnader.
+    // Till höger om TC-kortet: raden med 💤/⚔️ och under den genvägskorten för produktionsbyggnader.
     const side = document.createElement('div');
     side.className = 'tc-side';
     const row = document.createElement('div');
@@ -70,82 +72,107 @@ export class TcCards {
     if (!settings.tcCards) return;
     const world = this.ctrl.world_();
     const tcs = world.townCenters(PLAYER);
-    if (tcs.map((t) => t.id).join(',') !== this.cards.map((c) => c.id).join(',')) this.rebuild(tcs.map((t) => t.id));
-    const shown = this.ctrl.shownStructureId();
-    const pop = this.ctrl.pop();
-    for (const c of this.cards) {
-      const st = world.queueOf(c.id);
-      const color = st.rally ? MANUAL_RALLY_COLOR : st.autoRally ? RESOURCES[st.autoRally].color : null;
-      const first = st.queue[0];
-      const time = first ? (first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time) : 1;
-      const lit = first ? Math.min(SEGMENTS, Math.floor((st.progress / time) * SEGMENTS)) : 0;
-      // Varför står auto still? 👥 = fullt (bygg hus), 🍖 = saknar mat.
-      const warn = st.auto && !first ? (pop.used >= pop.cap ? '👥' : !canAfford(this.ctrl.stock(), UNIT_TYPES.villager.cost) ? '🍖' : '') : '';
-      const rallyIcon = st.rally ? '🚩' : st.autoRally ? RESOURCES[st.autoRally].icon : '';
-      const key = `${color}|${lit}|${st.auto}|${warn}|${rallyIcon}|${st.queue.length}|${shown === c.id}`;
-      if (key === c.key) continue;
-      c.key = key;
-      const css = color === null ? '#ffffff' : `#${color.toString(16).padStart(6, '0')}`;
-      c.el.style.setProperty('--tc', css);
-      c.el.classList.toggle('off', !st.auto);
-      c.el.classList.toggle('open', shown === c.id);
-      c.el.style.setProperty('--dim', String(st.auto ? 1 : settings.rallyDim));
-      // Manuell punkt: streckad ram (mönster utöver färgen).
-      c.track.setAttribute('stroke-dasharray', st.rally ? `${SEG / 2 - GAP} ${GAP}` : `${SEG - GAP} ${GAP}`);
-      const dash: string[] = [];
-      for (let i = 0; i < lit; i++) dash.push(`${SEG - GAP} ${GAP}`);
-      dash.push(`0 ${PATH}`);
-      c.lit.setAttribute('stroke-dasharray', dash.join(' '));
-      c.rally.textContent = rallyIcon;
-      c.warn.textContent = warn;
-      c.badge.textContent = st.queue.length > 1 ? String(st.queue.length) : '';
-    }
-  }
-
-  private rebuild(ids: number[]): void {
-    this.host.innerHTML = '';
-    this.cards = ids.map((id) => {
-      const el = document.createElement('button');
-      el.className = 'tc-card';
-      el.innerHTML = `
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <rect class="tc-track" x="3" y="3" width="58" height="58" rx="13" pathLength="${PATH}" />
-          <rect class="tc-lit" x="3" y="3" width="58" height="58" rx="13" pathLength="${PATH}" />
-        </svg>
-        <span class="icon">${TOWN_CENTER_ICON}</span>
-        <span class="tc-auto">🔁</span>
-        <span class="tc-rally"></span>
-        <span class="tc-warn"></span>
-        <span class="badge"></span>`;
-      el.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.onTap(id, e.timeStamp);
-      });
-      this.host.appendChild(el);
-      return {
-        id,
-        el,
-        lit: el.querySelector<SVGRectElement>('.tc-lit')!,
-        track: el.querySelector<SVGRectElement>('.tc-track')!,
-        rally: el.querySelector<HTMLSpanElement>('.tc-rally')!,
-        warn: el.querySelector<HTMLSpanElement>('.tc-warn')!,
-        badge: el.querySelector<HTMLSpanElement>('.badge')!,
-        key: '',
-      };
-    });
-  }
-
-  private onTap(id: number, now: number): void {
-    if (this.lastTap.id === id && now - this.lastTap.at < settings.tcDoubleTap) {
-      // Dubbeltryck: kameran dit. Panelen från första trycket får stå kvar öppen.
-      this.lastTap.at = -1e9;
-      if (this.ctrl.shownStructureId() !== id) this.ctrl.openTownCenter(id);
-      this.ctrl.cycleTownCenter(id);
+    if (!tcs.length) {
+      if (this.card) this.host.innerHTML = '';
+      this.card = null;
       return;
     }
-    this.lastTap = { id, at: now };
-    this.ctrl.openTownCenter(id);
+    const c = (this.card ??= this.build());
+    const shownIds = this.ctrl.shownStructureIds();
+    const open = tcs.filter((t) => shownIds.includes(t.id));
+    // Ett enskilt stadshus visas (man cyklar mellan dem): kortet visar just det. Annars alla tillsammans.
+    const one = open.length === 1 ? open[0] : null;
+    const list = one ? [one] : tcs;
+    const pop = this.ctrl.pop();
+    let best = 0;
+    let queued = 0;
+    let auto = false;
+    let warn = '';
+    const rallies = new Set<string>();
+    let color: number | null = null;
+    for (const t of list) {
+      const st = world.queueOf(t.id);
+      queued += st.queue.length;
+      auto ||= st.auto;
+      const first = st.queue[0];
+      if (first) best = Math.max(best, st.progress / (first.unit ? UNIT_TYPES[first.unit].trainTime : TECHS[first.tech!].time));
+      // Varför står auto still? 👥 = fullt (bygg hus), 🍖 = saknar mat.
+      if (st.auto && !first && !warn) warn = pop.used >= pop.cap ? '👥' : !canAfford(this.ctrl.stock(), UNIT_TYPES.villager.cost) ? '🍖' : '';
+      rallies.add(st.rally ? '🚩' : st.autoRally ? RESOURCES[st.autoRally].icon : '');
+      if (color === null) color = st.rally ? MANUAL_RALLY_COLOR : st.autoRally ? RESOURCES[st.autoRally].color : null;
+    }
+    // Olika samlingsplatser: 🔀 och vit ram.
+    const mixed = rallies.size > 1;
+    const rallyIcon = mixed ? '🔀' : [...rallies][0];
+    if (mixed) color = null;
+    const manual = !mixed && rallyIcon === '🚩';
+    const lit = queued ? Math.min(SEGMENTS, Math.floor(best * SEGMENTS)) : 0;
+    const count = tcs.length > 1 ? (one ? `${tcs.indexOf(one) + 1}/${tcs.length}` : `×${tcs.length}`) : '';
+    const key = `${color}|${lit}|${auto}|${warn}|${rallyIcon}|${queued}|${open.length > 0}|${count}`;
+    if (key === c.key) return;
+    c.key = key;
+    const css = color === null ? '#ffffff' : `#${color.toString(16).padStart(6, '0')}`;
+    c.el.style.setProperty('--tc', css);
+    c.el.classList.toggle('off', !auto);
+    c.el.classList.toggle('open', open.length > 0);
+    c.el.style.setProperty('--dim', String(auto ? 1 : settings.rallyDim));
+    // Manuell punkt: streckad ram (mönster utöver färgen).
+    c.track.setAttribute('stroke-dasharray', manual ? `${SEG / 2 - GAP} ${GAP}` : `${SEG - GAP} ${GAP}`);
+    const dash: string[] = [];
+    for (let i = 0; i < lit; i++) dash.push(`${SEG - GAP} ${GAP}`);
+    dash.push(`0 ${PATH}`);
+    c.lit.setAttribute('stroke-dasharray', dash.join(' '));
+    c.rally.textContent = rallyIcon;
+    c.warn.textContent = warn;
+    c.count.textContent = count;
+    c.badge.textContent = queued > 1 ? String(queued) : '';
+  }
+
+  private build(): Card {
+    this.host.innerHTML = '';
+    const el = document.createElement('button');
+    el.className = 'tc-card';
+    el.innerHTML = `
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect class="tc-track" x="3" y="3" width="58" height="58" rx="13" pathLength="${PATH}" />
+        <rect class="tc-lit" x="3" y="3" width="58" height="58" rx="13" pathLength="${PATH}" />
+      </svg>
+      <span class="icon">${TOWN_CENTER_ICON}</span>
+      <span class="tc-auto">🔁</span>
+      <span class="tc-rally"></span>
+      <span class="tc-warn"></span>
+      <span class="tc-count"></span>
+      <span class="badge"></span>`;
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onTap(e.timeStamp);
+    });
+    this.host.appendChild(el);
+    return {
+      el,
+      lit: el.querySelector<SVGRectElement>('.tc-lit')!,
+      track: el.querySelector<SVGRectElement>('.tc-track')!,
+      rally: el.querySelector<HTMLSpanElement>('.tc-rally')!,
+      warn: el.querySelector<HTMLSpanElement>('.tc-warn')!,
+      count: el.querySelector<HTMLSpanElement>('.tc-count')!,
+      badge: el.querySelector<HTMLSpanElement>('.badge')!,
+      key: '',
+    };
+  }
+
+  /**
+   * Tryck: alla stadshus, sedan ett i taget (för att sätta olika samlingsplatser), sedan alla igen.
+   * Dubbeltryck: kameran till stadshuset som visas (första trycket har redan bytt markering).
+   */
+  private onTap(now: number): void {
+    if (now - this.lastTapAt < settings.tcDoubleTap) {
+      this.lastTapAt = -1e9;
+      this.ctrl.lookAtTownCenter();
+      return;
+    }
+    this.lastTapAt = now;
+    this.ctrl.openTownCenters();
   }
 }
 

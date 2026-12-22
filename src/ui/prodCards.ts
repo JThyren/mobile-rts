@@ -87,7 +87,9 @@ export class ProdCards {
       const size = c.military ? settings.prodCardSize : settings.prodCardEcoSize;
       const open = list.some((b) => b.id === shown);
       if (c.military) this.updateUnits(c, open ? shown : null);
-      const key = `${lit}|${queued}|${housed}|${list.length}|${open}|${size}`;
+      const all = open && list.length > 1 && this.ctrl.groupSelected();
+      const at = list.findIndex((b) => b.id === shown);
+      const key = `${lit}|${queued}|${housed}|${list.length}|${open}|${all}|${at}|${size}`;
       if (key === c.key) continue;
       c.key = key;
       c.el.style.setProperty('--tc-size', `${size}px`);
@@ -98,7 +100,8 @@ export class ProdCards {
       dash.push(`0 ${PATH}`);
       c.lit.setAttribute('stroke-dasharray', dash.join(' '));
       c.idle.textContent = c.military && queued === 0 ? '💤' : '';
-      c.count.textContent = list.length > 1 ? `×${list.length}` : '';
+      // ×3 = antal av sorten (alla markerade eller inga), 2/3 = vilken som visas när man cyklar.
+      c.count.textContent = list.length > 1 ? (open && !all ? `${at + 1}/${list.length}` : `×${list.length}`) : '';
       c.warn.textContent = housed ? '👥' : '';
       c.badge.textContent = queued > 1 ? String(queued) : '';
     }
@@ -110,6 +113,8 @@ export class ProdCards {
     const p = shownId !== null && unitsUnderCard(c.kind) ? this.ctrl.structure() : undefined;
     const units = p && p.done && p.kind === c.kind ? (TRAINS[c.kind] ?? []) : [];
     const key = units.length ? `${p!.id}|${world.techs[0].size}|${settings.prodUnitSize}` : '';
+    // Alla av sorten markerade: ett tryck tränar en i varje, och siffran räknar kön i alla.
+    const group = this.ctrl.selectedProducers().filter((q) => q.kind === c.kind);
     if (key !== c.unitsKey) {
       c.unitsKey = key;
       c.units.innerHTML = '';
@@ -129,11 +134,11 @@ export class ProdCards {
     }
     c.units.style.display = units.length ? 'flex' : 'none';
     if (!p || !units.length) return;
-    const st = world.queueOf(p.id);
+    const queues = group.map((q) => world.queueOf(q.id).queue);
     const stock = this.ctrl.stock();
     for (const b of c.units.querySelectorAll<HTMLElement>('.prod-unit')) {
       const u = b.dataset.unit as UnitKind;
-      const n = st.queue.filter((q) => q.unit === u).length;
+      const n = queues.reduce((sum, q) => sum + q.filter((x) => x.unit === u).length, 0);
       const badge = b.querySelector<HTMLElement>('.badge')!;
       const txt = n ? String(n) : '';
       if (badge.textContent !== txt) badge.textContent = txt;

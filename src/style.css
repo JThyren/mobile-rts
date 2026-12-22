@@ -1276,3 +1276,16 @@ body {
 }
 .tc-wrap .action-btn.prod-unit .icon { font-size: calc(var(--unit-size, 58px) * 0.42); line-height: 1.1; }
 .tc-wrap .action-btn.prod-unit .cost { font-size: calc(var(--unit-size, 58px) * 0.16); margin-top: 2px; }
+
+/* TC-kortet (ett för alla stadshus): ×3 = antal, 2/3 = vilket som visas när man cyklar. */
+.tc-card .tc-count {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  font-size: calc(var(--tc-size, 62px) * 0.2);
+  font-weight: 700;
+  line-height: 1;
+  color: #3a3226;
+}
+.tc-card .tc-count:empty { display: none; }

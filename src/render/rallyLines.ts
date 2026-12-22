@@ -66,13 +66,14 @@ export class RallyLines {
     this.autoCache.clear();
   }
 
-  sync(shownId: number | null): void {
+  sync(shownIds: readonly number[]): void {
     const world = this.world;
     for (const l of this.lines.values()) l.used = false;
     const show: Producer[] = [];
     if (settings.rallyLines === 'always') show.push(...world.townCenters(PLAYER));
-    if (shownId !== null && !show.some((p) => p.id === shownId)) {
-      const p = world.producerById(shownId);
+    for (const id of shownIds) {
+      if (show.some((p) => p.id === id)) continue;
+      const p = world.producerById(id);
       if (p && p.owner === PLAYER) show.push(p);
     }
     for (const p of show) {
@@ -95,7 +96,7 @@ export class RallyLines {
       }
       // Stadshus: dämpad när auto-produktionen är av. Andra byggnader har ingen auto.
       const dim = p.kind === 'townCenter' && !st.auto ? settings.rallyDim : 1;
-      const selected = p.id === shownId;
+      const selected = shownIds.includes(p.id);
       l.mat.color.setHex(target.color);
       l.mat.opacity = (selected ? 0.95 : 0.7) * dim;
       const y = heightAt(world.map, target.x, target.z);

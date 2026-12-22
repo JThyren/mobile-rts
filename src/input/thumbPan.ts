@@ -87,6 +87,12 @@ export class ThumbPan {
     this.engaged = false;
   }
 
+  /** Tummen ligger still i ytan (inte panorerat, inte bromsat): kan bli ett långt tryck = anfall-gå. */
+  holdCandidate(): { id: number; x: number; y: number; t: number } | null {
+    if (this.pointerId === null || this.engaged || this.braked) return null;
+    return { id: this.pointerId, x: this.startX, y: this.startY, t: this.startTime };
+  }
+
   /** Glidhastighet (rutor/s) när tummen lyfts, eller null om det inte var en snärt. */
   private flickVelocity(now: number): { x: number; z: number } | null {
     if (!settings.panInertia) return null;

@@ -56,6 +56,12 @@ export class BoxSelect {
     return rect ? { type: 'box', rect } : { type: 'none' };
   }
 
+  /** Tummen ligger still på box-ytan (ingen box påbörjad): kan bli ett långt tryck = anfall-gå. */
+  holdCandidate(): { id: number; x: number; y: number; t: number } | null {
+    if (this.pointerId === null || this.maxMove >= settings.padBoxMin) return null;
+    return { id: this.pointerId, x: this.startX, y: this.startY, t: this.startTime };
+  }
+
   /** Boxen i skärmkoordinater just nu (räknas om varje bildruta eftersom kameran kan röra sig). */
   currentRect(): Rect | null {
     if (this.pointerId === null || this.maxMove < settings.padBoxMin) return null;

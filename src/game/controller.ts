@@ -88,6 +88,12 @@ export class Controller {
    * utan att röra enhetsmarkeringen. Stängs av ⊘, av ett tryck på kartan eller av en ny markering.
    */
   peekBuilding: number | null = null;
+  /**
+   * Flera byggnader av samma sort markerade på en gång (genvägskortet eller TC-kortet: alla av sorten,
+   * ägarens önskan). selectedBuilding är då den första av dem. Gäller bara så länge selectedBuilding
+   * finns i gruppen – en ny markering gör gruppen ogiltig av sig själv.
+   */
+  private buildingGroup: number[] = [];
   /** Tryckdiagnos: vad senaste direkta trycket gjorde. */
   lastTap = '';
   /** Ordrar läggs sist i kön (som shift i AoE2). Ingen knapp för det just nu; finns kvar för tester och tangentbord. */
@@ -100,7 +106,6 @@ export class Controller {
   structureTop: (kind: ProducerKind, age: Age) => number = (kind) => (kind === 'townCenter' ? 2.4 : 0.9 + (BUILDING_TYPES[kind].size ?? 2) * 0.35);
   private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
-  private tcCycle = -1;
   /** Kontrollgrupperna (index 0 = grupp 1). */
 
   constructor(
@@ -147,7 +152,7 @@ export class Controller {
   setWorld(world: World): void {
     this.world = world;
     this.peekBuilding = null;
-    this.tcCycle = -1;
+    this.buildingGroup = [];
     this.selection.clear();
     this.hover.clear();
     this.ghost = null;
@@ -338,7 +343,38 @@ export class Controller {
     this.armed = null;
     this.selectedBuilding = id;
     this.peekBuilding = null;
+    this.buildingGroup = [];
     buzz(6);
+  }
+
+  /** Markerar flera byggnader av samma sort på en gång (den första visas i panelen). */
+  private selectBuildings(ids: number[]): void {
+    this.selectBuilding(ids[0]);
+    if (ids.length > 1) this.buildingGroup = ids.slice();
+  }
+
+  /** Är en hel grupp markerad just nu? */
+  groupSelected(): boolean {
+    return this.peekBuilding === null && this.selectedBuilding !== null && this.buildingGroup.length > 1 && this.buildingGroup.includes(this.selectedBuilding);
+  }
+
+  /**
+   * Alla markerade byggnader och stadshus, som producenter: hela gruppen när alla av en sort är
+   * markerade, annars den som visas. Träning, samlingsplats och auto gäller dem alla.
+   */
+  selectedProducers(): Producer[] {
+    if (!this.groupSelected()) {
+      const p = this.structure();
+      return p ? [p] : [];
+    }
+    return this.buildingGroup.map((id) => this.world.producerById(id)).filter((p): p is Producer => !!p);
+  }
+
+  /** Id:n som ska ritas markerade (ram på marken, samlingslinjer). */
+  shownStructureIds(): number[] {
+    if (this.groupSelected()) return this.selectedProducers().map((p) => p.id);
+    const id = this.shownStructureId();
+    return id === null ? [] : [id];
   }
 
   /** Den markerade byggnaden (inte stadshuset). */
@@ -360,24 +396,35 @@ export class Controller {
   // ---------- TC-kortet ----------
 
   /**
-   * Enkeltryck på TC-kortet: markerar stadshuset. Enheter som var markerade avmarkeras (som när man
-   * markerar en byggnad på kartan – ägaren ville inte att de skulle ligga kvar). Tryck igen = avmarkera.
+   * Tryck på ett kort för en sorts byggnad (TC-kortet eller ett genvägskort), ägarens önskan:
+   * första trycket markerar **alla** av sorten (så att t.ex. tre skyttebanor tränar tre bågskyttar på
+   * ett tryck), sedan går varje tryck till nästa enskilda byggnad (för att t.ex. sätta olika
+   * samlingsplatser), och efter den sista markeras alla igen. Finns bara en: tryck igen = avmarkera.
+   * Enheter som var markerade avmarkeras (som när man markerar en byggnad på kartan).
    */
-  openTownCenter(id: number): void {
-    if (this.shownStructureId() === id) {
-      this.closePanel();
+  private cycleGroup(ids: number[]): void {
+    if (!ids.length) return;
+    if (this.groupSelected() && ids.includes(this.selectedBuilding!)) {
+      this.selectBuilding(ids[0]);
       return;
     }
-    this.selectBuilding(id);
+    const at = ids.indexOf(this.shownStructureId() ?? NaN);
+    if (at < 0) this.selectBuildings(ids);
+    else if (ids.length === 1) this.closePanel();
+    else if (at === ids.length - 1) this.selectBuildings(ids);
+    else this.selectBuilding(ids[at + 1]);
   }
 
-  /** Dubbeltryck på TC-kortet: kameran hoppar till nästa stadshus (cyklar om det finns flera). */
-  cycleTownCenter(fromId: number): void {
+  /** Tryck på TC-kortet (ett kort för alla stadshus). */
+  openTownCenters(): void {
+    this.cycleGroup(this.world.townCenters(PLAYER).map((t) => t.id));
+  }
+
+  /** Dubbeltryck på TC-kortet: kameran till stadshuset som visas (det första om alla är markerade). */
+  lookAtTownCenter(): void {
     const tcs = this.world.townCenters(PLAYER);
     if (!tcs.length) return;
-    const at = tcs.findIndex((t) => t.id === fromId);
-    this.tcCycle = this.tcCycle >= 0 && tcs.length > 1 ? (this.tcCycle + 1) % tcs.length : Math.max(0, at);
-    const tc = tcs[this.tcCycle];
+    const tc = tcs.find((t) => t.id === this.shownStructureId()) ?? tcs[0];
     this.stopFollow();
     this.rig.stopGlide();
     this.rig.lookAt(tc.tx + tc.size / 2, tc.tz + tc.size / 2 + settings.tcCameraOffset);
@@ -391,17 +438,9 @@ export class Controller {
     return this.world.buildings.filter((b) => b.owner === PLAYER && b.kind === kind && b.progress >= 1);
   }
 
-  /**
-   * Tryck på ett genvägskort: markerar första byggnaden av sorten. Visas redan en av dem: nästa av
-   * sorten (cyklar), eller avmarkera om det bara finns en (som TC-kortet).
-   */
+  /** Tryck på ett genvägskort: alla av sorten, sedan en i taget (se cycleGroup). */
   openBuildingKind(kind: BuildingKind): void {
-    const list = this.ownBuildings(kind);
-    if (!list.length) return;
-    const at = list.findIndex((b) => b.id === this.shownStructureId());
-    if (at < 0) this.selectBuilding(list[0].id);
-    else if (list.length > 1) this.selectBuilding(list[(at + 1) % list.length].id);
-    else this.closePanel();
+    this.cycleGroup(this.ownBuildings(kind).map((b) => b.id));
   }
 
   /** Dubbeltryck på ett genvägskort: kameran till den visade byggnaden av sorten (markeras om ingen visas). */
@@ -411,7 +450,7 @@ export class Controller {
     let b = list.find((x) => x.id === this.shownStructureId());
     if (!b) {
       b = list[0];
-      this.selectBuilding(b.id);
+      this.selectBuildings(list.map((x) => x.id));
     }
     this.stopFollow();
     this.rig.stopGlide();
@@ -419,38 +458,47 @@ export class Controller {
     buzz(8);
   }
 
-  /** Auto-produktion av/på för det visade stadshuset. */
+  /** Auto-produktion av/på för de markerade stadshusen (alla får samma läge som det som visas). */
   toggleAuto(): void {
     const p = this.structure();
     if (!p || p.kind !== 'townCenter') return;
-    this.issue({ type: 'setAuto', unitIds: [], owner: PLAYER, producerId: p.id, on: !this.world.queueOf(p.id).auto });
+    const on = !this.world.queueOf(p.id).auto;
+    for (const tc of this.selectedProducers()) {
+      if (tc.kind === 'townCenter') this.issue({ type: 'setAuto', unitIds: [], owner: PLAYER, producerId: tc.id, on });
+    }
     buzz(6);
   }
 
-  /** Smart auto-samlingsplats för det visade stadshuset (null = ingen, och tar bort en manuell). */
+  /** Smart auto-samlingsplats för de markerade stadshusen (null = ingen, och tar bort en manuell). */
   setAutoRally(resource: ResourceKind | null): void {
-    const p = this.structure();
-    if (!p || p.kind !== 'townCenter') return;
-    this.issue({ type: 'setAutoRally', unitIds: [], owner: PLAYER, producerId: p.id, resource });
+    for (const p of this.selectedProducers()) {
+      if (p.kind === 'townCenter') this.issue({ type: 'setAutoRally', unitIds: [], owner: PLAYER, producerId: p.id, resource });
+    }
     buzz(6);
   }
 
   // ---------- Produktion ----------
 
+  /**
+   * Träna: en enhet i **varje** markerad byggnad som tränar den (tre skyttebanor markerade = tre
+   * bågskyttar på ett tryck). Räcker resurserna inte till alla tränas så många som går.
+   */
   train(unit: UnitKind): void {
-    const p = this.structure();
-    if (!p) return;
+    const ps = this.selectedProducers().filter((p) => p.done && TRAINS[p.kind]?.includes(unit));
+    if (!ps.length) return;
     const lock = this.world.unitLock(PLAYER, unit);
     if (lock) {
       notify(`${UNIT_TYPES[unit].name}: ${lock.toLowerCase()}`);
       buzz([20, 40, 20]);
       return;
     }
-    if (!canAfford(this.stock(), UNIT_TYPES[unit].cost)) {
-      buzz([20, 40, 20]);
-      return;
+    let n = 0;
+    for (const p of ps) {
+      if (!canAfford(this.stock(), UNIT_TYPES[unit].cost)) break;
+      this.issue({ type: 'train', unitIds: [], owner: PLAYER, producerId: p.id, unit });
+      n++;
     }
-    this.issue({ type: 'train', unitIds: [], owner: PLAYER, producerId: p.id, unit });
+    if (!n) buzz([20, 40, 20]);
   }
 
   research(tech: TechId): void {
@@ -608,6 +656,14 @@ export class Controller {
     const p = this.structure();
     if (!p) return '';
     const { icon, name } = structureLabel(p.kind);
+    if (this.groupSelected()) {
+      // Alla av sorten markerade: hur många, hur mycket som står i kö och vad nästa tryck gör.
+      const ps = this.selectedProducers();
+      const queued = ps.reduce((n, q) => n + this.world.queueOf(q.id).queue.length, 0);
+      const pop = this.pop();
+      const housed = queued > 0 && pop.used >= pop.cap ? ` · 👥 fullt (${pop.used}/${pop.cap}), bygg hus` : '';
+      return `${icon} ${name} ×${ps.length} – ${queued ? `${queued} i kö` : 'alla markerade'}${housed} · tryck på kortet igen för en i taget`;
+    }
     const b = this.building();
     if (b && b.progress < 1) return `${icon} ${name} – ${b.kind === 'farm' && b.food! < (b.foodMax ?? FARM_FOOD) ? 'sås om' : 'byggs'} ${Math.floor(b.progress * 100)} %`;
     if (b && BUILDING_TYPES[b.kind].gate) {
@@ -1309,10 +1365,14 @@ export class Controller {
     const farm = b && b.kind === 'farm' && b.owner === PLAYER ? b : undefined;
     const rx = animal ? animal.x : n ? n.tx + 0.5 : x;
     const rz = animal ? animal.z : n ? n.tz + 0.5 : z;
-    this.issue({
-      type: 'setRally', unitIds: [], owner: PLAYER, producerId: p.id, x: rx, z: rz,
-      nodeId: n ? n.id : null, huntId: animal ? animal.id : null, farmId: farm ? farm.id : null,
-    });
+    // Hela gruppen (alla av sorten markerade) får samma samlingsplats.
+    const group = this.selectedProducers().filter((q) => q.done && TRAINS[q.kind] && q.kind === p.kind);
+    for (const q of group.length ? group : [p]) {
+      this.issue({
+        type: 'setRally', unitIds: [], owner: PLAYER, producerId: q.id, x: rx, z: rz,
+        nodeId: n ? n.id : null, huntId: animal ? animal.id : null, farmId: farm ? farm.id : null,
+      });
+    }
     this.ping(rx, rz, animal || farm ? RESOURCES.food.color : n ? RESOURCES[n.resource].color : 0xffffff);
     this.lastTap = animal ? `samlingsplats: ${UNIT_TYPES[animal.kind].name.toLowerCase()}` : 'samlingsplats';
   }
