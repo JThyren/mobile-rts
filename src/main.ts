@@ -662,6 +662,7 @@ function frame(): void {
   }
 
   worldView.updateAges(world.age);
+  worldView.updateRoofs(world.units.filter((u) => u.garrisonedIn === null && world.canSeeUnit(0, u)), settings.tcRoofFade, dt);
   ctrl.update();
   // Följ-läget: kameran glider mjukt efter de följda enheterna.
   const follow = ctrl.followTarget();

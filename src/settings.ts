@@ -253,6 +253,7 @@ export const SETTINGS = [
     ],
     help: 'Nere till vänster: all produktion och alla byggval på samma ställe vid vänster kant. Knapparna ligger ovanpå box-ytan; dra boxen eller tryck ovanför dem.',
   },
+  { key: 'tcRoofFade', section: 'Visning', label: 'Stadshusets tak när någon står under', type: 'range', min: 0, max: 1, step: 0.05, default: 0.1, help: 'Så mycket syns taket när en enhet är under det. 0 = taket försvinner, 1 = tonas aldrig.' },
   { key: 'dropButton', section: 'Visning', label: 'Knappen Lämna (villagers)', type: 'toggle', default: true, help: '📥 Lämna: markerade villagers går till närmaste avlämning med det de bär och fortsätter sedan. Syns bara när någon av dem bär något. Tryck på den när du byter resurs, före eller efter den nya ordern, så går inget förlorat.' },
   { key: 'gridCols', section: 'Visning', label: 'Rutnät: kolumner', type: 'range', min: 3, max: 7, step: 1, default: 5 },
   { key: 'gridCell', section: 'Visning', label: 'Rutnät: rutstorlek', type: 'range', min: 40, max: 76, step: 2, default: 56, unit: 'px' },

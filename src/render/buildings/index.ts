@@ -15,8 +15,8 @@ export { FarmModel } from './farm';
 export { MONASTERY_SPIRE } from './economy';
 export { WIND };
 
-export type Role = 'spin' | 'door' | 'lock';
-/** Lös del som rör sig: kvarnens vingar, portens dörrar, låsbommen. */
+export type Role = 'spin' | 'door' | 'lock' | 'roof';
+/** Lös del: kvarnens vingar, portens dörrar, låsbommen, och stadshusets två tak (tonas när någon står under dem). */
 export interface Part {
   k: Mason;
   at: V3;
@@ -153,6 +153,8 @@ export class BuildingModel {
   lock: THREE.Object3D | null = null;
   readonly top: number;
   private main: THREE.Mesh;
+  /** Tak man kan gå under. */
+  private roofs: { mesh: THREE.Mesh; built: Built; ghost: THREE.MeshLambertMaterial | null; shown: number }[] = [];
   private late: THREE.Object3D[] = [];
   private scaffold: THREE.Mesh | null = null;
   private shown = -1;
@@ -162,6 +164,12 @@ export class BuildingModel {
     this.main = solid(plan.main.geometry);
     this.root.add(this.main);
     for (const p of plan.parts) {
+      if (p.role === 'roof') {
+        const mesh = solid(p.built.geometry);
+        this.root.add(mesh);
+        this.roofs[p.side] = { mesh, built: p.built, ghost: null, shown: 1 };
+        continue;
+      }
       const pivot = new THREE.Group();
       pivot.position.set(...p.at);
       pivot.add(solid(p.built.geometry));
@@ -187,18 +195,22 @@ export class BuildingModel {
   /** Bygget: bitarna läggs i ordning, ställningen reses först och plockas ned sist. */
   setProgress(p: number): void {
     if (p === this.shown || (p >= 1 && this.shown >= 1)) return;
-    const { main, scaffold } = this.plan;
+    const { scaffold } = this.plan;
     if (p >= 1) {
-      if (this.main.geometry !== main.geometry) release(this.main.geometry);
-      this.main.geometry = main.geometry;
+      for (const { mesh, built } of this.pieces()) {
+        if (mesh.geometry !== built.geometry) release(mesh.geometry);
+        mesh.geometry = built.geometry;
+      }
       if (this.scaffold) {
         release(this.scaffold.geometry);
         this.root.remove(this.scaffold);
       }
       this.scaffold = null;
     } else {
-      if (this.main.geometry === main.geometry) this.main.geometry = partial(main);
-      this.main.geometry.setDrawRange(0, laid(main, p));
+      for (const { mesh, built } of this.pieces()) {
+        if (mesh.geometry === built.geometry) mesh.geometry = partial(built);
+        mesh.geometry.setDrawRange(0, laid(built, p));
+      }
       if (scaffold) {
         if (!this.scaffold) this.root.add((this.scaffold = solid(partial(scaffold))));
         this.scaffold.geometry.setDrawRange(0, laid(scaffold, Math.min(0.1 + p * 6, (1 - p) * 8)));
@@ -208,9 +220,31 @@ export class BuildingModel {
     this.shown = p;
   }
 
+  /** Stommen och taken: allt som byggs bit för bit. */
+  private pieces(): { mesh: THREE.Mesh; built: Built }[] {
+    return [{ mesh: this.main, built: this.plan.main }, ...this.roofs];
+  }
+
+  /** Tonar taken mot opacity (ett värde per tak) så att man ser vem som står under. step = hur mycket det får ändras. */
+  fadeRoofs(opacity: readonly number[], step: number): void {
+    this.roofs.forEach((r, i) => {
+      const want = opacity[i] ?? 1;
+      if (r.shown === want) return;
+      r.shown = r.shown < want ? Math.min(want, r.shown + step) : Math.max(want, r.shown - step);
+      if (r.shown >= 1) {
+        r.mesh.material = BUILDING_MATERIAL;
+        return;
+      }
+      r.ghost ??= windy(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, shadowSide: THREE.DoubleSide }));
+      r.ghost.opacity = r.shown;
+      r.mesh.material = r.ghost;
+    });
+  }
+
   /** Släpper de egna näten från bygget (ritningen delas och ligger kvar). */
   dispose(): void {
-    if (this.main.geometry !== this.plan.main.geometry) release(this.main.geometry);
+    for (const { mesh, built } of this.pieces()) if (mesh.geometry !== built.geometry) release(mesh.geometry);
+    for (const r of this.roofs) r.ghost?.dispose();
     if (this.scaffold) release(this.scaffold.geometry);
   }
 }

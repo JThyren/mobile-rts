@@ -2,6 +2,8 @@
 // Läser simuleringens tillstånd varje bildruta och interpolerar mellan tickar.
 
 import * as THREE from 'three';
+import { footprintHeight } from './footprint';
+import { YARD } from './buildings/parts';
 import { UNIT_TYPES, BUILDING_TYPES, CARRY_CAPACITY, FARM_FOOD, isAnimal, type Age, type BuildingKind, type UnitKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
 import { TICK_SECONDS, type Building, type GateAxis, type Unit, type World } from '../sim/world';
@@ -122,6 +124,8 @@ export class UnitsView {
   private units = new Map<number, UnitObj>();
   private buildings = new Map<number, BuildingObj>();
   private arrowMeshes: THREE.Mesh[] = [];
+  /** Stadshusens gårdar, som enheter kan gå på. */
+  private yards: { tx: number; tz: number; size: number; y: number }[] = [];
   private impactMeshes: THREE.Group[] = [];
   private tcSel: THREE.Mesh[] = [];
   private ghostObj: THREE.Group | null = null;
@@ -207,6 +211,16 @@ export class UnitsView {
     }
   }
 
+  /** Höjden enheterna går på: marken, eller stadshusets gård (med en liten ramp i kanten). */
+  private floorAt(x: number, z: number): number {
+    const y = heightAt(this.world.map, x, z);
+    for (const t of this.yards) {
+      const edge = Math.min(x - t.tx, t.tx + t.size - x, z - t.tz, t.tz + t.size - z);
+      if (edge > 0) return Math.max(y, y + (t.y - y) * Math.min(1, edge / 0.3));
+    }
+    return y;
+  }
+
   sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuildings: readonly number[] = [], inspected: number | null = null): void {
     const map = this.world.map;
     const time = this.world.time;
@@ -214,6 +228,7 @@ export class UnitsView {
 
     // --- Enheter ---
     const alive = new Set<number>();
+    this.yards = [...map.objects, ...this.world.buildings].filter((o) => o.kind === 'townCenter').map((o) => ({ tx: o.tx, tz: o.tz, size: o.size, y: footprintHeight(map, o.tx, o.tz, o.size) + YARD }));
     const carriers = new Set<number>();
     for (const r of this.world.relics) if (r.carrier !== null) carriers.add(r.carrier);
     // Bara enheter i (eller strax utanför) bild animeras och ritas.
@@ -244,7 +259,7 @@ export class UnitsView {
       }
       const x = u.px + (u.x - u.px) * alpha;
       const z = u.pz + (u.z - u.pz) * alpha;
-      const y = heightAt(map, x, z);
+      const y = this.floorAt(x, z);
       o.root.position.set(x, y, z);
       VIEW_SPHERE.center.set(x, y + 0.5, z);
       const inView = VIEW.intersectsSphere(VIEW_SPHERE);
@@ -310,7 +325,7 @@ export class UnitsView {
         }
       }
       if (!o) {
-        o = createBuildingObj(this.world, b, mask, footprintHeight(this.world, b.tx, b.tz, b.size));
+        o = createBuildingObj(this.world, b, mask, footprintHeight(this.world.map, b.tx, b.tz, b.size));
         this.buildings.set(b.id, o);
         this.root.add(o.root);
       }
@@ -443,7 +458,7 @@ export class UnitsView {
     this.tcSel.forEach((m, i) => {
       const tc = tcs[i];
       m.visible = !!tc;
-      if (tc) m.position.set(tc.tx + tc.size / 2, footprintHeight(this.world, tc.tx, tc.tz, tc.size) + 0.04, tc.tz + tc.size / 2);
+      if (tc) m.position.set(tc.tx + tc.size / 2, footprintHeight(this.world.map, tc.tx, tc.tz, tc.size) + 0.04, tc.tz + tc.size / 2);
     });
 
     // --- Order-markeringar ---
@@ -526,7 +541,7 @@ export class UnitsView {
       const t = tiles[i];
       o.g.visible = !!t;
       if (!t || !kind) return;
-      o.g.position.set(t.tx + 0.5, footprintHeight(w, t.tx, t.tz, 1) + 0.02, t.tz + 0.5);
+      o.g.position.set(t.tx + 0.5, footprintHeight(w.map, t.tx, t.tz, 1) + 0.02, t.tz + 0.5);
       const mask = wallMask(t.tx, t.tz, size, (k) => own.has(k));
       const key = `${kind},${mask},${w.age[PLAYER]},${t.ok}`;
       if (key === o.key) return;
@@ -573,7 +588,7 @@ export class UnitsView {
         const s = BUILDING_TYPES[ghost.kind].size;
         const g = new THREE.Group();
         if (ghost.kind === 'farm') {
-          this.ghostFarm = new FarmModel(s, PLAYER, w.map, ghost.tx + s / 2, ghost.tz + s / 2, footprintHeight(w, ghost.tx, ghost.tz, s));
+          this.ghostFarm = new FarmModel(s, PLAYER, w.map, ghost.tx + s / 2, ghost.tz + s / 2, footprintHeight(w.map, ghost.tx, ghost.tz, s));
           g.add(this.ghostFarm.root);
         } else g.add(createBuilding(ghost.kind, PLAYER, w.age[PLAYER], axis).root);
         makeGhost(g);
@@ -588,7 +603,7 @@ export class UnitsView {
     }
     if (!ghost || !this.ghostObj) return;
     const s = BUILDING_TYPES[ghost.kind].size;
-    this.ghostObj.position.set(ghost.tx + s / 2, footprintHeight(w, ghost.tx, ghost.tz, s) + 0.02, ghost.tz + s / 2);
+    this.ghostObj.position.set(ghost.tx + s / 2, footprintHeight(w.map, ghost.tx, ghost.tz, s) + 0.02, ghost.tz + s / 2);
     tintGhost(this.ghostObj, ghost.valid);
     (this.ghostObj.getObjectByName('plate') as THREE.Mesh).material = ghost.valid ? MAT.ghostOk : MAT.ghostBad;
   }
@@ -727,14 +742,6 @@ function wallMask(tx: number, tz: number, size: number, isWall: (index: number) 
 /** Portens riktning som modellens mask: 0 = x, 1 = z, 2 och 3 = diagonalt. */
 function gateAxisMask(axis: GateAxis | undefined): number {
   return axis === 'z' ? 1 : axis === 'd1' ? 2 : axis === 'd2' ? 3 : 0;
-}
-
-function footprintHeight(world: World, tx: number, tz: number, s: number): number {
-  let h = 0;
-  for (const [x, z] of [[tx, tz], [tx + s, tz], [tx, tz + s], [tx + s, tz + s], [tx + s / 2, tz + s / 2]]) {
-    h = Math.max(h, heightAt(world.map, x, z));
-  }
-  return h;
 }
 
 function easeOut(t: number): number {

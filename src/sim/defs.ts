@@ -533,6 +533,8 @@ export interface BuildingDef {
   requires?: BuildingKind;
   /** Enheter kan gå över den (åkrar): blockerar inte rutnätet. */
   walkable?: boolean;
+  /** Bara så här många rutor (en kvadrat i bakre vänstra hörnet) stoppar enheter. Resten går att gå under/över, men inte bygga på (stadshuset, som i AoE2). */
+  solid?: number;
   /** Tidigaste epok (saknas = mörka tiden). */
   age?: Age;
   /** Mur: läggs ut som en rad rutor (start och slut), kostnaden gäller per ruta. */
@@ -592,7 +594,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: ICON.tower, garrison: 5, cost: { wood: 35, stone: 125 }, sight: 10, age: 'feudal' },
   // Klostret (som i AoE2 DE: 175 trä, borgtiden). Munkar tränas här och relikerna ställs in här.
   // Fler stadshus i borgtiden, som i AoE2 DE (275 trä + 100 sten; byggtid ~1/3 av AoE2:s 150 s).
-  townCenter: { name: 'Stadshus', category: 'eco', size: 4, buildTime: 50, icon: ICON.townCenter, cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
+  townCenter: { name: 'Stadshus', category: 'eco', size: 4, solid: 2, buildTime: 50, icon: ICON.townCenter, cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
   monastery: { name: 'Kloster', category: 'eco', size: 3, buildTime: 13, icon: '⛪', cost: { wood: 175 }, age: 'castle' },
   // Belägringsverkstad som i AoE2 DE: 200 trä, borgtiden, kräver smedja, 4×4 rutor. Byggtid ~1/3 av AoE2:s 40 s.
   siegeWorkshop: { name: 'Belägringsverkstad', category: 'mil', size: 4, buildTime: 13, icon: ICON.siegeWorkshop, cost: { wood: 200 }, age: 'castle', requires: 'blacksmith' },
@@ -678,6 +680,10 @@ export const RESOURCES: Record<ResourceKind, ResourceDef> = {
 };
 
 /** Stadshusets ikon (🏰 är reserverad för borgen som kommer senare). */
+/** Rutorna i en byggnad som stoppar enheter (hela byggnaden, utom stadshuset där bara huset i hörnet är solitt). */
+export function solidPart(b: { kind: BuildingKind | 'townCenter'; tx: number; tz: number; size: number }): { tx: number; tz: number; size: number } {
+  return { tx: b.tx, tz: b.tz, size: BUILDING_TYPES[b.kind].solid ?? b.size };
+}
 export const TOWN_CENTER_ICON = ICON.townCenter;
 
 /** Manuell samlingsplats (rally-linje, TC-kortets ram): isblå. */

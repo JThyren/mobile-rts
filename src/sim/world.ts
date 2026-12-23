@@ -23,6 +23,7 @@ import {
   TRADE_AMOUNT, MARKET_START_PRICE, MARKET_PRICE_STEP, MARKET_PRICE_MIN, MARKET_PRICE_MAX, marketBuyPrice, marketSellPrice,
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
   type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
+  solidPart,
 } from './defs';
 
 export const TICK_SECONDS = 1 / 20;
@@ -526,6 +527,14 @@ export class World {
     // Matchen: riktig slumpad karta. Sandlådan: den gamla testkartan (samma för testerna). Stridslabbet: uppställningens karta.
     this.map = mode === 'match' ? generateMap(seed, mapSize, animalForestGap) : this.battle ? battleMap(this.battle) : generateTestMap(seed);
     this.grid = { size: this.map.size, blocked: this.map.blocked.slice() };
+    // Kartan reserverar hela stadshusets yta, men bara huset i hörnet stoppar enheter.
+    for (const o of this.map.objects) {
+      if (o.kind !== 'townCenter') continue;
+      const s = solidPart({ kind: 'townCenter', tx: o.tx, tz: o.tz, size: o.size });
+      for (let z = o.tz; z < o.tz + o.size; z++) for (let x = o.tx; x < o.tx + o.size; x++) {
+        if (!inRect(s, x, z)) this.grid.blocked[z * this.grid.size + x] = 0;
+      }
+    }
     this.nodes = this.map.objects.map((o, i) => {
       if (o.kind === 'townCenter') return null;
       const t = NODE_TYPES[o.kind];
@@ -667,6 +676,12 @@ export class World {
   townCenterAtTile(tx: number, tz: number): Producer | undefined {
     const i = this.map.objects.findIndex((o) => o.kind === 'townCenter' && tx >= o.tx && tx < o.tx + o.size && tz >= o.tz && tz < o.tz + o.size);
     return i >= 0 ? this.producerById(-(i + 1)) : undefined;
+  }
+
+  /** Som townCenterAtTile, men bara rutorna där huset står (under taken och på gården är det vanlig mark). */
+  townCenterHouseAt(tx: number, tz: number): Producer | undefined {
+    const tc = this.townCenterAtTile(tx, tz);
+    return tc && inRect(solidPart(tc), tx, tz) ? tc : undefined;
   }
 
   /** Kö och samlingsplats (tom om inget beställts). */
@@ -891,6 +906,8 @@ export class World {
     if (BUILDING_TYPES[kind].gate && this.ownWallAt(tx, tz, owner)) return true;
     // Åkrar blockerar inte rutnätet, så byggnader kollas också för sig.
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (isBlocked(this.grid, x, z) || this.buildingAtTile(x, z)) return false;
+    // Under stadshusets tak och på gården går det att gå men inte att bygga.
+    if (this.map.objects.some((o) => o.kind === 'townCenter' && tx < o.tx + o.size && tx + s > o.tx && tz < o.tz + o.size && tz + s > o.tz)) return false;
     // Fällda träd går att bygga över bara om de stod för sig själva (inte i en skogsdunge).
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (this.forestStump(this.nodeAt(x, z))) return false;
     return true;
@@ -1486,13 +1503,14 @@ export class World {
   /** Färdig byggnad i en uppställning (stridslabbet): rutorna blockeras och den som står där flyttas direkt. */
   private blockFootprint(b: Building): void {
     this.blockTiles(b);
-    if (!BUILDING_TYPES[b.kind].walkable) for (const u of this.units) if (this.standsOn(u, b)) this.moveOutNow(u);
+    if (!BUILDING_TYPES[b.kind].walkable) for (const u of this.units) if (this.standsOn(u, solidPart(b))) this.moveOutNow(u);
   }
 
   private blockTiles(b: Building): void {
     if (BUILDING_TYPES[b.kind].walkable) return;
-    for (let z = b.tz; z < b.tz + b.size; z++) {
-      for (let x = b.tx; x < b.tx + b.size; x++) this.grid.blocked[z * this.grid.size + x] = 1;
+    const s = solidPart(b);
+    for (let z = s.tz; z < s.tz + s.size; z++) {
+      for (let x = s.tx; x < s.tx + s.size; x++) this.grid.blocked[z * this.grid.size + x] = 1;
     }
   }
 
@@ -1504,7 +1522,7 @@ export class World {
 
   /** Står en fiende till ägaren på platsen? (Fiender går inte undan, så bygget skulle få vänta.) */
   enemyOnSite(kind: BuildingKind, tx: number, tz: number, owner: number): boolean {
-    const r = { tx, tz, size: BUILDING_TYPES[kind].size };
+    const r = solidPart({ kind, tx, tz, size: BUILDING_TYPES[kind].size });
     return this.units.some((u) => u.owner !== owner && u.owner >= 0 && u.hp > 0 && !isAnimal(u.kind) && this.standsOn(u, r));
   }
 
@@ -1514,16 +1532,17 @@ export class World {
    */
   private clearSite(b: Building): void {
     let waiting = false;
+    const site = solidPart(b);
     if (b.clearing) {
       for (const u of this.units) {
-        if (!this.standsOn(u, b)) continue;
+        if (!this.standsOn(u, site)) continue;
         if (u.carcass || UNIT_TYPES[u.kind].speed === 0) {
           this.moveOutNow(u); // kan inte gå själva
           continue;
         }
         if (u.hp <= 0) continue;
-        if (!u.stepOut && (u.owner === b.owner || isAnimal(u.kind))) this.stepOutOf(u, b);
-        if (this.standsOn(u, b)) waiting = true; // (en helt instängd enhet flyttades direkt)
+        if (!u.stepOut && (u.owner === b.owner || isAnimal(u.kind))) this.stepOutOf(u, site);
+        if (this.standsOn(u, site)) waiting = true; // (en helt instängd enhet flyttades direkt)
       }
     }
     b.clearing = waiting;
@@ -1596,7 +1615,7 @@ export class World {
       // Rutan den var på väg till har också blivit byggplats (en lång mur): välj en ny.
       const b = this.buildingAtTile(Math.floor(u.x), Math.floor(u.z));
       u.stepOut = null;
-      if (b) this.stepOutOf(u, b);
+      if (b) this.stepOutOf(u, solidPart(b));
       else this.moveOutNow(u);
       if (!u.stepOut) return;
     }
@@ -3374,8 +3393,10 @@ export class World {
       const bonus = isTc ? { attack: 0, range: 0 } : this.towerTechBonus(sh.owner);
       const range = this.arrowRange(sh.owner, sh.kind);
       const attack = t.damage + bonus.attack;
-      const cx = sh.tx + sh.size / 2;
-      const cz = sh.tz + sh.size / 2;
+      // Pilarna utgår från husets mitt (stadshusets hus står i hörnet).
+      const house = solidPart(sh);
+      const cx = house.tx + house.size / 2;
+      const cz = house.tz + house.size / 2;
       const inRange: { e: Unit; d: number }[] = [];
       for (const e of this.units) {
         if (e.owner === sh.owner || e.owner < 0 || e.hp <= 0 || e.carcass || e.garrisonedIn !== null) continue;
@@ -3405,7 +3426,7 @@ export class World {
       const d = Math.hypot(best.x - cx, best.z - cz) || 1;
       const ux = (best.x - cx) / d;
       const uz = (best.z - cz) / d;
-      const spacing = Math.min(0.32, (sh.size * 0.6) / Math.max(1, n));
+      const spacing = Math.min(0.32, (house.size * 0.6) / Math.max(1, n));
       const fromY = isTc ? 2.4 : sh.kind === 'castle' ? 3.1 : 2.7;
       for (let i = 0; i < n; i++) {
         // Pilarna utgår från byggnadens mitt/tak och sprids ut längs bredden mot målet.
@@ -3562,8 +3583,9 @@ export class World {
   /** Rutorna under en borttagen byggnad blir fria (byggnader kan bara stå på fria rutor). */
   private freeFootprint(b: Building): void {
     if (BUILDING_TYPES[b.kind].walkable) return;
-    for (let z = b.tz; z < b.tz + b.size; z++) {
-      for (let x = b.tx; x < b.tx + b.size; x++) this.grid.blocked[z * this.grid.size + x] = 0;
+    const s = solidPart(b);
+    for (let z = s.tz; z < s.tz + s.size; z++) {
+      for (let x = s.tx; x < s.tx + s.size; x++) this.grid.blocked[z * this.grid.size + x] = 0;
     }
   }
 
@@ -3786,6 +3808,10 @@ function animalSpots(t: Unit): Point[] {
     spots.push({ x: t.x + Math.sin(a) * ring, z: t.z + Math.cos(a) * ring });
   }
   return spots;
+}
+
+function inRect(r: FootprintRect, tx: number, tz: number): boolean {
+  return tx >= r.tx && tz >= r.tz && tx < r.tx + r.size && tz < r.tz + r.size;
 }
 
 function distToRect(u: { x: number; z: number }, b: FootprintRect): number {
