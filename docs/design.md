@@ -285,7 +285,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - Kommer senare: att stadshus kan förstöras (när byggnader får hälsa), avståndsregel mellan stadshus.
 
 ### Murar: palissad och stenmur (byggt – ägarens önskan, kostnader som i AoE2 DE)
-- **Palissad** 🚧 (mörka tiden): 3 trä per ruta, 2 s byggtid per ruta. Spetsade stockar i rad med en tvärslå. Ikonen (ägarens önskan): ingen emoji passar, så 🚧 ritas i hela gränssnittet som en egen SVG – fem vässade trästörar med två tvärslåar (samma teknik som guldtackan, `src/ui/icons.ts`).
+- **Palissad** 🚧 (mörka tiden): 3 trä per ruta, 2 s byggtid per ruta. Spetsade stockar i rad med en tvärslå. Ikonen är en ritad palissad (ägarens önskan).
 - **Stenmur** (**borgtiden** – ägarens val; i AoE2 kommer den redan i feodaltiden): 5 sten per ruta, 3 s per ruta. Murbitar med tinnar och en pelare (med lagfärg) i ändar, hörn och korsningar.
 - Finns i byggmenyn under Militär. Kostnaden visas per ruta ("3🪵/ruta").
 - **Villagers hittar alltid en ruta att bygga från om det finns någon** (fel som ägaren hittade: en mur längs skogen ville de inte bygga klart). Förr valde villagern den ruta runt bygget som låg närmast fågelvägen, och gick den inte att nå (en ficka bakom muren mot skogen, klippan eller kartkanten) gav den upp. Nu söker vägen till den närmaste rutan *som går att nå*, i en enda sökning. Går ingen sida att nå räcker villagern fram från ett hörn snett intill (gäller allt som villagers går till: bygge, avlämning, åker, skydd). Kvar som i AoE2: en bit som är helt instängd av träd går inte att bygga. Grunder blockerar fortfarande direkt när de läggs (i AoE2 först när bygget börjar).
@@ -353,14 +353,13 @@ Bärbuskarna tar slut, så åkrar är den hållbara maten.
 Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 
 ### Ikoner
-- **Genomgång av alla ikoner** (ägarens önskan): varje ikon ska föreställa det den står för, och två olika saker ska inte ha samma ikon (en uppgradering delar ikon med enheten den ger). Passar en vanlig emoji behålls den, annars ritas en egen SVG. Tecknen finns i `src/sim/icons.ts` (`ICON`), bilderna i `src/ui/icons.ts`. **Ny enhet, byggnad eller uppgradering: rita en ikon där om ingen emoji passar.**
-  - Enheter: spjut, korsade pikar, armborst, kastspjut med sköld (elit: två), tunnhjälm (pansarryttare), munk i kåpa, katapult, ballista, halmdocka. Spejare 🐎, lätt ryttare 🏇.
-  - Byggnader: väderkvarn, yxa i huggkubbe (sågverk), gruvvagn, marknadsstånd, hall med korsade svärd (kasern), måltavla (skyttebana), hästsko (stall), städ (smedja), hjul och hammare (belägringsverkstad), stentorn, stenmur, stenport, palissadport. Åker 🌾.
-  - Uppgraderingar: epoker som sköld med II/III/IV, skottkärra, handkärra, plog, hacka eller gruvschakt med guld/sten, fyra olika rustningar, två hästpansar, pansarpil.
-  - Relik = relikskrin i guld. Hållningen Stå kvar = ⚓.
-  - Låsta byggnader i menyn har ljusare ikon, så att den syns mot den mörka knappen.
-- Stadshuset har ikonen 🏛️. Borgen har 🏰.
-- **Guld = guldtacka** (ägarens önskan: 🪙 ser ut som ett silvermynt på iPhone). Koden skriver fortfarande 🪙 överallt; `src/ui/icons.ts` byter varje 🪙 i gränssnittet mot en egen ritad guldtacka (SVG) och behåller tecknet dolt, så att texterna är oförändrade. Gäller resursraden, kostnader, flytande +10, marknaden och uppgraderingsknappar.
+- **Inga emojis och inga tecken ur typsnittet** (ägarens önskan): alla ikoner är egna teckningar i samma stil (32 × 32, mörk kontur, platta färger, en ljus dager). Pilar i löptext (→) och + − × är text och får vara kvar.
+- **Varje ikon ska föreställa det den står för, och två olika saker ska inte ha samma ikon.** En uppgradering delar ikon med enheten den ger. Korsade svärd = skada, anfall och armé; svärd med röd pil = Anfall-gå; vit flagga = Reträtt; hus med mynt = Ekonomi; sköld framför svärd = Militär; port med pil ut = Släpp ut; kvast = Töm och Sudda; slägga mot mur = Riv; korg med pil = Lämna.
+- **Ny enhet, byggnad, uppgradering eller knapp: rita en ikon.** Namnet läggs i `src/sim/icons.ts` (`ICON`) och bilden i `src/ui/icons.ts` (enheter, byggnader, uppgraderingar) eller `src/ui/iconArt.ts` (resurser, värden, ordrar, knappar). Bygget stoppar om en bild saknas. Färger och byggstenar finns i `src/ui/iconKit.ts`.
+- **Emojis får stå kvar i koden** där de gör texterna läsbara: tabellen `EMOJI` i `src/ui/icons.ts` byter dem mot rätt ikon i gränssnittet, och tecknet ligger kvar dolt så att textjämförelser fungerar. Betyder samma emoji olika saker skrivs `ICON.namn` i stället. I `<option>` går det inte att visa bilder, så där används bara text. (Emojis i det här dokumentet betyder den ikon som visas i stället.)
+- Guld är en guldtacka: ett mynt såg ut som silver på iPhone.
+- Ikonerna i rutnätets knappar följer rutans storlek (35 % av den, 29 % på knappar med kostnad). Förut var de 14 px.
+- Låsta byggnader i menyn har ljusare ikon, så att den syns mot den mörka knappen.
 
 ### Åtgärdsfältet som rutnät (standard)
 Ägaren ville ha kommandona i ett rutnät längre ner på skärmen, och byggmenyn som i AoE2.

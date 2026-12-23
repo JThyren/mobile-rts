@@ -2,6 +2,7 @@
 // sker i main.ts (inmatningen), här finns bara knapparna och läget (vilket verktyg, vilket lag, går striden).
 
 import { UNIT_TYPES, BUILDING_TYPES, type BuildingKind, type UnitKind } from '../sim/defs';
+import { ICON } from '../sim/icons';
 import { BATTLE_UNITS, BATTLE_BUILDINGS, TERRAIN_PRESETS, applyPreset, type BattleSetup, type TerrainPreset } from '../sim/battle';
 
 export type LabTool = 'none' | 'raise' | 'lower' | 'flatten' | 'smooth' | 'trees' | 'erase' | 'build' | 'anchor';
@@ -225,7 +226,7 @@ export class BattleLab {
         this.changed();
       }, team.ai);
       button(opts, '📍 Flytta', () => this.setTool('anchor'), this.tool === 'anchor');
-      button(opts, '🗑️ Töm', () => {
+      button(opts, `${ICON.erase} Töm`, () => {
         team.units = {};
         this.changed();
       });

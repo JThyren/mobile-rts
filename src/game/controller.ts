@@ -12,6 +12,7 @@ import {
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind, type Age,
 } from '../sim/defs';
+import { ICON } from '../sim/icons';
 import type { Building, Command, Producer, Relic, ResourceNode, Unit, World } from '../sim/world';
 import { notify } from './notices';
 
@@ -34,8 +35,8 @@ export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' |
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
   tree: { icon: '🪓', label: 'Hugg' },
   berries: { icon: '🫐', label: 'Plocka' },
-  gold: { icon: '⛏️', label: 'Gräv guld' },
-  stone: { icon: '⛏️', label: 'Bryt sten' },
+  gold: { icon: ICON.goldMining, label: 'Gräv guld' },
+  stone: { icon: ICON.stoneMining, label: 'Bryt sten' },
 };
 
 export interface ContextInfo {
@@ -907,7 +908,7 @@ export class Controller {
       // Markerad produktionsbyggnad: samlingsplatsen sätts precis som en Gå-order.
       return this.rallyProducer() ? { kind: 'rally', icon: '🚩', label: 'Samling' } : null;
     }
-    if (this.armed === 'retreat') return { kind: 'move', icon: '🏃', label: 'Reträtt' };
+    if (this.armed === 'retreat') return { kind: 'move', icon: ICON.retreat, label: 'Reträtt' };
     if (this.armed === 'attackMove') return { kind: 'attackMove', icon: '🗡️', label: 'Anfall-gå' };
     const cx = window.innerWidth / 2;
     const cy = window.innerHeight / 2;

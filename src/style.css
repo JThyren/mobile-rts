@@ -298,6 +298,7 @@ body {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
   pointer-events: none !important;
 }
+.edge-arrow .ic { display: block; } /* snurrar runt sin egen mitt */
 
 /* --- Håll = anfall-gå: animation runt/ovanför fingret (tummen täcker det som ligger under) --- */
 .hold-fx,
@@ -494,6 +495,7 @@ body {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.action-btn .cost .ic { width: 1.08em; }
 .action-btn .badge:empty { display: none; }
 .action-btn .badge {
   position: absolute;
@@ -539,6 +541,7 @@ body {
   overflow: hidden;
   touch-action: none;
 }
+.queue-item .icon { font-size: 1.25em; }
 .queue-item .qbar {
   position: absolute;
   left: 0;
@@ -671,6 +674,7 @@ body {
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+.ungarrison { white-space: pre; } /* mellanslagen runt ikonerna ska synas trots flex */
 .ungarrison {
   display: flex;
   align-items: center;
@@ -968,7 +972,9 @@ body {
   border-radius: 9px;
   overflow: visible;
 }
-.overlay .action-bar.grid .action-btn .icon { font-size: 14px; }
+/* Ikonen följer rutans storlek; knappar med kostnad har mindre plats på höjden. */
+.overlay .action-bar.grid .action-btn .icon { font-size: calc(var(--cell, 56px) * 0.35); }
+.overlay .action-bar.grid .action-btn.has-cost .icon { font-size: calc(var(--cell, 56px) * 0.29); }
 .overlay .action-bar.grid .action-btn .label {
   font-size: 9.5px;
   margin-top: 1px;
@@ -1382,15 +1388,6 @@ body {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.info-main i {
-  width: 16px;
-  height: 16px;
-  border-radius: 8px;
-  background: #3a3226;
-  color: #fff;
-  font: 700 11px/16px system-ui, sans-serif;
-  text-align: center;
-}
 .info-kind { min-width: 30px; padding: 0 6px; opacity: 0.55; }
 .info-kind.on { opacity: 1; background: #ffe9b0; }
 .info-bars .up, .info-sheet .up { color: #2f7d32; }
@@ -1455,7 +1452,7 @@ body {
 .action-btn .eff {
   position: absolute;
   z-index: 1;
-  top: -8px;
+  top: -11px;
   left: -3px;
   padding: 0 4px;
   border-radius: 7px;

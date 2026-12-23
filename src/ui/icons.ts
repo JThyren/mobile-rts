@@ -1,34 +1,12 @@
-// Egna ikoner där det inte finns någon passande emoji. Tecknet (emoji eller ett tecken ur
-// src/sim/icons.ts) byts mot en tecknad bild överallt i gränssnittet. Texten finns kvar i ett dolt
-// span, så textContent är oförändrat – koden som jämför texter (kostnader, köer) fungerar som förut.
-// 🪙 byts mot en guldtacka (iPhone ritar ett silvermynt) och 🚧 mot en palissad (det finns ingen
-// emoji för en trämur).
+// Alla ikoner är egna teckningar (ägarens önskan): inga emojis och inga tecken ur typsnittet. Tecknet (ur
+// src/sim/icons.ts, eller en emoji ur EMOJI nedan) byts mot en tecknad bild överallt i gränssnittet. Texten
+// finns kvar i ett dolt span, så textContent är oförändrat – koden som jämför texter (kostnader, köer)
+// fungerar som förut. Här ligger enheternas, byggnadernas och uppgraderingarnas teckningar; resurser,
+// värden, ordrar och knappar ligger i iconArt.ts.
 
 import { ICON, type IconName } from '../sim/icons';
-
-// Färger: mörk kontur, trä, stål, guld, sten.
-const O = '#3a2614';
-const WOOD = '#b07a3e';
-const WOOD_D = '#7a4c22';
-const WOOD_L = '#d2a468';
-const STEEL = '#c6ced6';
-const STEEL_D = '#87929e';
-const STEEL_L = '#4a525c';
-const GOLD = '#e8b830';
-const GOLD_L = '#ffe27a';
-const GOLD_D = '#8a6410';
-const STONE = '#b5b0a6';
-const STONE_D = '#77726a';
-const RED = '#c0392b';
-const RED_D = '#7a1d14';
-
-const svg = (body: string, vb = '0 0 32 32') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${body}</svg>`;
-/** En linje med mörk kontur runt (två streck på varandra). */
-const bar = (d: string, color: string, w: number, ow = 1.4) =>
-  `<path d="${d}" fill="none" stroke="${O}" stroke-width="${w + ow * 2}" stroke-linecap="round" stroke-linejoin="round"/>` +
-  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const rot = (deg: number, body: string) => `<g transform="rotate(${deg} 16 16)">${body}</g>`;
-const f = (n: number) => +n.toFixed(2);
+import { ART } from './iconArt';
+import { GOLD, GOLD_D, GOLD_L, HORSE, O, RED, RED_D, STEEL, STEEL_D, STEEL_L, STONE, STONE_D, WOOD, WOOD_D, WOOD_L, bar, f, rot, svg, swordV } from './iconKit';
 
 // ---- Vapen ----
 
@@ -50,14 +28,6 @@ const roundShield = (cx: number, cy: number, r: number, fill: string, rim: strin
   `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${O}" stroke-width="1.3"/>` +
   `<circle cx="${cx}" cy="${cy}" r="${f(r * 0.7)}" fill="none" stroke="${rim}" stroke-width="1.2"/>` +
   `<circle cx="${cx}" cy="${cy}" r="${f(r * 0.26)}" fill="${STEEL}" stroke="${STEEL_L}" stroke-width="0.9"/>`;
-
-/** Svärd på höjden. */
-const swordV = () =>
-  `<path d="M16 1 L17.7 4 V19 H14.3 V4Z" fill="${STEEL}" stroke="${STEEL_L}" stroke-width="1"/>` +
-  `<path d="M16 3.5 V18" stroke="#fff" stroke-width="0.7" opacity="0.6"/>` +
-  `<rect x="10.5" y="18.6" width="11" height="2.4" rx="1" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.9"/>` +
-  `<rect x="14.9" y="21" width="2.2" height="6" fill="${WOOD_D}" stroke="${O}" stroke-width="0.8"/>` +
-  `<circle cx="16" cy="28.4" r="1.7" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.9"/>`;
 
 /** Trähjul med ekrar. */
 function wheel(cx: number, cy: number, r: number, spokes: number): string {
@@ -129,7 +99,6 @@ const RINGS = (line: string) =>
   `<circle cx="1.3" cy="1.3" r="0.85" fill="none" stroke="${line}" stroke-width="0.55"/></pattern>`;
 
 /** Hästhuvud från sidan med pansar (fjäll eller ringar) och en pannplåt i stål. */
-const HORSE = 'M22 4.5 L17 6.5 L11.5 10.5 L4.5 17.5 Q3 20 5 21.8 L7.8 23 Q10 23.3 11.5 21.8 L15.2 18.6 L17 21 L18.5 31 H31 L30.5 17 Q29.5 8.5 24 5.2Z';
 const barding = (fill: string, pattern: string) =>
   `<defs><clipPath id="c"><path d="${HORSE}"/></clipPath>${pattern}</defs>` +
   `<path d="M20.5 6 L21.8 0.8 L24.3 5.2Z" fill="${WOOD_D}" stroke="${O}" stroke-width="1" stroke-linejoin="round"/>` +
@@ -195,24 +164,16 @@ const stake = (x: number, top: number, fill: string) =>
   `<path d="M${x} 28 V${top + 5.5} L${f(x + 2.75)} ${top} L${f(x + 5.5)} ${top + 5.5} V28 Z" fill="${fill}" stroke="#4a2c10" stroke-width="1.1" stroke-linejoin="round"/>` +
   `<path d="M${f(x + 3.5)} ${top + 6.5} L${f(x + 5.5)} ${top + 5.5} V28 H${f(x + 3.5)} Z" fill="#7a4a1c" opacity="0.55"/>`;
 
-const PALISADE_SVG = svg(
-  stake(1.5, 2.5, '#b07a3e') + stake(7.5, 1, '#c08848') + stake(13.5, 2, '#b07a3e') + stake(19.5, 0.8, '#c08848') + stake(25.5, 3, '#b07a3e') +
-    `<g stroke="#4a2c10" stroke-width="1.1" fill="#8a5a28"><rect x="0.8" y="11.5" width="30.4" height="3.2" rx="1"/><rect x="0.8" y="20.5" width="30.4" height="3.2" rx="1"/></g>`,
-  '0 0 32 30',
-);
-
-/** Guldtacka snett ovanifrån: ljus ovansida, guldfärgad framsida, mörkare kortsida. */
-const BAR_SVG = svg(
-  `<path d="M8 6 L24 6 L29 18 L3 18 Z" fill="#e8b830" stroke="#8a6410" stroke-width="1.2" stroke-linejoin="round"/>` +
-    `<path d="M8 6 L24 6 L26 11 L6 11 Z" fill="#ffe27a"/>` +
-    `<path d="M3 18 L29 18 L29 21 L3 21 Z" fill="#b8860b" stroke="#8a6410" stroke-width="1.2" stroke-linejoin="round"/>` +
-    `<path d="M10 8 L17 8" stroke="#fff6c8" stroke-width="1.6" stroke-linecap="round"/>`,
-  '0 0 32 24',
-);
+/** Palissad: fem trästörar med två tvärslåar. */
+const PALISADE =
+  stake(1.5, 3.5, '#b07a3e') + stake(7.5, 2, '#c08848') + stake(13.5, 3, '#b07a3e') + stake(19.5, 1.8, '#c08848') + stake(25.5, 4, '#b07a3e') +
+  `<g stroke="#4a2c10" stroke-width="1.1" fill="#8a5a28"><rect x="0.8" y="12.5" width="30.4" height="3.2" rx="1"/><rect x="0.8" y="21.5" width="30.4" height="3.2" rx="1"/></g>`;
 
 // ---- Alla egna ikoner ----
 
 const DRAWN: Record<IconName, string> = {
+  ...ART,
+  palisade: PALISADE,
   spear: rot(40, spearV('leaf')),
   pikes: rot(-40, spearV('pike', 9)) + rot(40, spearV('pike', 9)),
   crossbow:
@@ -427,32 +388,38 @@ const DRAWN: Record<IconName, string> = {
 
 const svgUrl = (s: string) => `url("data:image/svg+xml;utf8,${encodeURIComponent(s)}")`;
 
-/** Tecknet som byts, klassen och bilden (bredd, höjd och lodrät förskjutning i em). */
-interface IconDef {
-  glyph: string;
-  cls: string;
-  url: string;
-  w: number;
-  h: number;
-  v: number;
-}
+/**
+ * Emojis och typsnittstecken som får stå i koden (de är läsbara där) och ikonen som visas i stället.
+ * Skriv nya ikoner som `ICON.namn`, eller lägg till emojin här. En emoji som saknas syns som emoji.
+ */
+const EMOJI: Record<string, IconName> = {
+  '🍖': 'food', '🪵': 'wood', '🪙': 'gold', '🪨': 'stone',
+  '❤️': 'health', '⚔️': 'attack', '🛡️': 'armor', '🎯': 'range', '⏱️': 'hourglass', '⏳': 'hourglass', '🏃': 'speed', '👁️': 'sight', '🎒': 'carry', '👥': 'population',
+  '🧑‍🌾': 'villager', '🐑': 'sheep', '🦌': 'deer', '🐗': 'boar', '🐎': 'scout', '🏹': 'archer',
+  '🏠': 'house', '🌾': 'farm', '⛪': 'monastery', '🏰': 'keep', '🏛️': 'townCenter', '🚧': 'palisade',
+  '🔥': 'aggressive', '⚓': 'standGround', '⚖️': 'stances',
+  '🔨': 'build', '⚒️': 'work', '🪓': 'axe', '⛏️': 'goldMining', '🫐': 'berries', '🔪': 'butcher', '🥾': 'move', '🗡️': 'attackMove', '🚩': 'rally', '📍': 'pin',
+  '🗑️': 'demolish', '🧽': 'erase', '✋': 'stop', '📥': 'dropOff', '🛖': 'shelter', '🔁': 'auto', '🔀': 'mixed', '💤': 'idle', '🎥': 'follow', '🧭': 'explore',
+  '🔒': 'lock', '🔓': 'unlock', '↩️': 'back', '⊘': 'deselect', '⇧': 'queue', '⬆': 'upgrade',
+  '🌱': 'sprout', '🌲': 'tree', '⛰️': 'raise', '🕳️': 'lower', '➖': 'flatten', '〰️': 'smooth',
+  '✕': 'close', '✓': 'check', '○': 'ring', '▶': 'play', '❚❚': 'pause', '⚙': 'gear', '⛶': 'fullscreen', '↺': 'reset', '🎲': 'dice', '🏁': 'newMatch', '🧪': 'test', '➤': 'pointer',
+  '🛠️': 'tools', '🔵': 'teamBlue', '🟣': 'teamPurple', '🤖': 'computer', '🎮': 'player', '✏️': 'edit',
+};
 
-const ICONS: IconDef[] = [
-  { glyph: '🪙', cls: 'gold-icon', url: svgUrl(BAR_SVG), w: 1.2, h: 0.95, v: -0.1 },
-  { glyph: '🚧', cls: 'palisade-icon', url: svgUrl(PALISADE_SVG), w: 1.1, h: 1.05, v: -0.15 },
-  ...(Object.keys(DRAWN) as IconName[]).map((k) => ({
-    glyph: ICON[k],
-    cls: `ic-${k}`,
-    url: svgUrl(svg(DRAWN[k])),
-    w: 1.2,
-    h: 1.2,
-    v: -0.22,
-  })),
-];
+/** Emojins variantväljare (U+FE0F) spelar ingen roll: med och utan ger samma ikon. */
+const VS = '\uFE0F';
+const NAME = new Map<string, IconName>([
+  ...(Object.keys(ICON) as IconName[]).map((k) => [ICON[k] as string, k] as const),
+  ...Object.entries(EMOJI).map(([k, v]) => [k.replaceAll(VS, ''), v] as const),
+]);
+/** Alla tecken som byts, längst först (🧑‍🌾 består av flera). Fångas, så att split ger både text och tecken. */
+const GLYPHS = new RegExp(`((?:${[...NAME.keys()].sort((a, b) => b.length - a.length).join('|')})${VS}?)`, 'u');
+const nameOf = (glyph: string): IconName | undefined => NAME.get(glyph.replaceAll(VS, ''));
 
-/** Bilden för ett tecken (för galleriet och tester). */
+/** Bilden för ett tecken som data-URL (samlingsplatsens bricka på kartan ritas på en canvas). */
 export function iconUrl(glyph: string): string | null {
-  return ICONS.find((i) => i.glyph === glyph)?.url ?? null;
+  const name = nameOf(glyph);
+  return name ? `data:image/svg+xml;utf8,${encodeURIComponent(svg(DRAWN[name], undefined, 128))}` : null;
 }
 
 const SKIP = `.ic, input, textarea, script, style, option`;
@@ -460,44 +427,31 @@ const SKIP = `.ic, input, textarea, script, style, option`;
 function injectStyle(): void {
   const style = document.createElement('style');
   style.textContent =
-    `.ic { display: inline-block; background-position: center; background-size: contain; background-repeat: no-repeat; }\n.ic > span { display: none; }\n` +
-    ICONS.map((i) => `.${i.cls} { width: ${i.w}em; height: ${i.h}em; vertical-align: ${i.v}em; background-image: ${i.url}; }`).join('\n');
+    `.ic { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.22em; background-position: center; background-size: contain; background-repeat: no-repeat; }\n.ic > span { display: none; }\n` +
+    (Object.keys(DRAWN) as IconName[]).map((k) => `.ic-${k} { background-image: ${svgUrl(svg(DRAWN[k]))}; }`).join('\n');
   document.head.appendChild(style);
 }
 
-const hasGlyph = (text: string) => ICONS.some((i) => text.includes(i.glyph));
+const hasGlyph = (text: string) => GLYPHS.test(text);
 
 /** Byt tecknen i en textnod mot ikonerna (om den inte redan sitter i en). */
 function wrapText(node: Text): void {
   const parent = node.parentElement;
-  if (!parent || parent.closest(SKIP)) return;
-  const text = node.data;
-  if (!hasGlyph(text)) return;
+  if (!parent || !hasGlyph(node.data) || parent.closest(SKIP)) return;
   const frag = document.createDocumentFragment();
-  let rest = text;
-  while (rest) {
-    // Nästa tecken som ska bytas (det som kommer först i texten).
-    let at = -1;
-    let icon = ICONS[0];
-    for (const i of ICONS) {
-      const k = rest.indexOf(i.glyph);
-      if (k >= 0 && (at < 0 || k < at)) {
-        at = k;
-        icon = i;
-      }
+  for (const part of node.data.split(GLYPHS)) {
+    if (!part) continue;
+    const name = nameOf(part);
+    if (!name) {
+      frag.appendChild(document.createTextNode(part));
+      continue;
     }
-    if (at < 0) {
-      frag.appendChild(document.createTextNode(rest));
-      break;
-    }
-    if (at > 0) frag.appendChild(document.createTextNode(rest.slice(0, at)));
     const el = document.createElement('span');
-    el.className = `ic ${icon.cls}`;
+    el.className = `ic ic-${name}`;
     const hidden = document.createElement('span');
-    hidden.textContent = icon.glyph;
+    hidden.textContent = part;
     el.appendChild(hidden);
     frag.appendChild(el);
-    rest = rest.slice(at + icon.glyph.length);
   }
   parent.replaceChild(frag, node);
 }

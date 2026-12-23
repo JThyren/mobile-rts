@@ -144,7 +144,7 @@ export const SETTINGS = [
     help: 'Ritas runt eller ovanför fingret så att tummen inte skymmer den.',
     options: [
       { value: 'lockon', label: 'Sikte (hörn som dras ihop)' },
-      { value: 'swords', label: '⚔️ ovanför fingret med stapel' },
+      { value: 'swords', label: 'Korsade svärd ovanför fingret med stapel' },
       { value: 'ring', label: 'Ring (stor, runt tummen)' },
     ],
   },
@@ -240,7 +240,7 @@ export const SETTINGS = [
       { value: 'grid', label: 'Rutnät längst ner (som AoE2)' },
       { value: 'row', label: 'Rad med menyer ovanför (gamla)' },
     ],
-    help: 'Rutnät: Ekonomi/Militär, hållning och samlingsplats byter innehållet i rutnätet. Tillbaka och växla Ekonomi ⇄ Militär sitter längst ner till höger.',
+    help: 'Rutnät: Ekonomi/Militär, hållning och samlingsplats byter innehållet i rutnätet. Tillbaka och växla mellan Ekonomi och Militär sitter längst ner till höger.',
   },
   {
     key: 'crossBarPlace', section: 'Visning', label: 'Åtgärdsfältets plats (korshårsläget)', type: 'select', default: 'left',

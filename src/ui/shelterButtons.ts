@@ -1,6 +1,7 @@
 // Ovanför varje eget skydd (stadshus, torn) med enheter inne: en knapp med antalet (och stadshusets pilar
 // per salva) för att släppa ut alla, plus ⚒️ för att skicka tillbaka dem till sina senaste arbeten.
 
+import { ICON } from '../sim/icons';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import type { World } from '../sim/world';
@@ -39,7 +40,7 @@ export class ShelterButtons {
       }
       // Stadshus och torn: antal pilar per salva.
       const arrows = w.tcArrows(sh.id);
-      const text = arrows > 0 ? `🛖 ${n} · 🏹 ${arrows} ⬆` : `🛖 ${n} ⬆`;
+      const text = arrows > 0 ? `🛖 ${n} · ${ICON.arrows} ${arrows} ${ICON.leave}` : `🛖 ${n} ${ICON.leave}`;
       if (g.outBtn.textContent !== text) g.outBtn.textContent = text;
       g.workBtn.style.display = w.shelterHasWork(sh.id) ? 'flex' : 'none';
       const cx = sh.tx + sh.size / 2;

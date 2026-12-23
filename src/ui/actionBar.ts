@@ -9,6 +9,7 @@ import {
   UNIT_TYPES, TECHS, TRAINS, RESEARCHES, TRADEABLES, TRADE_AMOUNT, AGE_INFO, AGE_UP_BUILDINGS, AGES, ageIndex, marketBuyPrice, marketSellPrice,
   type BuildingCategory, type BuildingKind, type Cost, type Stance, type Tradeable, type ResourceKind, type TechId, type UnitKind,
 } from '../sim/defs';
+import { ICON } from '../sim/icons';
 import type { World } from '../sim/world';
 import type { ActionMode, Controller } from '../game/controller';
 import { padRect, joyRect } from '../input/zones';
@@ -34,8 +35,8 @@ interface Slot {
 type Page = 'eco' | 'mil' | 'stance' | 'rally';
 
 const CATEGORY_LABEL: Record<BuildingCategory, { icon: string; label: string }> = {
-  eco: { icon: '🏠', label: 'Ekonomi' },
-  mil: { icon: '🛡️', label: 'Militär' },
+  eco: { icon: ICON.economy, label: 'Ekonomi' },
+  mil: { icon: ICON.military, label: 'Militär' },
 };
 
 const gridLayout = (): boolean => settings.actionLayout === 'grid';
@@ -252,35 +253,38 @@ export class ActionBar {
       const txt = lock ?? costText(BUILDING_TYPES[kind].cost) + (BUILDING_TYPES[kind].wall ? '/ruta' : '');
       if (cost && cost.textContent !== txt) cost.textContent = txt;
     }
+    let text: string;
     if (this.ctrl.ghost) {
       const g = this.ctrl.ghost;
       // Huset visar hur mycket befolkningsplats det ger.
       const name = BUILDING_TYPES[g.kind].name + (g.kind === 'house' ? ` (+${settings.housePop} 👥)` : g.kind === 'castle' ? ` (+${settings.castlePop} 👥)` : '');
-      if (g.missingReq) this.summary.textContent = `${name}: ${g.missingReq.toLowerCase()}`;
-      else if (!g.affordable) this.summary.textContent = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
-      else if (g.unexplored) this.summary.textContent = `${name}: outforskad mark – spana dit först`;
+      if (g.missingReq) text = `${name}: ${g.missingReq.toLowerCase()}`;
+      else if (!g.affordable) text = `${name}: saknar ${costText(missing(stock, BUILDING_TYPES[g.kind].cost))}`;
+      else if (g.unexplored) text = `${name}: outforskad mark – spana dit först`;
       else if (BUILDING_TYPES[g.kind].wall) {
         // Mur: två tryck (start och slut). Visar hur många rutor och vad de kostar.
         const plan = this.ctrl.wallPlan();
         const n = plan?.count ?? 0;
-        this.summary.textContent = !g.wallStart
+        text = !g.wallStart
           ? `${name}: tryck där muren börjar`
           : `${name}: tryck där den slutar · ${n} ${n === 1 ? 'ruta' : 'rutor'} · ${costText(plan?.cost ?? {})}` +
             (plan && plan.count < plan.total ? ` · ${plan.total - plan.count} går inte` : '');
       } else if (BUILDING_TYPES[g.kind].gate) {
         // Port: ställs på en egen mur (ersätter murbiten) eller på fri mark.
         const onWall = !!this.ctrl.world_().ownWallAt(g.tx, g.tz);
-        this.summary.textContent = `${name}: ${onWall ? 'på muren – ersätter murbiten' : 'ställ den i en mur'}${direct ? ', tryck där den ska stå' : ''}`;
-      } else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
+        text = `${name}: ${onWall ? 'på muren – ersätter murbiten' : 'ställ den i en mur'}${direct ? ', tryck där den ska stå' : ''}`;
+      } else text = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
     } else if (this.deleteArmedAt >= 0) {
-      this.summary.textContent = 'Tryck 🗑️ igen för att riva';
+      text = 'Tryck 🗑️ igen för att riva';
     } else if (this.ctrl.armed) {
       const what = this.ctrl.armed === 'retreat' ? 'Reträtt' : 'Anfall-gå';
-      this.summary.textContent = direct ? `${what}: tryck på kartan` : `${what}: sikta och tryck`;
+      text = direct ? `${what}: tryck på kartan` : `${what}: sikta och tryck`;
     } else {
-      this.summary.textContent = s;
+      text = s;
     }
-    this.summary.style.display = this.summary.textContent ? 'block' : 'none';
+    // Skrivs bara när den ändras: annars byggs ikonerna i texten om varje bildruta.
+    if (this.summary.textContent !== text) this.summary.textContent = text;
+    this.summary.style.display = text ? 'block' : 'none';
   }
 
   /** Byter sida i rutnätet (null = grundknapparna). */
@@ -337,8 +341,8 @@ export class ActionBar {
     switch (this.mode) {
       case 'villager':
         return [
-          grid ? { icon: '🏠', label: 'Ekonomi', action: () => this.setPage('eco') } : { icon: '🏠', label: 'Ekonomi', category: 'eco' },
-          grid ? { icon: '🛡️', label: 'Militär', action: () => this.setPage('mil') } : { icon: '🛡️', label: 'Militär', category: 'mil' },
+          grid ? { icon: ICON.economy, label: 'Ekonomi', action: () => this.setPage('eco') } : { icon: ICON.economy, label: 'Ekonomi', category: 'eco' },
+          grid ? { icon: ICON.military, label: 'Militär', action: () => this.setPage('mil') } : { icon: ICON.military, label: 'Militär', category: 'mil' },
           this.ctrl.villagersSeekingShelter()
             ? { id: 'backToWork', icon: '⚒️', label: 'Tillbaka till arbete', action: () => this.ctrl.backToWork() }
             : { id: 'shelter', icon: '🛖', label: 'Skydd', action: () => this.ctrl.seekShelter() },
@@ -401,7 +405,7 @@ export class ActionBar {
           if (this.ctrl.world_().shelterHasWork(p.id)) {
             out.push({ id: 'backToWork', icon: '⚒️', label: 'Tillbaka till arbete', action: () => this.ctrl.ungarrisonToWork(p.id) });
           }
-          out.push({ id: 'ungarrison', icon: '⬆️', label: 'Släpp ut', action: () => this.ctrl.ungarrison(p.id) });
+          out.push({ id: 'ungarrison', icon: ICON.leave, label: 'Släpp ut', action: () => this.ctrl.ungarrison(p.id) });
         }
         if (p?.kind === 'townCenter' && p.done) {
           out.push({ id: 'auto', icon: '🔁', label: 'Auto', action: () => this.ctrl.toggleAuto() });
@@ -506,7 +510,8 @@ export class ActionBar {
           b.classList.toggle('done', done);
           b.classList.toggle('locked', !!lock);
           b.classList.toggle('poor', !done && !queued && !lock && !canAfford(stock, TECHS[id].cost));
-          if (badge) badge.textContent = done ? '✓' : queued ? '⏳' : '';
+          const mark = done ? '✓' : queued ? '⏳' : '';
+          if (badge && badge.textContent !== mark) badge.textContent = mark;
           const txt = done ? 'klar' : lock ?? costText(TECHS[id].cost);
           if (cost && cost.textContent !== txt) cost.textContent = txt;
         } else if (kind === 'sell' || kind === 'buy') {

@@ -7,6 +7,7 @@ import { settings } from '../settings';
 import { RESOURCES, MANUAL_RALLY_COLOR, type ResourceKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
 import type { Producer, World } from '../sim/world';
+import { iconUrl } from '../ui/icons';
 import { PALETTE } from './palette';
 
 const PLAYER = 0;
@@ -29,7 +30,7 @@ interface LineObj {
 
 const textures = new Map<string, THREE.Texture>();
 
-/** Ikon (emoji) på en rund bricka i resursens färg. */
+/** Ikon på en rund bricka i resursens färg. */
 function iconTexture(icon: string, color: number): THREE.Texture {
   const k = `${icon}|${color}`;
   let t = textures.get(k);
@@ -44,12 +45,18 @@ function iconTexture(icon: string, color: number): THREE.Texture {
   g.lineWidth = 10;
   g.strokeStyle = `#${color.toString(16).padStart(6, '0')}`;
   g.stroke();
-  g.font = '64px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(icon, 64, 70);
-  t = new THREE.CanvasTexture(c);
+  const tex = (t = new THREE.CanvasTexture(c));
   t.colorSpace = THREE.SRGBColorSpace;
+  // Teckningen läses in i bakgrunden; brickan syns tom tills den är klar (någon bildruta).
+  const url = iconUrl(icon);
+  if (url) {
+    const img = new Image();
+    img.onload = () => {
+      g.drawImage(img, 26, 26, 76, 76);
+      tex.needsUpdate = true;
+    };
+    img.src = url;
+  }
   textures.set(k, t);
   return t;
 }

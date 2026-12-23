@@ -11,6 +11,7 @@ import {
   TOWN_CENTER_GARRISON, TOWN_CENTER_SIGHT, TRAINS, UNIT_TYPES, isAnimal, unitStats,
   type BuildingKind, type ProducerKind, type TechId, type UnitKind,
 } from '../sim/defs';
+import { ICON } from '../sim/icons';
 import { ageName, bonusAgainst, duel, kindsOfClass, techEffects, techsFor } from '../sim/unitInfo';
 import type { Unit, World } from '../sim/world';
 import { PLAYER, type Controller, type InfoTopic } from '../game/controller';
@@ -180,7 +181,7 @@ export class InfoPanel {
     if (n) parts.push(`⬆${n}`);
     // De egna står redan i markeringstexten ovanför; fiendens namn behövs här.
     const name = owner === PLAYER ? d.icon : `${d.icon} ${d.name}`;
-    return `<div class="info-bar ${teamClass(owner)}">${chips}<button class="info-main" data-act="${act}">${chips ? '' : `<span>${name}</span>`}${parts.map((p) => `<span>${p}</span>`).join('')}<i>ℹ</i></button></div>`;
+    return `<div class="info-bar ${teamClass(owner)}">${chips}<button class="info-main" data-act="${act}">${chips ? '' : `<span>${name}</span>`}${parts.map((p) => `<span>${p}</span>`).join('')}${ICON.info}</button></div>`;
   }
 
   /** Skada, rustning och räckvidd som korta delar. */
@@ -215,7 +216,7 @@ export class InfoPanel {
     if (a) parts.push(`⚔️${plus(a.damage, a.damage + a.upDamage)}`, `🎯${plus(a.range, a.range + a.upRange)}`);
     const what = owner !== PLAYER ? '' : RESEARCHES[kind]?.length ? 'Uppgraderingar' : TRAINS[kind]?.length ? 'Enheter' : 'Info';
     if (what) parts.push(what);
-    return `<div class="info-bar ${teamClass(owner)}"><button class="info-main" data-act="${act}"><span>${d.icon}${owner === PLAYER ? '' : ` ${d.name}`}</span>${parts.map((p) => `<span>${p}</span>`).join('')}<i>ℹ</i></button></div>`;
+    return `<div class="info-bar ${teamClass(owner)}"><button class="info-main" data-act="${act}"><span>${d.icon}${owner === PLAYER ? '' : ` ${d.name}`}</span>${parts.map((p) => `<span>${p}</span>`).join('')}${ICON.info}</button></div>`;
   }
 
   // ---------- Infobladet ----------
@@ -244,7 +245,7 @@ export class InfoPanel {
   }
 
   private frame(owner: number, title: string, sub: string, body: string): string {
-    const back = this.stack.length ? '<button class="info-nav" data-act="back">‹</button>' : '';
+    const back = this.stack.length ? `<button class="info-nav" data-act="back">${ICON.back}</button>` : '';
     return `<div class="info-head ${teamClass(owner)}">${back}<div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div><button class="info-nav" data-act="close">✕</button></div><div class="info-body">${body}</div>`;
   }
 
@@ -377,7 +378,7 @@ export class InfoPanel {
     const a = w.arrowInfo(owner, kind);
     if (a) {
       body += section('Pilar', row('⚔️ Skada per pil', plusSum(a.damage, a.damage + a.upDamage)) + row('🎯 Räckvidd', plusSum(a.range, a.range + a.upRange)) +
-        row('🏹 Pilar per salva', `${a.base ? `${a.base} + ` : ''}en per villager inne, högst ${a.max}`) + row('⏱️ Skjuter var', `${num(a.reload)} s`));
+        row(`${ICON.arrows} Pilar per salva`, `${a.base ? `${a.base} + ` : ''}en per villager inne, högst ${a.max}`) + row('⏱️ Skjuter var', `${num(a.reload)} s`));
     }
     let facts = '';
     const pop = kind === 'house' ? w.popTuning.house : kind === 'townCenter' ? w.popTuning.townCenter : kind === 'castle' ? w.popTuning.castle : 0;

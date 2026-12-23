@@ -1,5 +1,6 @@
 // Korshår, FPS, versions-id, tumzoner och vridskylt.
 
+import { ICON } from '../sim/icons';
 import { settings } from '../settings';
 import { joyRect, padRect, type Rect } from '../input/zones';
 
@@ -36,7 +37,7 @@ export class Hud {
 
     const rotate = document.createElement('div');
     rotate.className = 'rotate-hint';
-    rotate.innerHTML = '<div>⟳</div><p>Vrid telefonen till liggande läge</p>';
+    rotate.innerHTML = `<div>${ICON.rotate}</div><p>Vrid telefonen till liggande läge</p>`;
     host.appendChild(rotate);
   }
 
