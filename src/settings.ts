@@ -24,6 +24,15 @@ export const SETTINGS = [
   { key: 'thumbPanZone', section: 'Styrsystem', label: 'Panorera med höger tumme: ytans bredd', type: 'range', min: 0, max: 0.5, step: 0.01, default: 0.33, help: 'Som Google Maps: dra ett finger i högra delen av skärmen så följer kartan fingret. Andel av skärmens bredd från höger kant (0 = av, då ritar ett finger box överallt). Tryck i ytan markerar och ger order som vanligt. Box dras i resten av skärmen.' },
   { key: 'thumbPanGain', section: 'Styrsystem', label: 'Panorera med höger tumme: förstärkning', type: 'range', min: 1, max: 5, step: 0.1, default: 2, unit: '×', help: 'Kameran flyttas så här många gånger längre än tummen. 1 = kartan följer tummen exakt.' },
   { key: 'panGain', section: 'Styrsystem', label: 'Panorering: förstärkning', type: 'range', min: 1, max: 6, step: 0.1, default: 2.5, unit: '×', help: 'Kameran flyttas så här många gånger längre än fingret. 1 = kartan följer fingret exakt.' },
+  {
+    key: 'panDirection', section: 'Styrsystem', label: 'Panorering: riktning', type: 'select', default: 'map',
+    options: [
+      { value: 'map', label: 'Dra kartan (som Google Maps)' },
+      { value: 'camera', label: 'Omvänd: tummen upp = kameran upp' },
+      { value: 'cameraY', label: 'Omvänd bara upp och ner' },
+    ],
+    help: 'Dra kartan: kartan följer tummen, så kameran åker åt andra hållet. Omvänd: kameran åker dit du drar. Gäller höger tumme och två fingrar, även när kartan glider efteråt. Joysticken och kantscroll påverkas inte.',
+  },
   { key: 'panInertia', section: 'Styrsystem', label: 'Kartan glider efter panorering', type: 'toggle', default: true, help: 'Direkt-läget. Ett tryck när kartan glider bromsar bara.' },
   { key: 'glideMinSpeed', section: 'Styrsystem', label: 'Glidning: minsta snärt', type: 'range', min: 0, max: 2500, step: 50, default: 800, unit: 'px/s', help: 'Fingret måste röra sig minst så här snabbt när det lyfts för att kartan ska glida. Lugna justeringar (t.ex. centrera över stadshuset) stannar exakt där du släpper.' },
   { key: 'glideStrength', section: 'Styrsystem', label: 'Glidning: styrka', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.7, unit: '×', help: 'Glidningens starthastighet jämfört med hur fort kartan rörde sig när fingret lyftes.' },
@@ -336,7 +345,7 @@ const C = ['crosshair'];
 const J = ['crosshair', 'joystick'];
 const DEJ = ['direct', 'edge', 'joystick'];
 export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
-  directBoxGain: DEJ, thumbPanZone: DP, thumbPanGain: DP, panGain: D, panInertia: DP, glideMinSpeed: DP, glideStrength: DP, glideMaxSpeed: DP, panFriction: DP, panAnchorSlop: D,
+  directBoxGain: DEJ, thumbPanZone: DP, thumbPanGain: DP, panGain: D, panDirection: DP, panInertia: DP, glideMinSpeed: DP, glideStrength: DP, glideMaxSpeed: DP, panFriction: DP, panAnchorSlop: D,
   ghostOffset: DEJ, edgeGhost: DEJ, holdAttack: DEJ, crossHoldAttack: [...C, ...P],
   edgeWidth: E, edgeDelay: E, edgeSpeed: E, edgeRamp: E, edgeDir: E, edgeCorner: E,
   camMode: J, camMaxSpeed: J, camCurve: J, camSmoothing: J,
@@ -429,6 +438,14 @@ export const crossPanScheme = (): boolean => settings.controlScheme === 'crosspa
 export const directScheme = (): boolean => !crosshairScheme();
 /** Joystick med fri box: direkta tryck och box där tummen är, kameran med joysticken nere till höger. */
 export const joystickScheme = (): boolean => settings.controlScheme === 'joystick';
+/** Panoreringens riktning i sidled och upp/ner: 1 = kartan följer fingret, -1 = kameran följer fingret. */
+export const panSignX = (): number => (settings.panDirection === 'camera' ? -1 : 1);
+export const panSignZ = (): number => (settings.panDirection === 'map' ? 1 : -1);
+/**
+ * Omvänd riktning mäts mitt på skärmen, så att rakt upp blir rakt upp var tummen än är (perspektivet
+ * drar annars snett vid kanterna). När kartan dras ska den följa fingret exakt, och då mäts det vid fingret.
+ */
+export const panShiftX = (x: number): number => (settings.panDirection === 'map' ? 0 : window.innerWidth / 2 - x);
 /** Bara Två fingrar panorerar med två fingrar. */
 export const twoFingerPan = (): boolean => settings.controlScheme === 'direct';
 /** Kantscroll-styrsystemet: kameran styrs vid kanten, två fingrar panorerar inte. */

@@ -2,7 +2,7 @@
 // Får sina beröringar från inmatningsroutern (bara sådana som börjar i panoreringsytan till höger).
 // Dra = kartan följer tummen (förstärkt), snärt = glidning, snabbt tryck = onTap (som joystickytans tryck).
 
-import { settings } from '../settings';
+import { settings, panShiftX, panSignX, panSignZ } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import { TAP_MAX_MOVE_PX, tapMaxSeconds } from './zones';
 import * as THREE from 'three';
@@ -61,9 +61,10 @@ export class ThumbPan {
     if (this.hist.length > 24) this.hist.shift();
     if (this.engaged) {
       // Markpunkterna under tummens förra och nuvarande läge = rörelsen 1:1, sedan förstärkning.
-      const a = this.rig.screenToGround(this.lastX, this.lastY, this.a);
-      const b = this.rig.screenToGround(e.clientX, e.clientY, this.b);
-      if (a && b) this.rig.panBy((a.x - b.x) * settings.thumbPanGain, (a.z - b.z) * settings.thumbPanGain);
+      const sx = panShiftX(this.lastX);
+      const a = this.rig.screenToGround(this.lastX + sx, this.lastY, this.a);
+      const b = this.rig.screenToGround(e.clientX + sx, e.clientY, this.b);
+      if (a && b) this.rig.panBy((a.x - b.x) * settings.thumbPanGain * panSignX(), (a.z - b.z) * settings.thumbPanGain * panSignZ());
     }
     this.lastX = e.clientX;
     this.lastY = e.clientY;
@@ -107,12 +108,13 @@ export class ThumbPan {
     const vx = (last.x - old.x) / span;
     const vy = (last.y - old.y) / span;
     if (Math.hypot(vx, vy) < settings.glideMinSpeed) return null;
-    const a = this.rig.screenToGround(last.x, last.y, this.a);
-    const b = this.rig.screenToGround(last.x + vx * 0.1, last.y + vy * 0.1, this.b);
+    const sx = panShiftX(last.x);
+    const a = this.rig.screenToGround(last.x + sx, last.y, this.a);
+    const b = this.rig.screenToGround(last.x + sx + vx * 0.1, last.y + vy * 0.1, this.b);
     if (!a || !b) return null;
     const k = (settings.thumbPanGain / 0.1) * settings.glideStrength;
-    let x = (a.x - b.x) * k;
-    let z = (a.z - b.z) * k;
+    let x = (a.x - b.x) * k * panSignX();
+    let z = (a.z - b.z) * k * panSignZ();
     const speed = Math.hypot(x, z);
     if (speed > settings.glideMaxSpeed) {
       x *= settings.glideMaxSpeed / speed;

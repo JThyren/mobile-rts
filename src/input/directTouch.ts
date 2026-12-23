@@ -9,7 +9,7 @@
 // - ett tryck när kartan glider bromsar bara
 
 import * as THREE from 'three';
-import { settings, edgeScheme, twoFingerPan } from '../settings';
+import { settings, edgeScheme, twoFingerPan, panShiftX, panSignX, panSignZ } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect } from './zones';
@@ -390,13 +390,14 @@ export class DirectTouch {
     const weight = 1 / driving;
 
     // Markpunkterna under fingrets förra och nuvarande läge (samma kamera) = rörelsen 1:1.
-    const a = this.rig.screenToGround(f.panX, f.panY, this.tmp);
-    const b = this.rig.screenToGround(f.x, f.y, this.tmp2);
+    const shift = panShiftX(f.panX);
+    const a = this.rig.screenToGround(f.panX + shift, f.panY, this.tmp);
+    const b = this.rig.screenToGround(f.x + shift, f.y, this.tmp2);
     f.panX = f.x;
     f.panY = f.y;
     if (!a || !b) return;
     const gain = (this.thumbPan ? settings.thumbPanGain : settings.panGain) * weight;
-    this.rig.panBy((a.x - b.x) * gain, (a.z - b.z) * gain);
+    this.rig.panBy((a.x - b.x) * gain * panSignX(), (a.z - b.z) * gain * panSignZ());
   }
 
   /**
@@ -423,8 +424,9 @@ export class DirectTouch {
       const vx = (last.x - old.x) / span;
       const vy = (last.y - old.y) / span;
       // Skärmhastighet → markhastighet vid fingret (samma kamera), med panoreringens förstärkning.
-      const a = this.rig.screenToGround(last.x, last.y, this.tmp);
-      const b = this.rig.screenToGround(last.x + vx * 0.1, last.y + vy * 0.1, this.tmp2);
+      const shift = panShiftX(last.x);
+      const a = this.rig.screenToGround(last.x + shift, last.y, this.tmp);
+      const b = this.rig.screenToGround(last.x + shift + vx * 0.1, last.y + vy * 0.1, this.tmp2);
       if (!a || !b) continue;
       sx += ((a.x - b.x) / 0.1) * (this.thumbPan ? settings.thumbPanGain : settings.panGain);
       sz += ((a.z - b.z) / 0.1) * (this.thumbPan ? settings.thumbPanGain : settings.panGain);
@@ -432,8 +434,8 @@ export class DirectTouch {
       n++;
     }
     if (n === 0 || sumPx / n < settings.glideMinSpeed) return null;
-    let x = (sx / n) * settings.glideStrength;
-    let z = (sz / n) * settings.glideStrength;
+    let x = (sx / n) * settings.glideStrength * panSignX();
+    let z = (sz / n) * settings.glideStrength * panSignZ();
     const speed = Math.hypot(x, z);
     if (speed > settings.glideMaxSpeed) {
       x *= settings.glideMaxSpeed / speed;
