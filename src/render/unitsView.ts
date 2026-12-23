@@ -1158,11 +1158,10 @@ function createRelicModel(glow: boolean): THREE.Group {
  * Synlig relik-indikator på klostrets klocktorn: gyllene vimpel med röd ädelsten och ett pulserande
  * gyllene sken. Dold när klostret inte har någon relik.
  */
-function createMonasteryRelicIndicator(age: Age): THREE.Group {
-  const sc = age === 'castle' || age === 'imperial' ? 1.1 : age === 'feudal' ? 1.05 : 1;
+function createMonasteryRelicIndicator(): THREE.Group {
   const g = new THREE.Group();
-  // Klocktornets spira i buildMonastery ligger vid (-0.78, FOOT + 2.65, 0.55) före epokskalan.
-  g.position.set(-0.78 * sc, FOOT + 2.65 * sc, 0.55 * sc);
+  // Klocktornets spira i buildMonastery ligger vid (-0.78, FOOT + 2.65, 0.55).
+  g.position.set(-0.78, FOOT + 2.65, 0.55);
   g.visible = false;
 
   const pole = new THREE.Mesh(GEO.relicFlagPole, MAT.relicFlag);
@@ -1215,7 +1214,7 @@ function createBuildingObj(b: Building, age: Age, mask = 0): BuildingObj {
   const soil = (body.getObjectByName('soil') as THREE.Mesh | undefined) ?? undefined;
   let relicIndicator: THREE.Group | undefined;
   if (b.kind === 'monastery') {
-    relicIndicator = createMonasteryRelicIndicator(age);
+    relicIndicator = createMonasteryRelicIndicator();
     root.add(relicIndicator);
   }
   return { root, body, roofs, spinners, bar, crops, soil, relicIndicator, age, mask, ...(doors.length ? { doors, gateBar } : {}) };
@@ -1513,8 +1512,8 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
   const base = new Kit();
   foundation(base, s);
   const k = new Kit(base.g);
-  // Senare epoker: lite större byggnader (som i AoE2).
-  const sc = (MODEL_SCALE[kind] ?? 1) * (age === 'castle' || age === 'imperial' ? 1.1 : age === 'feudal' ? 1.05 : 1);
+  // Samma storlek i alla epoker (ägarens önskan): bara utseendet byts.
+  const sc = MODEL_SCALE[kind] ?? 1;
   k.g.scale.setScalar(sc);
   k.g.position.y = FOOT - FOOT * sc; // skalan ska inte lyfta byggnaden från foten
   switch (kind) {
@@ -1552,7 +1551,7 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
       buildSiegeWorkshop(k, team, age);
       break;
     default:
-      buildGeneric(k, kind, team, age);
+      buildGeneric(k, kind, team);
   }
   applyAgeStyle(base, kind, team, age);
   return base.g;
@@ -1563,7 +1562,7 @@ function buildBuildingModel(kind: BuildingKind, owner: number, age: Age = 'dark'
 /**
  * Borg (4×4, som AoE2:s borg i siluetten): ringmur med tinnar, fyra runda hörntorn med bred fot, porthus med
  * fällgaller mot kameran och en hög kärna med hörntorn på taket och en stor fana. Lagfärg på kärnans tak och
- * på fanorna. Imperietiden: ljusare sten, koniska tak med guldknopp på hörntornen, högre spira och guldkanter.
+ * på fanorna. Imperietiden: ljusare sten, koniska tak med guldknopp på hörntornen och guldkanter (samma storlek).
  * Geometrin slås ihop per färg och tagg (få ritanrop trots alla tinnar).
  */
 function buildCastle(team: number, age: Age): THREE.Group {
@@ -1632,7 +1631,7 @@ function buildCastle(team: number, age: Age): THREE.Group {
   }
 
   // --- Runda hörntorn: bred fot, utkragad krona med tinnar ---
-  const towerTop = y + (imp ? 2.15 : 2.0);
+  const towerTop = y + 2.1;
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const x = sx * R;
     const z = sz * R;
@@ -1682,7 +1681,7 @@ function buildCastle(team: number, age: Age): THREE.Group {
   // --- Kärnan: högt fyrkantigt torn bakom porten, med hörntorn och tak i lagfärg ---
   const kz = -0.22;
   const K = 0.8;
-  const kTop = y + (imp ? 2.95 : 2.7);
+  const kTop = y + 2.8;
   box(2 * K + 0.16, 0.35, 2 * K + 0.16, dark, 0, y, kz);
   box(2 * K, kTop - y, 2 * K, stone, 0, y, kz);
   // Strävpelare mitt på sidorna.
@@ -1704,7 +1703,7 @@ function buildCastle(team: number, age: Age): THREE.Group {
     cyl(0.24, 0.24, 0.08, 8, dark, x, kTop + 0.4, z);
     put(new THREE.ConeGeometry(0.25, imp ? 0.55 : 0.4, 8), team, x, kTop + 0.48 + (imp ? 0.275 : 0.2), z, 'roof');
   }
-  const roofH = imp ? 1.15 : 0.6;
+  const roofH = 0.85;
   pyramid(K - 0.12, roofH, team, 0, kTop, kz);
   if (imp) put(new THREE.OctahedronGeometry(0.1, 0), C.gold, 0, kTop + roofH, kz, 'roof');
   // Den stora fanan högst upp.
@@ -1950,7 +1949,7 @@ function applyAgeStyle(base: Kit, kind: BuildingKind, team: number, age: Age): v
 /** Epokens flagga på en stång: vimpel i feodaltiden, fana med guldkant i borgtiden (inget i mörka tiden). */
 function ageFlag(k: Kit, team: number, a: number, px: number, top: number, pz: number): void {
   if (a === 0) return;
-  const poleH = a >= 2 ? 0.85 : 0.5;
+  const poleH = 0.7;
   k.box(0.045, poleH, 0.045, C.woodDark, px, top - 0.08, pz, 'roof');
   if (a >= 2) {
     k.box(0.42, 0.28, 0.03, team, px + 0.22, top + poleH - 0.38, pz, 'roof');
@@ -2107,14 +2106,12 @@ const STYLES: Partial<Record<BuildingKind, Style>> = {
   archery: { wallH: 0.8, roof: 'gable', wall: PALETTE.wood, roofH: 0.75 },
   stable: { wallH: 0.7, roof: 'gable', wall: PALETTE.woodDark, roofH: 0.7 },
   blacksmith: { wallH: 0.75, roof: 'gable', wall: PALETTE.stoneLight, roofH: 0.55 },
-  tower: { wallH: 2.1, roof: 'pyramid', wall: PALETTE.stoneLight, roofH: 0.7 },
+  tower: { wallH: 2.4, roof: 'pyramid', wall: PALETTE.stoneLight, roofH: 0.7 },
 };
 
-function buildGeneric(k: Kit, kind: BuildingKind, team: number, age: Age = 'dark'): void {
+function buildGeneric(k: Kit, kind: BuildingKind, team: number): void {
   const s = BUILDING_TYPES[kind].size;
-  const st0 = STYLES[kind] ?? { wallH: 0.7, roof: 'gable', wall: PALETTE.wood, roofH: 0.6 };
-  // Senare epoker: högre väggar, så att stenen/korsvirket syns under taket.
-  const st = { ...st0, wallH: st0.wallH * (ageIndex(age) >= 2 ? 1.35 : ageIndex(age) === 1 ? 1.15 : 1) };
+  const st = STYLES[kind] ?? { wallH: 0.7, roof: 'gable', wall: PALETTE.wood, roofH: 0.6 };
   const inset = s === 1 ? 0.2 : 0.35;
   const w = s - inset * 2;
   k.box(w, st.wallH, w, st.wall, 0, FOOT, 0, 'wall');
@@ -2152,7 +2149,7 @@ function trainingDummy(k: Kit, team: number, x: number, z: number): void {
 function buildBarracks(k: Kit, team: number, age: Age): void {
   const a = ageIndex(age);
   const y = FOOT;
-  const wallH = [0.8, 0.9, 1.0, 1.0][a];
+  const wallH = 0.9;
   const hx = 0.15;
   const hz = -0.72;
   const hw = 2.4;
@@ -2174,7 +2171,7 @@ function buildBarracks(k: Kit, team: number, age: Age): void {
   const tx = -0.95;
   const tz = 0.5;
   const tw = 0.72;
-  const th = wallH + 1.0;
+  const th = wallH + (a >= 2 ? 0.88 : 1.0); // tinnarna ryms i samma höjd
   agePlinth(k, a, tw, tw, tx, tz);
   k.box(tw, th, tw, C.wood, tx, y, tz, 'wall');
   k.box(0.16, 0.24, 0.04, 0x3b2a1c, tx, y + th - 0.5, tz + tw / 2 + 0.01, 'wall'); // skottglugg
@@ -2250,7 +2247,7 @@ function buildArcheryRange(k: Kit, team: number, age: Age): void {
   k.g.add(shed);
   const s = new Kit(shed);
   const len = 2.5;
-  const wallH = [0.85, 0.95, 1.05, 1.05][a];
+  const wallH = 0.95;
   agePlinth(s, a, len, 0.12, 0, -0.42);
   s.box(len, wallH, 0.12, C.wood, 0, y, -0.42, 'wall');
   for (const x of [-len / 2, len / 2]) s.box(0.1, wallH * 0.8, 0.85, C.wood, x, y, -0.05, 'wall');
@@ -2292,7 +2289,7 @@ function buildStable(k: Kit, team: number, age: Age): void {
   const bz = -0.35;
   const bw = 1.55;
   const bd = 2.0;
-  const wallH = [0.75, 0.85, 0.95, 0.95][a];
+  const wallH = 0.85;
   agePlinth(k, a, bw, bd, bx, bz);
   k.box(bw, wallH, bd, C.wood, bx, y, bz, 'wall');
   // Bjälkar i hörnen (mörkt trä, mörk sten i borgtiden).
@@ -2348,7 +2345,7 @@ function buildSiegeWorkshop(k: Kit, team: number, age: Age): void {
   const hz = -0.75;
   const hw = 2.4;
   const hd = 1.5;
-  const postH = [1.3, 1.4, 1.5, 1.5][a];
+  const postH = 1.4;
   agePlinth(k, a, hw, 0.14, hx, hz - hd / 2);
   // Bakvägg av plank och stolpar runt hallen; framsidan är öppen.
   k.box(hw, postH, 0.12, C.wood, hx, y, hz - hd / 2, 'wall');

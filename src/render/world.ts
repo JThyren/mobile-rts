@@ -341,8 +341,9 @@ export function buildTownCenter(owner: number, age: Age, track: <T extends { dis
   const opening = 0x3b2a1c;
   const skirtColor = [0xd3b062, 0x8b5e3c, 0xb5583b, 0x9c4632][a]; // halm, spån, tegel, mörkt tegel
   const wallColor = [PALETTE.wood, plaster, stone, stoneImp][a];
-  const floor = [0.18, 0.28, 0.36, 0.4][a];
-  const postH = [1.0, 1.05, 1.15, 1.25][a];
+  // Samma stomme och höjd i alla epoker (ägarens önskan): bara material och form på detaljerna byts.
+  const floor = 0.28;
+  const postH = 1.05;
   const eave = floor + postH;
   const P = 1.72; // verandans stolpar
   const core = 1.1; // kärnans halvbredd
@@ -402,7 +403,7 @@ export function buildTownCenter(owner: number, age: Age, track: <T extends { dis
   });
 
   // --- Kärnan ---
-  const coreTop = [2.25, 1.95, 2.35, 2.55][a];
+  const coreTop = [2.5, 1.95, 2.1, 2.1][a]; // taken är olika höga: med dem blir alla lika höga
   box(2 * core, coreTop - floor, 2 * core, wallColor, 0, floor, 0);
   // Port och fönster på framsidan (+z) och på sidorna.
   box(0.62, 0.9, 0.06, a >= 2 ? opening : door, 0, floor, core);
@@ -446,19 +447,19 @@ export function buildTownCenter(owner: number, age: Age, track: <T extends { dis
     box(2 * core + 0.12, 0.12, 2 * core + 0.12, stoneDark, 0, coreTop - 0.12, 0);
     crenels(core, coreTop, 6, sc);
     hip(core - 0.05, 0.62, 0.38, team, coreTop);
-    const tw = a === 3 ? 0.62 : 0.55;
-    const towerTop = a === 3 ? 4.05 : 3.55;
+    const tw = 0.55;
+    const towerTop = 3.1;
     box(2 * tw, towerTop - coreTop, 2 * tw, sc, 0, coreTop, 0);
     box(2 * tw + 0.14, 0.14, 2 * tw + 0.14, stoneDark, 0, towerTop - 0.14, 0);
     crenels(tw + 0.02, towerTop, 4, sc, 0.17);
-    sides(tw + 0.005, (x, z, ry) => box(0.12, 0.42, 0.04, opening, x, towerTop - 0.75, z, 'wall', ry)); // skottgluggar
+    sides(tw + 0.005, (x, z, ry) => box(0.12, 0.42, 0.04, opening, x, towerTop - 0.62, z, 'wall', ry)); // skottgluggar
     if (a === 2) {
       hip(tw + 0.12, 0, 1.0, team, towerTop + 0.05);
     } else {
-      // Imperietiden: hög spira med guldknopp och fyra hörntorn på kärnan.
-      hip(tw + 0.12, 0, 1.55, team, towerTop + 0.05);
-      put(new THREE.OctahedronGeometry(0.14, 0), PALETTE.gold, 0, towerTop + 1.62, 0, 'roof');
-      box(2 * tw + 0.02, 0.07, 2 * tw + 0.02, PALETTE.gold, 0, towerTop - 1.0, 0);
+      // Imperietiden: spira med guldknopp och fyra hörntorn på kärnan.
+      hip(tw + 0.12, 0, 1.2, team, towerTop + 0.05);
+      put(new THREE.OctahedronGeometry(0.14, 0), PALETTE.gold, 0, towerTop + 1.27, 0, 'roof');
+      box(2 * tw + 0.02, 0.07, 2 * tw + 0.02, PALETTE.gold, 0, towerTop - 0.2, 0);
       for (const [x, z] of [[-core, -core], [core, -core], [-core, core], [core, core]]) {
         cyl(0.26, 0.29, coreTop + 0.45 - skirtTop + 0.3, 8, sc, x, skirtTop - 0.3, z);
         cyl(0.31, 0.31, 0.1, 8, stoneDark, x, coreTop + 0.35, z);
@@ -474,7 +475,7 @@ export function buildTownCenter(owner: number, age: Age, track: <T extends { dis
     top.union(geo.boundingBox!);
   }
   const poleY = top.max.y - (a === 3 ? 0.25 : 0.12);
-  const poleH = [1.0, 1.1, 1.0, 0.9][a];
+  const poleH = [1.2, 1.1, 1.0, 0.75][a];
   cyl(0.045, 0.045, poleH, 5, PALETTE.woodDark, 0, poleY, 0, 'roof');
   const fw = a >= 2 ? 0.8 : 0.6;
   const fh = a >= 2 ? 0.46 : 0.36;
