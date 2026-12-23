@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { UNIT_TYPES, BUILDING_TYPES, RESOURCES, CARRY_CAPACITY, FARM_FOOD, ageIndex, type Age, type BuildingKind, type UnitKind, type ResourceKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
-import type { Building, GateAxis, World } from '../sim/world';
+import { TICK_SECONDS, type Building, type GateAxis, type World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
 import { PALETTE, TEAM_COLORS } from './palette';
 import { buildTownCenter } from './world';
+import { Horseman } from './horse';
 
 /** Spelaren vid den här skärmen (samma som controllerns PLAYER). */
 const PLAYER = 0;
@@ -73,7 +74,7 @@ const GEO = {
   bowString: new THREE.CylinderGeometry(0.005, 0.005, 0.54, 3).translate(-0.17, 0.45, 0.14),
   quiver: new THREE.CylinderGeometry(0.05, 0.05, 0.3, 5).rotateX(0.35).translate(0.08, 0.42, -0.17),
   quiverArrows: new THREE.ConeGeometry(0.06, 0.08, 5).rotateX(0.35).translate(0.08, 0.6, -0.11),
-  // Spejare: häst med ryttare och lätt lans.
+  // Häst (pansarryttare, lätt ryttare och stallets hage; spejaren har den nya i horse.ts).
   horseBody: new THREE.BoxGeometry(0.27, 0.25, 0.66).translate(0, 0.45, 0),
   horseNeck: new THREE.BoxGeometry(0.16, 0.34, 0.15).rotateX(0.55).translate(0, 0.66, 0.3),
   horseHead: new THREE.BoxGeometry(0.14, 0.14, 0.27).translate(0, 0.79, 0.45),
@@ -81,8 +82,6 @@ const GEO = {
   horseLeg: new THREE.CylinderGeometry(0.04, 0.035, 0.34, 4).translate(0, 0.17, 0),
   rider: new THREE.CylinderGeometry(0.11, 0.14, 0.3, 6).translate(0, 0.72, -0.04),
   riderHead: new THREE.IcosahedronGeometry(0.1, 0).translate(0, 0.96, -0.04),
-  riderHelm: new THREE.SphereGeometry(0.112, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.97, -0.04),
-  lance: new THREE.CylinderGeometry(0.016, 0.016, 1.0, 4).rotateX(1.2).translate(0.17, 0.85, 0.2),
   saddle: new THREE.BoxGeometry(0.3, 0.06, 0.26).translate(0, 0.6, -0.04),
   // Kastare: läderhätta, kastspjut i handen och fler på ryggen, liten flätad sköld.
   cap: new THREE.SphereGeometry(0.13, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.62, 0),
@@ -268,6 +267,8 @@ interface UnitObj {
   ring: THREE.Mesh;
   bar: HealthBar;
   carry?: THREE.Mesh;
+  /** Ryttare med den nya hästen (skelett och riktiga gångarter). Sköter sin egen riktning och animation. */
+  horseman?: Horseman;
   /** Munk: reliken den bär (syns bara då). */
   relic?: THREE.Group;
   /** Katapult: kastarmen (svänger när den skjuter) och stenen i skopan. */
@@ -347,11 +348,16 @@ export class UnitsView {
 
   setWorld(world: World): void {
     this.world = world;
-    for (const o of this.units.values()) this.root.remove(o.root);
+    for (const o of this.units.values()) this.dropUnit(o);
     for (const o of this.buildings.values()) this.root.remove(o.root);
     this.units.clear();
     this.buildings.clear();
     this.setGhost(null);
+  }
+
+  private dropUnit(o: UnitObj): void {
+    this.root.remove(o.root);
+    o.horseman?.dispose();
   }
 
   sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuildings: readonly number[] = [], inspected: number | null = null): void {
@@ -367,11 +373,11 @@ export class UnitsView {
       let o = this.units.get(u.id);
       if (o && (o.owner !== u.owner || o.carcass !== u.carcass || o.kind !== u.kind)) {
         // Fåret fick ny ägare (halsbandets färg), djuret dog eller enheten uppgraderades (ny modell): bygg om.
-        this.root.remove(o.root);
+        this.dropUnit(o);
         o = undefined;
       }
       if (!o) {
-        o = createUnit(u.kind, u.owner, u.carcass);
+        o = createUnit(u.kind, u.owner, u.carcass, u.id);
         this.units.set(u.id, o);
         this.root.add(o.root);
       }
@@ -384,7 +390,7 @@ export class UnitsView {
       const z = u.pz + (u.z - u.pz) * alpha;
       const y = heightAt(map, x, z);
       o.root.position.set(x, y, z);
-      o.body.rotation.y = u.facing;
+      o.body.rotation.y = o.horseman ? 0 : u.facing;
       if (u.carcass) {
         // Kadaver: ligger på sidan, ingen hälsostapel. Krymper lite när maten tar slut.
         const left = Math.max(0, u.food) / (UNIT_TYPES[u.kind].food ?? 100);
@@ -414,6 +420,15 @@ export class UnitsView {
       const squash = sinceHit < 0.15 ? 1 - Math.sin((sinceHit / 0.15) * Math.PI) * 0.15 : 1;
       o.body.scale.set(1, squash, 1);
 
+      if (o.horseman) {
+        // Markens lutning mäts en halv hästlängd fram och bak.
+        const fx = Math.sin(u.facing) * 0.28;
+        const fz = Math.cos(u.facing) * 0.28;
+        const slope = Math.atan2(heightAt(map, x + fx, z + fz) - heightAt(map, x - fx, z - fz), 0.56);
+        // Tiden mellan tickarna, så att animationen går mjukt och inte i 20 steg per sekund.
+        const smoothTime = time - (1 - alpha) * TICK_SECONDS;
+        o.horseman.update({ x, z, facing: u.facing, time: smoothTime, sinceAttack: smoothTime - u.lastAttackAt, strike: this.world.meleeTuning.strikeDelay, slope });
+      }
       if (o.relic) o.relic.visible = carriers.has(u.id);
       if (o.arm) {
         // Katapulten: armen slår upp mot stoppbommen när den skjuter, står kvar en stund och vevas sedan tillbaka.
@@ -448,7 +463,7 @@ export class UnitsView {
     }
     for (const [id, o] of this.units) {
       if (!alive.has(id)) {
-        this.root.remove(o.root);
+        this.dropUnit(o);
         this.units.delete(id);
       }
     }
@@ -876,7 +891,7 @@ function siegeParts(kind: 'mangonel' | 'scorpion'): [THREE.BufferGeometry, Siege
   return parts;
 }
 
-function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
+function createUnit(kind: UnitKind, owner: number, carcass = false, id = 0): UnitObj {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const team = MAT.team[owner] ?? MAT.team[0];
@@ -997,8 +1012,8 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     add(GEO.javelinBack.clone().translate(-0.07, 0, 0), MAT.tool);
     add(GEO.bigBuckler, MAT.straw);
     add(GEO.bucklerRim, team);
-  } else if (kind === 'scout' || kind === 'knight' || kind === 'lightCavalry') {
-    const horse = kind === 'knight' ? MAT.horseDark : kind === 'lightCavalry' ? MAT.horseGrey : MAT.horse;
+  } else if (kind === 'knight' || kind === 'lightCavalry') {
+    const horse = kind === 'knight' ? MAT.horseDark : MAT.horseGrey;
     add(GEO.horseBody, horse);
     add(GEO.horseNeck, horse);
     add(GEO.horseHead, horse);
@@ -1040,12 +1055,6 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
       c.scale.multiplyScalar(1.05);
       c.position.multiplyScalar(1.05);
     }
-  } else if (kind === 'scout') {
-    add(GEO.saddle, team);
-    add(GEO.rider, team);
-    add(GEO.riderHead, MAT.skin);
-    add(GEO.riderHelm, MAT.metal);
-    add(GEO.lance, MAT.tool);
   } else if (kind === 'monk') {
     add(GEO.robe, MAT.robe);
     add(GEO.cowl, MAT.robe);
@@ -1070,6 +1079,12 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     carry.castShadow = true;
     carry.visible = false;
     body.add(carry);
+  }
+  let horseman: Horseman | undefined;
+  if (kind === 'scout') {
+    // Stilprovet för de nya, mer verklighetstrogna modellerna (se horse.ts).
+    horseman = new Horseman(owner, new THREE.Color(TEAM_COLORS[owner] ?? TEAM_COLORS[0]), id);
+    body.add(horseman.root);
   }
   let arm: THREE.Object3D | undefined;
   let armStone: THREE.Object3D | undefined;
@@ -1119,7 +1134,7 @@ function createUnit(kind: UnitKind, owner: number, carcass = false): UnitObj {
     body.add(lie);
     bar.group.visible = false;
   }
-  return { root, body, ring, bar, carry, relic, arm, armStone, legs, owner, kind, carcass };
+  return { root, body, ring, bar, carry, horseman, relic, arm, armStone, legs, owner, kind, carcass };
 }
 
 /** Reliken: gyllene skrin, med ett pulserande sken på marken när den ligger ute (glow). */
