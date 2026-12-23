@@ -731,6 +731,13 @@ export const GATHER_TRAVEL_WEIGHT = 0.5;
 export const GATHER_CROWD_PENALTY = 2.5;
 /** Så många villagers får samma fyndighet direkt när en grupp får en samla-order; resten sprids ut. */
 export const GATHER_ORDER_PER_NODE = 2;
+/**
+ * Högst så många villagers samtidigt vid ett träd, en annan fyndighet och ett kadaver. Var och en står på en egen
+ * plats i kontakt med resursen, så det kan bli färre: två per fri sida av en fyndighet, sex runt ett får.
+ */
+export const GATHER_SPOTS_TREE = 8;
+export const GATHER_SPOTS_NODE = 8;
+export const GATHER_SPOTS_CARCASS = 7;
 
 export function canAfford(stock: Stock, cost: Cost): boolean {
   return RESOURCE_KINDS.every((k) => stock[k] >= (cost[k] ?? 0));

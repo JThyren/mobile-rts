@@ -596,6 +596,9 @@ function frame(): void {
   if (world.mode !== 'battle') world.reveal[0] = settings.revealMap as RevealMode;
   world.animalTuning.carcassDecay = settings.carcassDecay;
   world.animalTuning.deerScare = settings.deerScareRadius;
+  world.spotTuning.tree = settings.gatherSpotsTree;
+  world.spotTuning.node = settings.gatherSpotsNode;
+  world.spotTuning.carcass = settings.gatherSpotsCarcass;
   world.treeTuning.fellHits = settings.treeFellHits;
   world.treeTuning.chopSeconds = settings.treeChopTime;
   world.treeTuning.loneMax = settings.loneTreeMax;
@@ -693,7 +696,7 @@ function frame(): void {
   );
   // Det spelaren senast såg (krigsdimma): förbrukning utanför synen syns först när man spanar dit igen.
   worldView.updateNodes({
-    camera: rig.camera, amounts: world.seenNodeAmount[0], felled: world.seenNodeFelled[0], visible: world.visible[0], nodes: world.nodes, buildings: world.buildings, units: world.units,
+    camera: rig.camera, amounts: world.seenNodeAmount[0], felled: world.seenNodeFelled[0], visible: world.visible[0], nodes: world.nodes, buildings: world.buildings,
   });
   shelterButtons.update();
 
