@@ -12,7 +12,7 @@
 // - ett tryck när kartan glider bromsar bara
 
 import * as THREE from 'three';
-import { settings, edgeScheme, twoFingerPan } from '../settings';
+import { settings, dragPanGain, edgeScheme, twoFingerPan } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
 import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect, leftThumbAt, type LeftHold } from './zones';
@@ -446,7 +446,7 @@ export class DirectTouch {
     f.panX = f.x;
     f.panY = f.y;
     if (!a || !b) return;
-    const gain = (this.thumbPan ? settings.thumbPanGain : settings.panGain) * weight;
+    const gain = dragPanGain(this.thumbPan) * weight;
     this.rig.panBy((a.x - b.x) * gain, (a.z - b.z) * gain);
   }
 
@@ -477,8 +477,8 @@ export class DirectTouch {
       const a = this.rig.screenToGround(last.x, last.y, this.tmp);
       const b = this.rig.screenToGround(last.x + vx * 0.1, last.y + vy * 0.1, this.tmp2);
       if (!a || !b) continue;
-      sx += ((a.x - b.x) / 0.1) * (this.thumbPan ? settings.thumbPanGain : settings.panGain);
-      sz += ((a.z - b.z) / 0.1) * (this.thumbPan ? settings.thumbPanGain : settings.panGain);
+      sx += ((a.x - b.x) / 0.1) * dragPanGain(this.thumbPan);
+      sz += ((a.z - b.z) / 0.1) * dragPanGain(this.thumbPan);
       sumPx += Math.hypot(vx, vy);
       n++;
     }
