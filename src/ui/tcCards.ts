@@ -1,6 +1,6 @@
 // TC-kort vid vänsterkanten: ett stort kort för alla egna stadshus. Bredvid det två rader små knappar:
-// överst lediga villagers och snabbvalen 1–3, underst (vid kortets nedre hörn) armén. Under alltihop, från
-// vänsterkanten, genvägskorten för produktionsbyggnader (se prodCards.ts).
+// överst lediga villagers och snabbvalen 1–3, underst (vid kortets nedre hörn) armén och korten för kasern,
+// skyttebana och stall. Under alltihop, från vänsterkanten, korten för övriga byggnader (se prodCards.ts).
 // Tryck = alla stadshus, sedan ett i taget (cyklar), dubbeltryck = kameran till stadshuset som visas.
 // Korten reagerar när tummen landar (inte när den lyfts), så att trycket inte tappas om tummen glider.
 // Ramen är segmenterad: segmenten tänds när villagern blir klar, i samlingsplatsens färg
@@ -12,7 +12,7 @@ import { RESOURCES, UNIT_TYPES, TECHS, MANUAL_RALLY_COLOR, TOWN_CENTER_ICON, can
 import type { Controller } from '../game/controller';
 import { PLAYER, describeUnits } from '../game/controller';
 import { notify } from '../game/notices';
-import { ProdCards } from './prodCards';
+import { ProdCards, TOP_CARDS } from './prodCards';
 
 
 const SEGMENTS = 12;
@@ -59,13 +59,16 @@ export class TcCards {
     this.army = new ArmyButton(ctrl);
     this.prod = new ProdCards(ctrl);
     this.hotkeys = Array.from({ length: MAX_HOTKEYS }, (_, i) => new HotkeyButton(ctrl, i));
-    // Till höger om TC-kortet: 💤 och snabbvalen överst, ⚔️ under.
+    // Till höger om TC-kortet: 💤 och snabbvalen överst, ⚔️ och kasern, skyttebana och stall under.
     const side = document.createElement('div');
     side.className = 'tc-side';
     const row = document.createElement('div');
     row.className = 'tc-row';
     row.append(this.idle.el, ...this.hotkeys.map((h) => h.el));
-    side.append(row, this.army.el);
+    const low = document.createElement('div');
+    low.className = 'tc-low';
+    low.append(this.army.el, this.prod.top);
+    side.append(row, low);
     const top = document.createElement('div');
     top.className = 'tc-top';
     top.append(this.host, side);
@@ -81,7 +84,10 @@ export class TcCards {
     const lowTop = Math.max(settings.sideBtnSize + 8, tcShown ? settings.tcCardSize - settings.sideBtnSize : 0);
     this.wrap.style.setProperty('--low-top', `${lowTop}px`);
     // Markeringstexten, värdena och notiserna centreras mellan snabbvalen och minikartan, så att de inte hamnar under knapparna.
-    const small = (settings.idleButton ? 1 : 0) + Math.min(MAX_HOTKEYS, settings.hotkeySlots);
+    const small = Math.max(
+      (settings.idleButton ? 1 : 0) + Math.min(MAX_HOTKEYS, settings.hotkeySlots),
+      (settings.armyButton ? 1 : 0) + (settings.prodCards ? TOP_CARDS : 0),
+    );
     const left = (tcShown ? settings.tcCardSize + 10 : 0) + small * (settings.sideBtnSize + 8);
     const right = settings.minimap ? settings.minimapSize + 12 : 0;
     const mid = `${left}|${right}`;

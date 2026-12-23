@@ -1110,10 +1110,11 @@ body {
 }
 
 
-/* --- Raderna bredvid TC-kortet: 💤 och snabbvalen överst, ⚔️ under. Genvägskorten på en egen rad från vänsterkanten --- */
+/* --- Raderna bredvid TC-kortet: 💤 och snabbvalen överst, ⚔️, kasern, skyttebana och stall under. Övriga genvägskort på en egen rad från vänsterkanten --- */
 .tc-top,
 .tc-side,
 .tc-row,
+.tc-low,
 .prod-cards {
   display: flex;
   gap: 8px;
@@ -1292,19 +1293,18 @@ body {
 
 /* Enheterna under en markerad militär byggnads genvägskort (i stället för i åtgärdsfältet). */
 .prod-col {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
   pointer-events: none !important;
 }
-/* Ovanpå en eventuell andra rad med kort, så att korten inte flyttar sig när enheterna visas.
+/* Under alla korten (räknat från .tc-wrap) så att inget kort täcks eller flyttar sig, med början vid byggnadens kort.
    På rad och inte i kolumn: en kolumn når ner i åtgärdsfältet på en telefon. */
 .prod-units {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  align-self: flex-start;
   z-index: 1;
   gap: 8px;
   pointer-events: none !important;
