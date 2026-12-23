@@ -13,8 +13,6 @@ import { PLAYER, describeUnits } from '../game/controller';
 import { notify } from '../game/notices';
 import { ProdCards } from './prodCards';
 
-/** Håll inne så länge på knappen för lediga villagers = alla lediga. */
-const HOLD_MS = 500;
 
 const SEGMENTS = 12;
 /** Ramens längd i SVG-enheter (pathLength), delad i SEGMENTS lika delar med ett glapp i varje. */
@@ -209,7 +207,7 @@ class IdleButton {
         const n = this.ctrl.selectAllIdleVillagers();
         if (n > 1) notify(`${n} lediga villagers markerade`);
         navigator.vibrate?.(15);
-      }, HOLD_MS);
+      }, settings.idleHoldTime * 1000);
     });
     this.el.addEventListener('pointerup', cancel);
     this.el.addEventListener('pointercancel', cancel);
