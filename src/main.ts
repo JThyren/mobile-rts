@@ -5,8 +5,9 @@ import { settings, camViewWidth, setSetting, onSettingChange, directScheme, joys
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS, type RevealMode } from './sim/world';
 import { Ai, type AiLevel } from './sim/ai';
-import { buildWorld, townCenterModelTop, type WorldView } from './render/world';
-import { UnitsView, buildingModelTop } from './render/unitsView';
+import { buildWorld, type WorldView } from './render/world';
+import { buildingModelTop } from './render/buildings';
+import { UnitsView } from './render/unitsView';
 import { RallyLines } from './render/rallyLines';
 import { CameraRig } from './render/cameraRig';
 import { PALETTE } from './render/palette';
@@ -138,7 +139,7 @@ const rig = new CameraRig(world.map);
 lookAtStart();
 const ctrl = new Controller(world, rig);
 // Byggnader träffas på skärmen efter de riktiga modellernas höjd (tak och väggar, inte bara marken).
-ctrl.structureTop = (kind, age) => (kind === 'townCenter' ? townCenterModelTop(age) : buildingModelTop(kind, age));
+ctrl.structureTop = buildingModelTop;
 
 function rebuildWorld(fresh = true, keepCamera = false): void {
   scene.remove(worldView.root);

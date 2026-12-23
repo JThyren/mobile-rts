@@ -276,7 +276,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 ### Fler stadshus (byggt – som i AoE2 DE)
 - **Stadshus** 🏛️ i ekonomimenyn från **borgtiden**: 275 trä + 100 sten (som AoE2 DE), 4×4 rutor, byggtid 50 s (ungefär en tredjedel av AoE2:s 150 s, som de andra byggnaderna). Före borgtiden "🔒 Borgtiden".
-- Medan det byggs är det ett vanligt bygge (stadshusets modell som växer, Riv och ✕ fungerar). **När det är klart blir det ett stadshus precis som det från start:** tränar villagers, forskar, auto-produktion, avlämning för allt, skydd för 15, +5 befolkning (⚙ Match), sikt och ett eget TC-kort. Är bygget markerat följer markeringen med till stadshuset. Byggarna börjar samla närmaste resurs (som efter en avlämningsbyggnad). Notis: "🏛️ Nytt stadshus klart".
+- Medan det byggs är det ett vanligt bygge (stadshuset byggs bit för bit, Riv och ✕ fungerar). **När det är klart blir det ett stadshus precis som det från start:** tränar villagers, forskar, auto-produktion, avlämning för allt, skydd för 15, +5 befolkning (⚙ Match), sikt och ett eget TC-kort. Är bygget markerat följer markeringen med till stadshuset. Byggarna börjar samla närmaste resurs (som efter en avlämningsbyggnad). Notis: "🏛️ Nytt stadshus klart".
 - Epokerna kan forskas i vilket stadshus som helst, men bara en gång åt gången. Stadshuset räknas inte som borgtidsbyggnad för imperietiden (som i AoE2).
 - Kommer senare: att stadshus kan förstöras (när byggnader får hälsa), avståndsregel mellan stadshus.
 
@@ -287,7 +287,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 - **Villagers hittar alltid en ruta att bygga från om det finns någon** (fel som ägaren hittade: en mur längs skogen ville de inte bygga klart). Förr valde villagern den ruta runt bygget som låg närmast fågelvägen, och gick den inte att nå (en ficka bakom muren mot skogen, klippan eller kartkanten) gav den upp. Nu söker vägen till den närmaste rutan *som går att nå*, i en enda sökning. Går ingen sida att nå räcker villagern fram från ett hörn snett intill (gäller allt som villagers går till: bygge, avlämning, åker, skydd). Kvar som i AoE2: en bit som är helt instängd av träd går inte att bygga. Grunder blockerar fortfarande direkt när de läggs (i AoE2 först när bygget börjar).
 - **Läggs ut med två tryck:** första trycket sätter startrutan, andra trycket slutrutan, och raden däremellan läggs ut. I korshårslägena siktar man med korshåret (båda tummarna placerar), i direkt-läget trycker man på kartan (eller drar spöket och trycker 🔨). Mellan trycken visar spöket hela raden: grön ruta = läggs ut, röd = går inte (träd, byggnad, fyndighet) eller pengarna räcker inte. Texten överst visar antal rutor och vad de kostar. ✕ Avbryt backar först startrutan, sedan stängs spöket. Spöket ligger kvar efter placeringen (nästa mur kan börja där den förra slutade – egen mur räknas som giltig start/slut och hoppas över).
 - **Raden** dras i en 8-riktad linje (Bresenham) så att murar går att bygga rakt eller diagonalt utan sicksack (ägarens önskan). Enheter kan inte smita genom diagonala hörn (A* klipper aldrig hörn, och knuffning/flykt kontrollerar också hörn). **Läcka åtgärdad (ägaren såg fiender springa igenom där en palissad möter ett hus):** när ingen väg fanns gick jakt, kadaver och vägen till åkern sista biten rakt fram utan att kolla hinder – nu går de aldrig in i en blockerad ruta eller mellan två hörn som möts diagonalt. Närstridare slår inte heller längre igenom en mur eller diagonalt över ett hörn (skyttar skjuter fortfarande över murar, som i AoE2). Högst 40 rutor per utläggning. Rutor där muren inte får stå hoppas över, som i AoE2, och bara så många som spelaren har råd med läggs ut (betalas direkt, full återbetalning om bygget avbryts).
-- Villagers bygger bitarna i ordning; alla markerade villagers hjälps åt. Varje bit är en egen byggnad (går att markera, avbryta och riva). Modellen kopplar ihop sig med grannbitarna av egen mur både rakt och diagonalt (diagonala kopplingar ritas bara där de angränsande sidorutorna är fria, så 90°-hörn förblir rena).
+- Villagers bygger bitarna i ordning; alla markerade villagers hjälps åt. Varje bit är en egen byggnad (går att markera, avbryta och riva). Modellen kopplar ihop sig med grannbitarna av egen mur både rakt och diagonalt (diagonala kopplingar ritas bara där de angränsande sidorutorna är fria, så 90°-hörn förblir rena). En påbörjad mur syns som en utstakad remsa av trampad jord med pålar och rep, och växer stock för stock eller skift för skift. När muren dras visar spöket de riktiga murbitarna, med hörn och diagonaler.
 - **Portar (byggt – som i AoE2):** 🚪 **Palissadport** (mörka tiden, 30 trä, 10 s) och 🚪 **Stenport** (borgtiden som stenmuren, 30 sten, 23 s) – kostnader som AoE2 DE, byggtid ~⅓. En port är en ruta. **Ställ den på en egen murbit** så ersätter den biten (som i AoE2; en ofärdig murbit betalas tillbaka), eller på fri mark. Porten vrids själv längs muren den sitter i – både rakt och diagonalt. Spöket snäpper inte, och texten säger "på muren – ersätter murbiten".
   - **Egna enheter går igenom, fiender inte.** Rutnätet har ett värde per port: färdig och olåst = öppen bara för ägarens enheter (varje spelare letar väg i sitt eget rutnät, samma rutor). Djur och fiender går runt. Ett bygge som inte är klart blockerar.
   - **Lås** (som i AoE2): markera porten → 🔒 Lås / 🔓 Öppna. Låst = ingen går igenom, inte ens de egna; en järnbom med hänglås syns över dörrarna. Den som står i porten när den låses flyttas ut, och den som är på väg dit letar en ny väg.
@@ -332,7 +332,7 @@ Bärbuskarna tar slut, så åkrar är den hållbara maten.
 - **Omsådd** (som i AoE2 DE, inställning *Så om åkrar automatiskt*, standard på): när maten är slut kostar det 60 trä, åkern blir en grund igen och bonden bygger upp den och fortsätter. Räcker inte träet (eller omsådd är av) försvinner åkern och bonden tar en ledig åker i närheten eller blir ledig. Text stiger upp i båda fallen.
 - **Åkrar i rad med flera villagers** (ägarens önskan, ⚙ Byggande → *Åkrar i rad: en villager stannar per åker*, standard på): markera t.ex. 4 villagers och placera 4 åkrar (spökbyggnaden ligger kvar). Alla bygger den första tillsammans; när den är klar stannar en och odlar den och resten går vidare till nästa åker i kön, och så vidare. Fler villagers än åkrar: de som blir över står lediga när alla åkrar är byggda (syns i 💤). Färre villagers än åkrar: den sista som bygger ensam går vidare genom kön och odlar den sista åkern; en åker i mitten kan då bli utan bonde. Av: alla bygger alla åkrar och bara den sista får en bonde (som förut).
 - **Smart samlingsplats 🍖** väljer en ledig åker före bärbuskar.
-- Modell: plöjd jord med fåror, fem rader vete som sjunker när åkern skördas, låga slanor i kanten. Under bygget ljus oplöjd jord.
+- Modell: plöjd jord med fåror, sex rader vete som vajar och sjunker när åkern skördas, gärdsgård på två sidor, en vimpel i lagfärg på hörnstolpen och en korg med skördad säd. Åkern böjs efter marken. Under bygget ljus oplöjd jord. (En fågelskrämma i lagfärg provades men såg ut som en villager.)
 - **Åkern följer marken** (ägaren hittade felet: i en sluttning lades åkern platt på den högsta punkten, som en platå eller balkong, och bonden hamnade under den). Nu böjs jorden, fårorna och slanorna efter markens trianglar (jorden är ett rutnät med halva rutor och en kjol i kanten), och varje strå står rakt på marken under sig. Vetet sjunker ner i jorden när åkern skördas i stället för att skalas. Spökåkern vid placering följer också marken.
 
 ### Tempo (inställningar under ⚙ Tempo)
@@ -461,11 +461,12 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 | 🦺 Läderrustning | vadderad jacka | +1/+1 rustning skyttar | 150 mat · 150 guld | 28 s |
 
 - **Egna modeller** för långsvärdsman, pikenerare, armborstskytt, elitkastare och lätt ryttare (se *Stil*). Modellen byts direkt när uppgraderingen blir klar.
-- **Byggnaderna byter utseende med epoken** (alla spelarens byggnader på en gång, som i AoE2, och spökbyggnaden): *mörka tiden* trä; *feodaltiden* kalkat korsvirke, stensockel, vimpel i lagfärg på taket; *borgtiden* stenväggar, hög sockel, hörnkedjor i mörk sten, fana i lagfärg med guldkant. **Storleken är densamma i alla epoker** (ägarens beslut): bredd, väggar och torn ändras aldrig, bara material, tak och detaljer; det enda som tillkommer i höjd är flaggan på taket. Gäller även stadshuset och borgen. **Stadshuset** (ägarens önskan: mer likt AoE2:s stadshus, egen modell): en kärnbyggnad på en låg plattform, omgiven av en öppen veranda där ett lägre tak vilar på stolpar runt om, fanor i lagfärg under takfoten på alla fyra sidor och huvudtaket i lagfärg. *Mörka tiden* timrad kärna, stolpar av rundvirke, halmtak runt om och en liten takryttare; *feodaltiden* stenfot med trappsteg, kalkat korsvirke med utkragad övervåning (stolpar, snedsträvor, fönster), spåntak; *borgtiden* sten, pelare med kapitäl och rundbågar, tegeltak, krenelering och ett centralt torn med skottgluggar och tak i lagfärg; *imperietiden* ljusare sten, torn med spira och guldknopp, fyra hörntorn på kärnan och guldkant på fanorna. Under bygge får det byggnadsställningar och taken kommer sist, som de andra byggnaderna.
+- **Byggnaderna byter utseende med epoken** (alla spelarens byggnader på en gång, som i AoE2, och spökbyggnaden): *mörka tiden* timmerstockar och plank; *feodaltiden* kalkat korsvirke på stensockel; *borgtiden* huggen sten med hörnkedjor, tinnar och fanor med guldkant; *imperietiden* ljusare slät sten och guldknoppar. Taken är alltid i lagfärg så att ägaren syns uppifrån. **Storleken är densamma i alla epoker** (ägarens beslut): bredd, väggar, torn och takhöjd ändras aldrig, bara material, takform och detaljer; det enda som får sticka upp olika högt är flaggor och knoppar. Gäller även stadshuset och borgen.
+- **Stadshuset** (ägarens önskan: likt AoE2:s stadshus): en kärnbyggnad med huvudtak i lagfärg, omgiven av en öppen veranda med ett lägre tak på stolpar. *Mörka tiden* timrad kärna, halmtak runt om och en liten takryttare; *feodaltiden* korsvirke med takkupor och spåntak; *borgtiden* sten, tegeltak, tinnar och ett centralt torn; *imperietiden* fyra hörntorn och ett torn med spetsigt tak. Framsidan är alltid vänd mot kameran, också motståndarens.
 - **Kvar i borgtiden** (som i AoE2 DE): universitet, belägringsverkstadens murbräcka och belägringstorn (se *Belägringsverkstaden*), riddarlinjens hästbågskytt, stadshusets borgtidsteknik, murar och portar. När två av borgtidens byggnader finns låses imperietiden upp.
 
 - **Marknaden** (som i AoE2): sälj eller köp mat/trä/sten i partier om 100 mot guld. Startpris 100 guld per parti, priserna gemensamma för alla spelare. Varje köp höjer priset med 6, varje försäljning sänker det med 6 (25–400). Säljer man får man 70 % av priset. Knapparna visar aktuell kurs, t.ex. "100→70🪙" och "100🪙→100".
-- Enheternas modeller: se *Stil*. Smedjan (ny modell – ägaren tyckte att den gamla såg ut som ett stort hus) är en öppen verkstad: en låg ässja i sten med skiffertak, en hög kraftig skorsten med glöd i kronan, en glödande eldstad med blåsbälg mot kameran, ett skjul med plankat snedtak (kant och vimpel i lagfärg) över en slipsten, och framför det ett städ på en stubbe och ett kylkar. Framför ässjan står ett vapenställ med svärd, spjut och en sköld i lagfärg.
+- Enheternas modeller: se *Stil*. Smedjan (ägaren tyckte att den gamla såg ut som ett stort hus) är en öppen verkstad: en låg ässja i sten med hög kraftig skorsten och glödande eldstad, ett skjul i lagfärg, och framför det städ på en stubbe, slipsten, kylkar, kol och ett vapenställ med svärd, spjut och sköldar.
 
 ### Belägringsverkstaden (byggt – ägarens önskan, som i AoE2 DE)
 - **Belägringsverkstad** 🛠️ i militärmenyn: borgtiden, 200 trä, **kräver smedja**, 4×4 rutor, byggtid 13 s (en tredjedel av AoE2:s 40 s). Räknas som borgtidsbyggnad för imperietiden (tillsammans med klostret). Får ett genvägskort bland de militära.
@@ -482,7 +483,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Skydd för 20** villagers (samma Skydd/Släpp ut/Tillbaka till arbete som stadshus och torn). **+20 befolkning** (⚙ Match → *Befolkning per borg*).
 - **Räknas ensam som de två byggnader** som krävs för imperietiden (som i AoE2).
 - **📯 Värnplikt** (AoE2:s Conscription, imperietiden): 150 mat · 150 guld, 30 s. Kasern, skyttebana och stall tränar 33 % fortare.
-- **Modell:** ringmur med tinnar, fyra runda hörntorn med bred fot, porthus med fällgaller, hög kärna med fana och tak i lagfärg. Imperietiden: ljusare sten, koniska tak med guldknopp och högre spira.
+- **Modell:** ringmur med tinnar och gångbana, fyra runda hörntorn med bred fot, porthus med fällgaller och en hög kärna med banér och tak i lagfärg. Imperietiden: ljusare sten och koniska tak med guldknopp på hörntornen, i samma storlek.
 - Finns i stridslabbet. Får ett genvägskort. AI:n (normal och svår) sparar sten och bygger en borg i borgtiden från 36 villagers, och undviker att välja mål inom skotthåll för fiendens borg.
 - Uppmätt: en tom borg mot 10 svärdsmän dödar alla på ca 18 s, 10 bågskyttar ca 10 s, 10 pansarryttare ca 45 s.
 - **Viktigt: borgen kan inte förstöras** (byggnader har ingen hälsa än), så en borg byggd nära fiendens bas har inget motmedel.
@@ -494,7 +495,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Skyttebana:** ett **öppet skjul** längs vänsterkanten med skärmtak i lagfärg, bågar på bakväggen och en tunna pilar, en skjutbänk, repslanor över banorna och **tre stora skottavlor** (halm, ring i lagfärg, rött i mitten, pilar i) vända mot kameran.
 - **Stall:** en **ladugård med mansardtak** i lagfärg, stora dubbeldörrar med kryss och höglucka mot kameran, en **hage med en häst** (sadel i lagfärg), vattentråg och höbalar.
 - **Belägringsverkstad:** en hög **öppen timmerhall** med en halvfärdig katapult inne, en **trampkran** med stort hjul och bom med en sten i repet, och framför en färdig ballista, stockar, stenkulor och ett reservhjul.
-- Epokerna: väggarna blir kalkade/sten som förut, sockel från feodaltiden, och fanan sitter där den passar (tornet, skjulets tak, ladans nock, hallens gavel).
+- Epokerna: väggarna följer epokens material, och fanan sitter där den passar (tornet, skjulets tak, ladans nock, hallens gavel).
 
 ### Motståndar-AI (byggt – ägarens önskan, skriptad som AoE2:s AI)
 Ägaren frågade om förstärkningsinlärning; svaret blev en **skriptad AI först** (`src/sim/ai.ts`), med RL senare för smala delar (mikro, balans) om det behövs. AI:n spelar spelare 1 med **samma kommandon som spelaren** (`world.issue`) och ser **bara det dess enheter ser** (krigsdimma). Den vet två saker en människa också vet: kartan är spegelvänd (fiendens bas ligger mitt emot) och döda enheter är borta. Ingen `Math.random`: samma match blir samma spel.
@@ -521,14 +522,14 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - Labbet är i imperietiden (alla enheter finns), ingen krigsdimma, inga "Du blir anfallen!".
 
 ### Modeller för ekonomibyggnaderna
-Procedurella low-poly-modeller i Becastled-anda, alla med tak eller detaljer i lagfärg:
-- **Hus:** korsvirkesstuga med skorsten, dörr, tänt fönster och tunna.
-- **Kvarn:** åttkantigt trätorn, konformat tak, fyra vingar som snurrar när den är klar, mjölsäckar.
-- **Sågverk:** öppet skjul med skärmtak, stockar inne och en stockhög framför, huggkubbe med yxa.
-- **Gruvläger:** stenbod, gruvvagn med guld, guld- och stenhögar, hacka.
-- **Marknad:** handelshus och tre stånd med randiga markiser i lagfärg.
+Alla har tak eller detaljer i lagfärg och en gård med redskap som visar vad byggnaden är till för (se *Stil*):
+- **Hus:** stuga med skorsten, fönsterluckor, blomlåda, kryddland, vattentunna och vedhög. Vartannat hus är spegelvänt så att en by inte ser stämplad ut.
+- **Kvarn:** runt torn (trä, senare sten) med konformat tak, fyra vingar i lagfärg som snurrar när den är klar, mjölsäckar och halm.
+- **Sågverk:** öppet skjul, stockhög, sågbock med en stock och huggkubbe med yxa.
+- **Gruvläger:** bod över en gruvöppning, gruvvagn med guld på räls, guld- och stenhögar.
+- **Marknad:** handelshus och tre stånd med randiga markiser i lagfärg, kärra med säckar, matta, frukt och lådor.
 
-Under bygge visas byggnadsställning i väggarnas ställe, och tak och detaljer kommer mot slutet.
+**Under bygge** läggs alla byggnader bit för bit: marken och grunden först, sedan väggarna nedifrån och upp, takstolar, takpannor rad för rad och sist redskap och fanor. Runt om reses en byggnadsställning med gångplank och stege, som plockas ned mot slutet.
 
 ## 6. Kartgenerering (AoE2-principen, egen implementation)
 
@@ -582,18 +583,24 @@ Pipeline:
 
 ## 7. Stil
 
-- **Enda referens: Becastled.** Varm, knubbig, minimalistisk flat-shaded low-poly 3D.
-- **Enheterna är verklighetstrogna** (ägarens önskan). Stilen provades först på spejaren, ägaren godkände den och nu är **alla enheter** gjorda på samma sätt: villagers, fotfolk, skyttar, munk, ryttare, djur, katapult och ballista. Byggnader, träd och mark är fortfarande Becastled-stil. Koden ligger i `src/render/figures/`.
+- **Grundreferens: Becastled.** Varm, minimalistisk 3D utan texturer. Gäller fortfarande träd, fyndigheter och mark; enheter och byggnader är mer detaljerade.
+- **Enheterna är verklighetstrogna** (ägarens önskan). Stilen provades först på spejaren, ägaren godkände den och nu är **alla enheter** gjorda på samma sätt: villagers, fotfolk, skyttar, munk, ryttare, djur, katapult och ballista. Koden ligger i `src/render/figures/`.
   - *Modell:* riktiga proportioner i meter (hästar och djur i skala 0,41, människor 0,445 så att en ensam man syns på mobilen). En sammanhängande mjukt skuggad kropp med skelett i stället för lådor. Inga texturer, färg per hörn. Villagers finns i fyra utseenden (två män, två kvinnor), hästarna i tre färger, och ungefär hälften av hjortarna har horn.
   - *Lagfärg* på det som syns uppifrån: axelkrage, luva, tunika, schabrak, sköldar, vimplar. Fåren har ett märke på ryggen och halsband i ägarens färg.
   - *Gång:* fasen följer sträckan enheten gått och benen löses med invers kinematik, så att fötter och hovar står stilla mot marken. Hästar har skritt, trav och galopp efter farten. Mjuka svängar med lutning, följer sluttningar, lever när de står still.
   - *Arbete och strid:* händerna håller alltid i vapnet eller verktyget. Villagers har egna rörelser för yxa, hacka (guld, sten), jordhacka, hammare, bärplockning, slakt och kastspjut, och bär hem stockar, mat, guld eller sten synligt. Slag, skott och kast är tajmade så att träffen syns när skadan landar. Spjut och pikar dras in på nära håll så att de inte går rakt igenom motståndaren. Ryttare i strid håller lite åt vänster så att de möts med svärdssidan mot varandra.
   - *Pilar, kastspjut, bultar och stenar* har egna modeller med spets och styrfjädrar (`missiles.ts`), lite tjockare än i verkligheten.
   - *Prestanda:* ett ritanrop per enhet. Trianglar: soldater 2 200–2 700, villager 3 600, ryttare 5 200–5 700, djur 1 600–1 800, belägringsvapen 2 000–3 100. Enheter utanför bild animeras inte. 200 synliga enheter kostar cirka 2,3 ms per bild på datorn (animation och skelett). Inte uppmätt på iPhone.
+- **Byggnaderna är detaljerade så att de passar enheterna** (ägarens önskan, alla byggnader). Koden ligger i `src/render/buildings/`.
+  - *Material:* murar av enskilda stenar, plank och timmerstockar, korsvirke, takpannor, halm och spån lagda rad för rad, bågar och fönster med luckor. Små skillnader i ton mellan bitarna. Inga texturer, färg per hörn.
+  - *Mått:* dörrar, fönster och redskap är anpassade till enheternas storlek. Tak och södra fasaden får mest detalj, för det är de som syns i kameran.
+  - *Liv:* fanor och vete vajar, kvarnen snurrar, portar öppnas.
+  - *Spöket* är den riktiga modellen, genomskinlig i grönt eller rött.
+  - *Prestanda:* varje byggnad är ett enda nät (portar, kvarn och stall har några delar till) som delas mellan lika byggnader. En by med 27 byggnader gick från 1 325 till 137 ritanrop per bild; trianglarna ökade från 508 000 till 824 000. Vid epokbyte byts byggnaderna under några bildrutor så att det inte hackar. Trianglar: hus cirka 5 000, militära byggnader 5 000–10 000, stadshus 13 000–21 000, borg 17 000. Inte uppmätt på iPhone.
 - Slät, dämpad mark så att enheter och rally-linjer poppar.
-- Byggnader i varmt trä och ljus sten, stark lagfärg på tak och fanor.
+- Varmt trä och ljus sten, stark lagfärg på tak och fanor.
 - Varmt dagsljus, skarpa skuggor.
-- Inga texturer: gemensam platt färgpalett (`src/render/palette.ts`) + separat lagfärgsmaterial.
+- Inga texturer: gemensam platt färgpalett (`src/render/palette.ts`) för mark och träd, egna paletter för enheter och byggnader.
 - Prototypen genererar modeller i kod. Riktiga modeller senare (Blender eller AI-verktyg), auto-riggade animationer.
 - Läsbarhet: låga träd, träd blir genomskinliga när enheter eller korshåret är bakom dem (senare).
 

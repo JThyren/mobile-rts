@@ -100,7 +100,11 @@ export class FogOfWar {
     const lit = (m as THREE.MeshLambertMaterial).isMeshLambertMaterial || (m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m as THREE.MeshPhongMaterial).isMeshPhongMaterial;
     if (!lit || m.userData.noFog) return;
     const uniforms = this.uniforms;
-    m.onBeforeCompile = (shader) => {
+    // Material med egna tillägg (byggnadernas vajande fanor) behåller dem.
+    const own = m.onBeforeCompile;
+    const key = (m.userData.shaderKey as string | undefined) ?? '';
+    m.onBeforeCompile = (shader, renderer) => {
+      own.call(m, shader, renderer);
       shader.uniforms.fowMap = uniforms.fowMap;
       shader.uniforms.fowSize = uniforms.fowSize;
       shader.uniforms.fowOn = uniforms.fowOn;
@@ -133,7 +137,7 @@ export class FogOfWar {
           }`,
         );
     };
-    m.customProgramCacheKey = () => 'fow1';
+    m.customProgramCacheKey = () => `fow1${key}`;
     m.needsUpdate = true;
   }
 }
