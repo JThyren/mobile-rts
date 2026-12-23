@@ -30,6 +30,19 @@ export function inRect(r: Rect, x: number, y: number): boolean {
   return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
 }
 
+/** Räknas ett finger som sattes ner här som vänster tumme? */
+export function leftThumbAt(x: number): boolean {
+  const cross = settings.controlScheme === 'crosshair' || settings.controlScheme === 'crosspan';
+  return x < window.innerWidth * (cross ? settings.padWidth : settings.leftThumbZone);
+}
+
+/** Vänster tumme som vilar stilla på skärmen (håll = kö). */
+export interface LeftHold {
+  id: number;
+  x: number;
+  y: number;
+}
+
 export function zoneAt(x: number, y: number): Zone {
   if (inRect(padRect(), x, y)) return 'pad';
   if (inRect(joyRect(), x, y)) return 'joy';

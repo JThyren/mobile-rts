@@ -7,13 +7,15 @@
 // - håll ett finger stilla (soldater markerade) = anfall-gå dit, eller anfall om det är en fiende
 // - dubbeltryck och dra direkt = boxen tar bara villagers (när inget är markerat)
 // - snabbt tryck = markera enhet / order / placera byggnad (via Controller.directTap)
+// - snabbt tryck med vänster tumme = avmarkera (Controller.leftTap)
+// - vänster tumme hålls stilla och höger trycker = köad order (som shift)
 // - ett tryck när kartan glider bromsar bara
 
 import * as THREE from 'three';
 import { settings, edgeScheme, twoFingerPan } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
-import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect } from './zones';
+import { TAP_MAX_MOVE_PX, tapMaxSeconds, type Rect, leftThumbAt, type LeftHold } from './zones';
 import { HoldFx } from '../ui/holdFx';
 
 type Mode = 'idle' | 'single' | 'box' | 'ghostDrag' | 'pan' | 'edge' | 'held' | 'consumed';
@@ -36,8 +38,14 @@ interface Finger {
   engaged: boolean;
   /** Fingrets senaste lägen (för glidningens hastighet). */
   hist: { t: number; x: number; y: number }[];
+  /** Längsta avståndet från där fingret sattes ner. */
+  moved: number;
+  /** Långt tryck har redan gett anfall-gå (höger tumme medan vänster hålls). */
+  fired?: boolean;
 }
 
+/** Så långt får vänster tumme glida medan den hålls (kö) och höger tumme trycker. */
+const HOLDER_SLOP_PX = 30;
 /** Glidhastighet över denna gräns räknas som "kartan rör sig" – trycket bromsar då bara. */
 const BRAKE_SPEED = 1.5;
 /** Glidningens hastighet mäts över fingrets senaste rörelse under så här lång tid (ms). */
@@ -55,6 +63,8 @@ export class DirectTouch {
   /** Tryckdiagnos: vad senaste beröringen tolkades som (visas i infofältet om inställningen är på). */
   lastGesture = '';
   private wasGliding = false;
+  /** Vänster tumme som sattes ner först och vilar (håll = kö). */
+  private holder: number | null = null;
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
   private readonly el: HTMLDivElement;
@@ -77,6 +87,7 @@ export class DirectTouch {
 
   reset(): void {
     this.fingers.clear();
+    this.holder = null;
     this.mode = 'idle';
     this.el.style.display = 'none';
     this.arrow.style.display = 'none';
@@ -91,14 +102,19 @@ export class DirectTouch {
       x, y, startX: x, startY: y, t,
       panX: x, panY: y, restX: x, restY: y, restT: t, engaged: false,
       hist: [{ t, x, y }],
+      moved: 0,
     };
     this.fingers.set(e.pointerId, f);
     if (this.fingers.size === 1) {
       this.wasGliding = this.rig.speed() > BRAKE_SPEED;
       this.rig.stopGlide();
       this.mode = 'single';
+      this.holder = leftThumbAt(x) ? e.pointerId : null;
+      this.ctrl.queueUsed = false;
       return;
     }
+    // Vänster tumme hade börjat dra (box, spökbyggnad, kantscroll): då är det inget håll.
+    if (this.mode !== 'single' && this.mode !== 'pan' && this.mode !== 'consumed') this.holder = null;
     // Ett finger till sätts ner: kartan slutar glida (t.ex. styrtummen tas om medan ankaret vilar).
     this.rig.stopGlide();
     if (!twoFingerPan()) {
@@ -121,6 +137,13 @@ export class DirectTouch {
     if (!f) return;
     f.x = e.clientX;
     f.y = e.clientY;
+    f.moved = Math.max(f.moved, Math.hypot(f.x - f.startX, f.y - f.startY));
+    if (e.pointerId === this.holder) {
+      // Har den vilande tummen gett köade ordrar blir det ingen box av den.
+      if (this.ctrl.queueUsed) return;
+      // Dras den tydligt är den inget håll längre (den panorerar eller ritar en box).
+      if (f.moved > (this.mode === 'single' ? TAP_MAX_MOVE_PX : HOLDER_SLOP_PX)) this.holder = null;
+    }
 
     switch (this.mode) {
       case 'single':
@@ -161,13 +184,29 @@ export class DirectTouch {
     const glide = this.mode === 'pan' && e.type === 'pointerup' ? this.flickVelocity(e.timeStamp) : null;
     this.fingers.delete(e.pointerId);
     const cancelled = e.type !== 'pointerup';
+    const wasHolder = e.pointerId === this.holder;
+    if (wasHolder) this.holder = null;
+    else if (this.holder !== null && !cancelled && !f.fired && f.moved <= TAP_MAX_MOVE_PX && (e.timeStamp - f.t) / 1000 <= tapMaxSeconds()) {
+      // Vänster tumme hålls och höger tumme trycker: ordern läggs i kön (ctrl.queueHeld).
+      this.mode = 'consumed';
+      this.ctrl.directTap(f.x, f.y, e.timeStamp);
+      this.lastGesture = `håll vänster + tryck → ${this.ctrl.lastTap}`;
+      return;
+    }
 
     switch (this.mode) {
       case 'single': {
         const ms = Math.round(e.timeStamp - f.t);
         const quick = ms / 1000 <= tapMaxSeconds();
+        // Vänster tumme som gett köade ordrar: lyftet är inget tryck.
+        if (wasHolder && this.ctrl.queueUsed) {
+          this.mode = 'idle';
+          break;
+        }
         if (!cancelled && quick) this.ctrl.noteBoxTap(f.x, f.y, f.t, e.timeStamp);
-        if (!cancelled && quick && !this.wasGliding) {
+        if (!cancelled && quick && leftThumbAt(f.startX) && this.ctrl.leftTap(f.x, f.y, e.timeStamp)) {
+          this.lastGesture = `tryck ${ms} ms → ${this.ctrl.lastTap}`;
+        } else if (!cancelled && quick && !this.wasGliding) {
           this.ctrl.directTap(f.x, f.y, e.timeStamp);
           this.lastGesture = `tryck ${ms} ms → ${this.ctrl.lastTap}`;
         } else {
@@ -204,6 +243,12 @@ export class DirectTouch {
     }
     if (this.fingers.size === 0 && this.mode !== 'idle') this.mode = 'idle';
     if ((this.mode as Mode) !== 'pan') this.thumbPan = false;
+  }
+
+  /** Vänster tumme vilar på skärmen (håll = kö), eller null. */
+  leftHold(): LeftHold | null {
+    const f = this.holder === null ? undefined : this.fingers.get(this.holder);
+    return f ? { id: this.holder!, x: f.x, y: f.y } : null;
   }
 
   /** Boxen i skärmkoordinater, eller null. */
@@ -247,7 +292,9 @@ export class DirectTouch {
       this.mode = 'edge';
       this.edgeRamp = 0;
     }
-    this.updateHold(f, now);
+    // Vilar vänster tumme (kö) gäller ett långt tryck med höger tumme: köad anfall-gå.
+    const right = this.holder !== null && this.fingers.size === 2 ? [...this.fingers].find(([id]) => id !== this.holder)![1] : null;
+    this.updateHold(right ?? f, now, !!right);
     const scrolling = f && (this.mode === 'edge' || (this.mode === 'ghostDrag' && settings.edgeGhost));
     const depth = scrolling ? this.edgeDepth(f) : 0;
     if (!f || !scrolling || depth <= 0) {
@@ -287,9 +334,9 @@ export class DirectTouch {
    * (eller anfall på en fiende). Rör sig fingret innan dess blir det en box som vanligt.
    * I kantzonen vinner kantscrollen.
    */
-  private updateHold(f: Finger | null, now: number): void {
+  private updateHold(f: Finger | null, now: number, second: boolean): void {
     const possible =
-      f && this.mode === 'single' && settings.holdAttack && this.ctrl.canHoldOrder() && !(edgeScheme() && this.edgeDepth(f) > 0);
+      f && (second ? !f.fired && f.moved <= TAP_MAX_MOVE_PX : this.mode === 'single' && !(this.holder !== null && settings.leftHoldQueue)) && settings.holdAttack && this.ctrl.canHoldOrder() && !(edgeScheme() && this.edgeDepth(f) > 0);
     if (!f || !possible) {
       this.holdFx.hide();
       return;
@@ -299,7 +346,8 @@ export class DirectTouch {
     if (elapsed >= total) {
       const kind = this.ctrl.directHold(f.x, f.y);
       if (kind) {
-        this.mode = 'held';
+        if (second) f.fired = true;
+        else this.mode = 'held';
         this.holdFx.done(f.x, f.y, kind);
       } else {
         this.holdFx.hide();

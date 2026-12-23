@@ -330,7 +330,8 @@ export class ActionBar {
   private slots(): Slot[] {
     const grid = gridLayout();
     if (grid && this.page) return this.pageSlots(this.page);
-    const deselect: Slot = { icon: '⊘', label: 'Avmarkera', pin: true, action: () => this.ctrl.deselect() };
+    // Vänster tummes tryck avmarkerar: knappen behövs bara när det är avstängt.
+    const deselect: Slot[] = settings.leftTapDeselect ? [] : [{ icon: '⊘', label: 'Avmarkera', pin: true, action: () => this.ctrl.deselect() }];
     switch (this.mode) {
       case 'villager':
         return [
@@ -342,7 +343,7 @@ export class ActionBar {
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           // Lämna det de bär (vid byte av resurs försvinner det annars). Mängden står under namnet.
           ...(settings.dropButton ? [{ id: 'dropOff', icon: '📥', label: 'Lämna', cost: {}, action: () => this.ctrl.dropOff() }] : []),
-          deselect,
+          ...deselect,
         ];
       case 'soldier':
         return [
@@ -352,14 +353,18 @@ export class ActionBar {
           { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => (grid ? this.setPage('stance') : this.toggleStanceMenu()) },
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
-          deselect,
+          // Joystick med korshår: vänster tummes håll är kö, så anfall-gå har en knapp här.
+          ...(settings.controlScheme === 'crosshair' && settings.leftHoldQueue
+            ? [{ id: 'attackMove', icon: '🗡️', label: 'Anfall-gå', action: () => this.ctrl.arm('attackMove') }]
+            : []),
+          ...deselect,
         ];
       case 'herd':
         // Egna får: flytta dem (tryck på marken), följ eller stoppa.
         return [
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
-          deselect,
+          ...deselect,
         ];
       case 'building': {
         const p = this.ctrl.structure();
@@ -410,7 +415,7 @@ export class ActionBar {
         if (p && (p.kind !== 'townCenter' || !p.done) && !this.ctrl.groupSelected()) out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
         // Öppnad från TC-kortet med enheter markerade: ⊘ stänger bara panelen.
         if (this.ctrl.peekBuilding !== null) out.push({ icon: '↩️', label: 'Stäng', pin: true, action: () => this.ctrl.closePanel() });
-        else out.push(deselect);
+        else out.push(...deselect);
         return out;
       }
       case 'ghost':

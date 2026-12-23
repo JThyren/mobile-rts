@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { settings } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
-import { tapMaxSeconds, type Rect } from './zones';
+import { tapMaxSeconds, type LeftHold, type Rect } from './zones';
 
 export type BoxResult = { type: 'tap'; downAt: number } | { type: 'box'; rect: Rect } | { type: 'none' };
 
@@ -67,6 +67,12 @@ export class BoxSelect {
   holdCandidate(): { id: number; x: number; y: number; t: number } | null {
     if (this.pointerId === null || this.maxMove >= settings.padBoxMin) return null;
     return { id: this.pointerId, x: this.startX, y: this.startY, t: this.startTime };
+  }
+
+  /** Vänster tumme vilar på box-ytan (håll = kö), eller null. */
+  leftHold(): LeftHold | null {
+    if (this.pointerId === null || this.maxMove >= settings.padBoxMin) return null;
+    return { id: this.pointerId, x: this.curX, y: this.curY };
   }
 
   /** Boxen i skärmkoordinater just nu (räknas om varje bildruta eftersom kameran kan röra sig). */

@@ -98,7 +98,7 @@ export class Controller {
   selectedBuilding: number | null = null;
   /**
    * Stadshuspanel öppnad från TC-kortet medan enheter är markerade: visar stadshusets åtgärdsfält
-   * utan att röra enhetsmarkeringen. Stängs av ⊘, av ett tryck på kartan eller av en ny markering.
+   * utan att röra enhetsmarkeringen. Stängs av ett tryck med vänster tumme, av ett tryck på kartan eller av en ny markering.
    */
   peekBuilding: number | null = null;
   /**
@@ -109,8 +109,12 @@ export class Controller {
   private buildingGroup: number[] = [];
   /** Tryckdiagnos: vad senaste direkta trycket gjorde. */
   lastTap = '';
-  /** Ordrar läggs sist i kön (som shift i AoE2). Ingen knapp för det just nu; finns kvar för tester och tangentbord. */
+  /** Vänster tumme hålls på skärmen: ordrar läggs sist i kön (som shift i AoE2). Sätts av inmatningen (main.ts). */
   queueHeld = false;
+  /** En köad order har getts medan vänster tumme hölls: den ritar då ingen box och räknas inte som ett tryck när den lyfts. */
+  queueUsed = false;
+  /** Senaste trycket med vänster tumme: markerade det (då kan ett dubbeltryck följa) eller avmarkerade det? */
+  private lastLeftTap: { x: number; y: number; at: number; deselected: boolean } | null = null;
   /** Boxen som ritas började med ett dubbeltryck: den tar bara villagers. */
   villagerBox = false;
   /** Senaste trycket som en villager-box kan följa på (bara om inget var markerat före det). */
@@ -453,6 +457,31 @@ export class Controller {
     this.armed = null;
     this.selectedBuilding = null;
     this.peekBuilding = null;
+  }
+
+  /**
+   * Snabbt tryck med vänster tumme (ägarens önskan): avmarkerar, höger tumme ger ordrar. Stänger spökbyggnaden,
+   * en väpnad order eller stadshuspanelen först. False = inget att avmarkera: trycket gäller som vanligt (markera).
+   */
+  leftTap(x: number, y: number, now: number): boolean {
+    if (!settings.leftTapDeselect) return false;
+    const last = this.lastLeftTap;
+    const again = !!last && now - last.at <= settings.doubleTapTime * 1000 && Math.hypot(x - last.x, y - last.y) < 60;
+    // Andra trycket i ett dubbeltryck: på en enhet = alla av sorten. Efter en avmarkering händer inget mer.
+    if (again) {
+      this.lastLeftTap = null;
+      return last!.deselected;
+    }
+    const any = this.ghost || this.armed || this.selection.size > 0 || this.structure() || this.inspectId !== null || this.inspectBuildingId !== null || this.infoTopic;
+    this.lastLeftTap = { x, y, at: now, deselected: !!any };
+    if (!any) return false;
+    if (this.ghost) this.cancelGhost();
+    else if (this.armed) this.armed = null;
+    else this.closePanel();
+    this.lastUnitTap = null;
+    this.lastTap = 'vänster tumme → avmarkera';
+    buzz(8);
+    return true;
   }
 
   /** ⊘ i byggnadsfältet: stänger stadshuspanelen (enheterna är kvar markerade) eller avmarkerar. */
@@ -1627,6 +1656,7 @@ export class Controller {
 
   private issue(cmd: Command): void {
     this.world.issue(cmd);
+    if (this.queueHeld) this.queueUsed = true;
     buzz(10);
   }
 
