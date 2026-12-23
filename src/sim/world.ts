@@ -4,6 +4,7 @@
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { battleMap, formation, type BattleSetup } from './battle';
 import { ANIMAL_FOREST_GAP, flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
+import { hash2 } from './rng';
 import { findPath, findPathToAny, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point } from './pathfinding';
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
@@ -13,7 +14,7 @@ import {
   CASTLE_ARROWS_BASE, CASTLE_ARROWS_MAX, CASTLE_ARROW_DAMAGE, CASTLE_ARROW_RANGE, CASTLE_ARROW_RELOAD,
   POP_CASTLE, AGE_UP_WEIGHT, CONSCRIPTION_BUILDINGS,
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_BUILD_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
-  GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
+  GATHER_SPOTS_TREE, GATHER_SPOTS_NODE, GATHER_SPOTS_CARCASS, GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, TEST_STOCK, unitStats, hitDamage, upgradedKind, baseKind,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
@@ -32,17 +33,23 @@ export type Order =
   | { type: 'attack'; targetId: number; auto: boolean }
   | { type: 'build'; buildingId: number }
   | { type: 'shelter'; shelterId: number }
+  /**
+   * spot (samla och jaga) = villagerns plats intill resursen, se workSpots. En villager per plats; saknas = ingen plats än.
+   */
   /** Samla: gå till fyndigheten, samla tills händerna är fulla, lämna vid närmaste avlämning, tillbaka. */
-  | { type: 'gather'; nodeId: number; phase: 'go' | 'work' | 'return' }
+  | { type: 'gather'; nodeId: number; phase: 'go' | 'work' | 'return'; spot?: number }
   /** Odla: gå ut på åkern, arbeta (gå runt på den) tills händerna är fulla, lämna mat, tillbaka. */
   | { type: 'farm'; buildingId: number; phase: 'go' | 'work' | 'return' }
   /** Jaga/slakta: döda djuret (får i närstrid, vilt med kastspjut), samla mat från kadavret, lämna, tillbaka. */
-  | { type: 'hunt'; targetId: number; phase: 'go' | 'work' | 'return' }
+  | { type: 'hunt'; targetId: number; phase: 'go' | 'work' | 'return'; spot?: number }
   /**
    * Munk och relik: gå till reliken och ta upp den ('go'), bär den till ett eget kloster ('carry':
    * det angivna, annars det närmaste färdiga) och ställ in den där.
    */
   | { type: 'relic'; relicId: number; phase: 'go' | 'carry'; monasteryId: number | null };
+
+/** Ordrar där villagern arbetar på en plats intill en resurs. */
+type SpotOrder = Extract<Order, { type: 'gather' | 'hunt' }>;
 
 export interface Unit {
   id: number;
@@ -120,6 +127,9 @@ export interface ResourceNode {
   amount: number;
   /** Träd: fällt (ligger på marken, blockerar inte och kan byggas över). Stående träd måste fällas först. */
   felled?: boolean;
+  /** Fällt träd: hur stammen ligger (rotationen runt y; stammen går längs (cos, −sin) från stubben) och hur stort trädet är. */
+  lay?: number;
+  scale?: number;
   /** Träd: hur många träd gruppen hade när kartan skapades (träd som rör varandra, även diagonalt). */
   grove?: number;
   /** Träd: hugg hittills och tid mot nästa hugg. */
@@ -340,6 +350,23 @@ const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
 /** Hur nära (utöver enhetens radie) en villager måste stå för att bygga. */
 const BUILD_REACH = 0.55;
+/** Platserna runt en fyndighet: så långt från rutans kant står villagern (kroppen rör den), och så här ligger de två på varje sida. */
+const SPOT_EDGE = 0.16;
+const SPOT_ALONG = 0.26;
+/** Fällt träd: stammens längd från stubben (skala 1), och hur långt från dess mittlinje villagern står. */
+const LOG_LENGTH = 1.3;
+const LOG_SIDE = 0.38;
+/** Avståndet mellan platserna längs stammen (en villager är 0,52 bred). */
+const LOG_STEP = 0.53;
+/** Så långt från rutans mitt trädets stam kan stå (hela spannet). */
+const TREE_JITTER = 0.36;
+/** Platsen väljs när villagern är så här nära resursen (så att ingen håller en plats på långt håll). */
+const SPOT_CLAIM_DIST = 2.5;
+/** Framme på platsen, och så långt den som arbetar får knuffas innan den går tillbaka till platsen först. */
+const SPOT_REACH = 0.08;
+const SPOT_DRIFT = 0.3;
+/** Den som väntar på en plats letar efter en så här ofta (sekunder). */
+const SPOT_RETRY_SECONDS = 0.5;
 /** Hur nära en mellanpunkt på vägen en enhet måste komma för att gå vidare mot nästa. */
 const WAYPOINT_REACH = 0.4;
 /** Hur ofta ett "hugg" animeras vid insamling (sekunder). */
@@ -469,6 +496,8 @@ export class World {
   autoBuildRadius = AUTO_BUILD_RADIUS;
   /** Djurens inställningar (se AnimalTuning). */
   animalTuning: AnimalTuning = { deerScare: DEER_SCARE_RADIUS, carcassDecay: CARCASS_DECAY };
+  /** Högst så många villagers samtidigt vid ett träd, en annan fyndighet och ett kadaver (platserna runt den kan vara färre). */
+  spotTuning = { tree: GATHER_SPOTS_TREE, node: GATHER_SPOTS_NODE, carcass: GATHER_SPOTS_CARCASS };
   /** Fälla träd: hugg som behövs och sekunder per hugg (inställningar). */
   treeTuning = { fellHits: TREE_FELL_HITS, chopSeconds: TREE_CHOP_SECONDS, loneMax: LONE_TREE_MAX };
   /** Avslöja karta per spelare (sätts från inställningarna). */
@@ -1193,8 +1222,8 @@ export class World {
         let onTapped = 0;
         for (const u of vills) {
           let target: ResourceNode | undefined;
-          // Går fyndigheten inte att nå (t.ex. ett träd mitt i skogen) tas en nåbar av samma sort.
-          if (this.hasFreeSide(n.tx, n.tz) && onTapped < GATHER_ORDER_PER_NODE) {
+          // Är det fullt vid fyndigheten eller går den inte att nå (t.ex. ett träd mitt i skogen) tas en nåbar av samma sort.
+          if (this.nodeRoom(n) > 0 && onTapped < GATHER_ORDER_PER_NODE) {
             target = n;
             onTapped++;
           } else {
@@ -1612,6 +1641,8 @@ export class World {
     u.order = order;
     u.path = [];
     u.repathTimer = 0;
+    // Platsen vid resursen väljs på nytt (någon annan kan ha tagit den under tiden).
+    if (order.type === 'gather' || order.type === 'hunt') order.spot = undefined;
     if (order.type === 'move') {
       u.path = findPath(this.gridOf(u.owner), u.x, u.z, order.x, order.z) ?? [];
     } else if (order.type === 'build') {
@@ -1865,6 +1896,7 @@ export class World {
 
   /** Knappen Lämna: gå till närmaste avlämning, lämna allt och fortsätt sedan med ordern som ligger kvar. */
   private updateDropFirst(u: Unit, dt: number): void {
+    if (u.order.type === 'gather' || u.order.type === 'hunt') u.order.spot = undefined; // lämnar sin plats
     const drop = u.carryKind && u.carry > 0 ? this.nearestDropoff(u, u.carryKind) : undefined;
     let done = !drop;
     if (drop && distToRect(u, drop) <= UNIT_TYPES[u.kind].radius + BUILD_REACH) {
@@ -1885,6 +1917,123 @@ export class World {
     if (u.carry <= 0 && (o.type === 'gather' || o.type === 'farm' || o.type === 'hunt')) o.phase = 'go';
     if (o.type === 'idle') this.nextOrder(u);
     else this.startOrder(u, o);
+  }
+
+  // ---------- Platser runt en resurs ----------
+
+  /**
+   * Platserna där en villager kan stå och arbeta, i direkt kontakt med resursen (ägarens önskan: ingen
+   * plockar över ryggen på någon annan). Fyndighet: två på varje sida av rutan. Fällt träd: längs stammen. Kadaver: så många som
+   * får plats i en ring runt djuret. Platserna är fasta, så att numret alltid betyder samma ställe (väljs om när trädet faller).
+   */
+  private workSpots(o: SpotOrder): Point[] {
+    if (o.type === 'gather') {
+      const n = this.nodes[o.nodeId];
+      return n ? nodeSpots(n) : [];
+    }
+    const t = this.unitById(o.targetId);
+    return t ? animalSpots(t) : [];
+  }
+
+  /** Villagers som har en plats vid samma resurs (också andra spelares). */
+  private takenSpots(u: Unit, o: SpotOrder): Set<number> {
+    const out = new Set<number>();
+    for (const v of this.units) {
+      const p = v.order;
+      if (v === u || v.hp <= 0 || (p.type !== 'gather' && p.type !== 'hunt') || p.spot === undefined) continue;
+      if (o.type === 'gather' ? p.type === 'gather' && p.nodeId === o.nodeId : p.type === 'hunt' && p.targetId === o.targetId) out.add(p.spot);
+    }
+    return out;
+  }
+
+  private openSpots(spots: Point[]): number {
+    return spots.filter((p) => !isBlocked(this.grid, Math.floor(p.x), Math.floor(p.z))).length;
+  }
+
+  /** Så många fler villagers får plats vid fyndigheten (de som är på väg dit räknas, de som lämnar räknas inte). */
+  private nodeRoom(n: ResourceNode, crowd?: Map<number, number>): number {
+    let here = crowd?.get(n.id) ?? 0;
+    if (!crowd) for (const v of this.units) if (v.order.type === 'gather' && v.order.nodeId === n.id && v.order.phase !== 'return') here++;
+    const max = n.kind === 'tree' ? this.spotTuning.tree : this.spotTuning.node;
+    return Math.min(max, this.openSpots(nodeSpots(n))) - here;
+  }
+
+  /** Så många fler villagers får plats vid djuret. */
+  private animalRoom(t: Unit): number {
+    let here = 0;
+    for (const v of this.units) if (v.order.type === 'hunt' && v.order.targetId === t.id && v.order.phase !== 'return') here++;
+    return Math.min(this.spotTuning.carcass, this.openSpots(animalSpots(t))) - here;
+  }
+
+  /**
+   * Till en ledig plats vid resursen: väljer den som är närmast att gå till och går dit.
+   * 'there' = står på den, 'walk' = på väg, 'wait' = väntar på tur, 'full' = fullt (nyss kollat),
+   * 'unreachable' = går inte att nå.
+   */
+  private toSpot(u: Unit, o: SpotOrder, dt: number): 'there' | 'walk' | 'wait' | 'full' | 'unreachable' {
+    const spots = this.workSpots(o);
+    const grid = this.gridOf(u.owner);
+    const open = (p: Point) => !isBlocked(grid, Math.floor(p.x), Math.floor(p.z));
+    if (o.spot !== undefined && (!spots[o.spot] || !open(spots[o.spot]))) o.spot = undefined;
+    if (o.spot === undefined) {
+      o.phase = 'go';
+      u.repathTimer -= dt;
+      if (u.repathTimer > 0) return 'wait';
+      u.path = [];
+      const all = spots.map((p, i) => ({ p, i })).filter((c) => open(c.p));
+      if (all.length === 0) return 'unreachable';
+      const taken = this.takenSpots(u, o);
+      const max = o.type === 'hunt' ? this.spotTuning.carcass : this.nodes[o.nodeId]?.kind === 'tree' ? this.spotTuning.tree : this.spotTuning.node;
+      const free = taken.size < max ? all.filter((c) => !taken.has(c.i)) : [];
+      const path = free.length ? findPathToAny(grid, u.x, u.z, free.map((c) => ({ x: Math.floor(c.p.x), z: Math.floor(c.p.z) }))) : null;
+      if (!path) {
+        if (taken.size === 0) return 'unreachable';
+        u.repathTimer = SPOT_RETRY_SECONDS;
+        return 'full';
+      }
+      const end = path[path.length - 1];
+      let best = free[0];
+      let bd = Infinity;
+      for (const c of free) {
+        if (Math.floor(c.p.x) !== Math.floor(end.x) || Math.floor(c.p.z) !== Math.floor(end.z)) continue;
+        const d = dist(u, c.p);
+        if (d < bd) {
+          bd = d;
+          best = c;
+        }
+      }
+      o.spot = best.i;
+      path[path.length - 1] = { x: best.p.x, z: best.p.z };
+      u.path = path;
+    }
+    const p = spots[o.spot];
+    const speed = this.stats(u.owner, u.kind).speed * this.tuning.move;
+    const d = dist(u, p);
+    if (o.phase === 'work') {
+      if (d <= SPOT_DRIFT) {
+        // Knuffad en bit: glid tillbaka medan arbetet fortsätter.
+        if (d > 0.01) this.stepToward(u, p.x, p.z, speed * 0.5 * dt);
+        return 'there';
+      }
+      o.phase = 'go';
+      u.path = [];
+    }
+    if (d <= SPOT_REACH) {
+      u.path = [];
+      return 'there';
+    }
+    this.followPath(u, dt);
+    if (u.path.length === 0 && dist(u, p) > SPOT_REACH) {
+      if (dist(u, p) <= 0.5) this.stepToward(u, p.x, p.z, speed * dt);
+      else {
+        u.path = findPath(grid, u.x, u.z, p.x, p.z) ?? [];
+        if (u.path.length === 0) {
+          o.spot = undefined;
+          return 'unreachable';
+        }
+      }
+    }
+    return 'walk';
   }
 
   private updateGather(u: Unit, o: Extract<Order, { type: 'gather' }>, dt: number): void {
@@ -1922,6 +2071,7 @@ export class World {
     if (!n || n.amount <= 0) {
       // Slut: ta en likadan i närheten, annars gå och lämna det som bärs.
       const next = n ? this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id) : undefined;
+      o.spot = undefined;
       if (next) {
         o.nodeId = next.id;
         o.phase = 'go';
@@ -1936,25 +2086,39 @@ export class World {
     }
 
     const rect = { tx: n.tx, tz: n.tz, size: 1 };
-    if (distToRect(u, rect) > reach) {
+    const unreachable = () => {
+      // Inringad (t.ex. mitt i skogen): ta en nåbar likadan i närheten.
+      const next = this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id);
+      o.spot = undefined;
+      if (next) o.nodeId = next.id;
+      else this.nextOrder(u);
+    };
+    if (o.spot === undefined && distToRect(u, rect) > SPOT_CLAIM_DIST) {
       o.phase = 'go';
       this.followPath(u, dt);
       if (u.path.length === 0) {
         u.path = this.pathToBuilding(u, rect);
-        if (u.path.length === 0) {
-          // Inringad (t.ex. mitt i skogen): ta en nåbar likadan i närheten.
-          const next = this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id);
-          if (next) o.nodeId = next.id;
-          else this.nextOrder(u);
-        }
+        if (u.path.length === 0) unreachable();
       }
       return;
     }
+    const at = this.toSpot(u, o, dt);
+    if (at === 'unreachable') unreachable();
+    else if (at === 'full') {
+      // Fullt: en likadan i närheten med plats, annars vänta på tur.
+      const next = this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id);
+      if (next && this.nodeRoom(next) > 0) {
+        o.nodeId = next.id;
+        u.repathTimer = 0;
+      }
+    }
+    if (at !== 'there') return;
 
     // Framme: samla.
     o.phase = 'work';
     u.path = [];
-    u.facing = Math.atan2(n.tx + 0.5 - u.x, n.tz + 0.5 - u.z);
+    const face = workPoint(n, u);
+    u.facing = Math.atan2(face.x - u.x, face.z - u.z);
     if (u.carryKind !== n.resource) {
       // Byter sort: det villagern bar släpps (som i AoE2).
       u.carryKind = n.resource;
@@ -1980,6 +2144,7 @@ export class World {
     if (u.carry >= cap - 1e-6) {
       u.carry = cap;
       o.phase = 'return';
+      o.spot = undefined;
     }
   }
 
@@ -2154,7 +2319,7 @@ export class World {
   /**
    * Nästa jaktmål i närheten (som i AoE2 när ett får är slut): först kadaver som redan ger mat
    * (så att inte alla får slaktas på en gång och ruttnar), sedan egna levande får, sedan
-   * hjortar om det var hjort som jagades. Vildsvin tas aldrig av sig själv.
+   * hjortar om det var hjort som jagades. Vildsvin tas aldrig av sig själv. Djur med plats går före fulla.
    */
   private nextHuntTarget(owner: number, x: number, z: number, radius: number, kind?: UnitKind, except?: number, safe?: (t: Unit) => boolean): Unit | undefined {
     const p = { x, z };
@@ -2163,7 +2328,7 @@ export class World {
     for (const v of this.units) if (v.owner === owner && v.order.type === 'hunt') taken.add(v.order.targetId);
     let best: Unit | undefined;
     let bd = Infinity;
-    let bestRank = 9;
+    let bestRank = Infinity;
     for (const t of this.units) {
       if (t.id === except || !this.huntable(t)) continue;
       let rank: number;
@@ -2175,6 +2340,7 @@ export class World {
       if (!this.canSeeUnit(owner, t)) continue;
       const d = dist(p, t);
       if (d > radius || (safe && !safe(t))) continue;
+      if (this.animalRoom(t) <= 0) rank += 10; // fullt runt djuret: bara om inget annat finns
       if (rank < bestRank || (rank === bestRank && d < bd)) {
         bestRank = rank;
         bd = d;
@@ -2188,6 +2354,10 @@ export class World {
     const def = UNIT_TYPES[u.kind];
     const reach = def.radius + BUILD_REACH;
     let t = this.unitById(o.targetId);
+    if (t && !t.carcass) {
+      o.spot = undefined;
+      if (o.phase === 'work') o.phase = 'go'; // nytt djur som lever än
+    }
 
     if (o.phase === 'return') {
       const drop = this.nearestDropoff(u, 'food');
@@ -2217,9 +2387,12 @@ export class World {
       const next = this.nextHuntTarget(u.owner, t?.x ?? u.x, t?.z ?? u.z, RETASK_RADIUS, t?.kind, t?.id);
       if (next) {
         o.targetId = next.id;
+        o.spot = undefined;
+        o.phase = 'go';
         t = next;
         u.path = [];
       } else {
+        o.spot = undefined;
         if (u.carry > 0 && u.carryKind === 'food') o.phase = 'return';
         else this.nextOrder(u);
         u.path = [];
@@ -2263,7 +2436,7 @@ export class World {
     }
 
     // Kadaver: gå fram och samla mat.
-    if (edge > reach - def.radius) {
+    if (o.spot === undefined && edge > SPOT_CLAIM_DIST) {
       o.phase = 'go';
       u.repathTimer -= dt;
       if (u.repathTimer <= 0 || u.path.length === 0) {
@@ -2274,6 +2447,16 @@ export class World {
       if (u.path.length === 0) this.stepToward(u, t.x, t.z, speed * dt);
       return;
     }
+    const at = this.toSpot(u, o, dt);
+    if (at === 'full' || at === 'unreachable') {
+      // Fullt runt djuret: nästa kadaver eller får i närheten med plats, annars vänta på tur.
+      const next = this.nextHuntTarget(u.owner, t.x, t.z, RETASK_RADIUS, t.kind, t.id);
+      if (next && this.animalRoom(next) > 0) {
+        o.targetId = next.id;
+        u.repathTimer = 0;
+      } else if (at === 'unreachable') this.nextOrder(u);
+    }
+    if (at !== 'there') return;
     o.phase = 'work';
     u.path = [];
     u.facing = Math.atan2(t.x - u.x, t.z - u.z);
@@ -2289,6 +2472,7 @@ export class World {
     if (u.carry >= cap - 1e-6) {
       u.carry = cap;
       o.phase = 'return';
+      o.spot = undefined;
       u.path = [];
     }
   }
@@ -2589,9 +2773,47 @@ export class World {
     return !!n && n.kind === 'tree' && !!n.felled && (n.grove ?? 1) > this.treeTuning.loneMax;
   }
 
+  /** Trädet faller helst dit det är fritt: inte över dem som hugger och inte rakt in i andra träd eller en byggnad. */
+  private fallDirection(n: ResourceNode): number {
+    const at = treeRoot(n);
+    const near = this.units.filter((u) => u.garrisonedIn === null && dist(u, at) < 2.4);
+    const rot = this.map.objects[n.id].rot;
+    let best = rot;
+    let cost = Infinity;
+    for (let i = 0; i < 12; i++) {
+      const yaw = rot + (i / 12) * Math.PI * 2;
+      const dx = Math.cos(yaw);
+      const dz = -Math.sin(yaw);
+      let c = i * 0.01;
+      for (const [d, w] of [[0.9, 1.2], [1.6, 0.8]]) {
+        const x = Math.floor(at.x + dx * d);
+        const z = Math.floor(at.z + dz * d);
+        if (x === n.tx && z === n.tz) continue;
+        if (this.nodeAt(x, z)) c += w;
+        else if (isBlocked(this.grid, x, z)) c += w * 2;
+      }
+      for (const u of near) {
+        // Avståndet mellan enheten och stammen som den kommer att ligga.
+        const ux = u.x - at.x;
+        const uz = u.z - at.z;
+        const t = Math.max(0, Math.min(1.8, ux * dx + uz * dz));
+        c += Math.max(0, 0.75 - Math.hypot(ux - dx * t, uz - dz * t)) * 3;
+      }
+      if (c < cost) {
+        cost = c;
+        best = yaw;
+      }
+    }
+    return best;
+  }
+
   /** Trädet faller: ligger kvar på marken med sitt trä, men blockerar inte längre (går att gå och bygga över). */
   private fell(n: ResourceNode, owner: number): void {
     n.felled = true;
+    n.lay = this.fallDirection(n);
+    n.scale = this.map.objects[n.id].scale;
+    // Platserna ligger nu längs stammen: de som högg ner trädet väljer nya.
+    for (const u of this.units) if (u.order.type === 'gather' && u.order.nodeId === n.id) u.order.spot = undefined;
     this.nodeFelled[n.id] = 1;
     if (!this.buildingAtTile(n.tx, n.tz)) this.grid.blocked[n.tz * this.grid.size + n.tx] = 0;
     this.events.push({ type: 'felled', owner, nodeId: n.id, x: n.tx + 0.5, z: n.tz + 0.5 });
@@ -2618,7 +2840,7 @@ export class World {
 
   /**
    * Bästa fyndigheten av en sort inom radien från (x, z), för villager u: nära en avlämning,
-   * inte för långt att gå och utan trängsel (se GATHER_* i defs). Bara fyndigheter med en fri sida.
+   * inte för långt att gå, utan trängsel och helst med en ledig plats (se GATHER_* i defs). Bara fyndigheter med en fri sida.
    */
   private pickNode(
     u: { owner: number; x: number; z: number },
@@ -2636,12 +2858,18 @@ export class World {
       if (b.owner === u.owner && b.progress >= 1 && BUILDING_TYPES[b.kind].dropoff?.includes(resource)) drops.push(b);
     }
     const crowd = new Map<number, number>();
+    const here = new Map<number, number>();
     for (const o of this.units) {
-      if (o === u || o.owner !== u.owner || o.order.type !== 'gather') continue;
+      if (o === u || o.order.type !== 'gather') continue;
+      if (o.order.phase !== 'return') here.set(o.order.nodeId, (here.get(o.order.nodeId) ?? 0) + 1);
+      if (o.owner !== u.owner) continue;
       crowd.set(o.order.nodeId, (crowd.get(o.order.nodeId) ?? 0) + 1);
     }
     let best: ResourceNode | undefined;
     let bs = Infinity;
+    // Bästa som är full: tas bara när ingen har plats (då väntar villagern på tur).
+    let fullBest: ResourceNode | undefined;
+    let fs = Infinity;
     const r = Math.ceil(radius);
     const cx = Math.floor(x);
     const cz = Math.floor(z);
@@ -2657,13 +2885,18 @@ export class World {
         const standing = n.kind === 'tree' && !n.felled ? TREE_STANDING_PENALTY : 0;
         const score = dDrop + GATHER_TRAVEL_WEIGHT * dist(u, p) + GATHER_CROWD_PENALTY * (crowd.get(n.id) ?? 0) + standing;
         // Tie-break på id så att valet är deterministiskt.
-        if ((score < bs - 1e-9 || (Math.abs(score - bs) <= 1e-9 && best && n.id < best.id)) && this.hasFreeSide(tx, tz)) {
+        const better = (than: number, cur?: ResourceNode) => score < than - 1e-9 || (Math.abs(score - than) <= 1e-9 && !!cur && n.id < cur.id);
+        if (!better(bs, best) || !this.hasFreeSide(tx, tz)) continue;
+        if (this.nodeRoom(n, here) > 0) {
           bs = score;
           best = n;
+        } else if (better(fs, fullBest)) {
+          fs = score;
+          fullBest = n;
         }
       }
     }
-    return best;
+    return best ?? fullBest;
   }
 
   /** Har rutan minst en fri granne rakt intill (så att en villager kan stå där)? */
@@ -2937,7 +3170,7 @@ export class World {
     }
     const n = r.nodeId !== null ? this.nodes[r.nodeId] : null;
     if (kind === 'villager' && n) {
-      const target = n.amount > 0 && this.hasFreeSide(n.tx, n.tz) ? n : this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS);
+      const target = n.amount > 0 && this.nodeRoom(n) > 0 ? n : this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS);
       if (target) {
         this.startOrder(u, { type: 'gather', nodeId: target.id, phase: 'go' });
         return;
@@ -3446,7 +3679,12 @@ export class World {
         const aFixed = UNIT_TYPES[a.kind].speed === 0;
         const bFixed = UNIT_TYPES[b.kind].speed === 0;
         if (aFixed && bFixed) continue;
-        const fa = aFixed ? 0 : bFixed ? 1 : 0.5;
+        // Den som går till eller från sin plats trycker inte undan dem som arbetar runt samma resurs.
+        if (a.owner === b.owner && ((atSpot(a) && commuting(b)) || (atSpot(b) && commuting(a)))) continue;
+        // Den som arbetar på sin plats står kvar, den som väntar eller går förbi flyttar sig.
+        const holdA = a.owner === b.owner && atSpot(a) && !atSpot(b);
+        const holdB = a.owner === b.owner && atSpot(b) && !atSpot(a);
+        const fa = aFixed || holdA ? 0 : bFixed || holdB ? 1 : 0.5;
         const fb = 1 - fa;
         this.nudge(a, (-dx / d) * overlap * fa, (-dz / d) * overlap * fa);
         this.nudge(b, (dx / d) * overlap * fb, (dz / d) * overlap * fb);
@@ -3464,6 +3702,18 @@ export class World {
 
 function dist(a: { x: number; z: number }, b: { x: number; z: number }): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+/** Står på sin plats vid en resurs och arbetar. */
+function atSpot(u: Unit): boolean {
+  return (u.order.type === 'gather' || u.order.type === 'hunt') && u.order.phase === 'work';
+}
+
+/** Villager på väg till sin plats eller till avlämningen (inte den som står och väntar på tur). */
+function commuting(u: Unit): boolean {
+  const o = u.order;
+  if (o.type !== 'gather' && o.type !== 'hunt' && o.type !== 'farm') return false;
+  return o.phase !== 'work' && (u.path.length > 0 || ('spot' in o && o.spot !== undefined));
 }
 
 /** Rutor en byggnad (eller ett skydd) täcker. */
@@ -3485,6 +3735,57 @@ function distToSegment(x: number, z: number, ax: number, az: number, bx: number,
   const l2 = vx * vx + vz * vz;
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0;
   return Math.hypot(x - (ax + vx * t), z - (az + vz * t));
+}
+
+/** Var trädets stam står i rutan (lite vid sidan av mitten, samma förskjutning som när den ritas). */
+export function treeRoot(n: { tx: number; tz: number }): Point {
+  return { x: n.tx + 0.5 + (hash2(n.tx, n.tz, 11) - 0.5) * TREE_JITTER, z: n.tz + 0.5 + (hash2(n.tx, n.tz, 23) - 0.5) * TREE_JITTER };
+}
+
+/** Dit villagern vänder sig när den arbetar: fyndighetens mitt, eller närmaste stället på den fällda stammen. */
+function workPoint(n: ResourceNode, u: { x: number; z: number }): Point {
+  if (!n.felled || n.lay === undefined) return { x: n.tx + 0.5, z: n.tz + 0.5 };
+  const at = treeRoot(n);
+  const dx = Math.cos(n.lay);
+  const dz = -Math.sin(n.lay);
+  const t = Math.max(0, Math.min(LOG_LENGTH * (n.scale ?? 1), (u.x - at.x) * dx + (u.z - at.z) * dz));
+  return { x: at.x + dx * t, z: at.z + dz * t };
+}
+
+/** Platserna runt en fyndighet: två på varje sida, intill kanten. Runt ett fällt träd: tre på var sida om stammen och en i varje ände. */
+function nodeSpots(n: ResourceNode): Point[] {
+  if (n.felled && n.lay !== undefined) {
+    const at = treeRoot(n);
+    const dx = Math.cos(n.lay);
+    const dz = -Math.sin(n.lay);
+    const end = LOG_LENGTH * (n.scale ?? 1);
+    const p = (along: number, side: number): Point => ({ x: at.x + dx * along - dz * side, z: at.z + dz * along + dx * side });
+    const out: Point[] = [];
+    for (const k of [-1, 0, 1]) out.push(p(end / 2 + k * LOG_STEP, LOG_SIDE), p(end / 2 + k * LOG_STEP, -LOG_SIDE));
+    out.push(p(-LOG_SIDE, 0), p(end + LOG_SIDE, 0));
+    return out;
+  }
+  const cx = n.tx + 0.5;
+  const cz = n.tz + 0.5;
+  const out = 0.5 + SPOT_EDGE;
+  const spots: Point[] = [];
+  for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    for (const k of [-SPOT_ALONG, SPOT_ALONG]) spots.push({ x: cx + dx * out + dz * k, z: cz + dz * out + dx * k });
+  }
+  return spots;
+}
+
+/** Platserna i en ring runt ett djur, kropp mot kropp (6 runt får och hjort, 7 runt vildsvin). */
+function animalSpots(t: Unit): Point[] {
+  const rv = UNIT_TYPES.villager.radius;
+  const ring = rv + UNIT_TYPES[t.kind].radius;
+  const n = Math.max(1, Math.floor(Math.PI / Math.asin(Math.min(1, rv / ring)) + 1e-6));
+  const spots: Point[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    spots.push({ x: t.x + Math.sin(a) * ring, z: t.z + Math.cos(a) * ring });
+  }
+  return spots;
 }
 
 function distToRect(u: { x: number; z: number }, b: FootprintRect): number {

@@ -6,9 +6,12 @@ import type { GameMap } from '../../sim/testMap';
 import { heightAt } from '../../sim/testMap';
 import { hash2, valueNoise } from '../../sim/rng';
 import { NODE_TYPES, type NodeKind } from '../../sim/defs';
-import type { Building } from '../../sim/world';
+import { treeRoot, type Building } from '../../sim/world';
+import { settings } from '../../settings';
 import { Mason, WIND } from '../buildings/mason';
+import type { Ground } from '../ground';
 import { BUSH_STAGES, FALLEN_STAGES, bush, fallen, stump, tree, type Species } from './plants';
+import { decorAt, decorModel, type Decor } from './decor';
 import { ROCK_STAGES, ROCK_VARIANTS, gold, stone } from './rocks';
 
 const VARIANTS: Record<Species, number> = { oak: 3, pine: 3, birch: 2 };
@@ -26,7 +29,7 @@ SWAY.onBeforeCompile = (s) => {
       #ifdef USE_INSTANCING
       {
         vec2 at = instanceMatrix[3].xz;
-        float up = max(0.0, position.y - 0.12);
+        float up = max(0.0, position.y - 0.05);
         float gust = 0.65 + 0.35 * sin(uWind * 0.37 + at.x * 0.13 - at.y * 0.09);
         transformed.x += gust * up * 0.022 * sin(uWind * 1.25 + at.x * 0.8 + at.y * 0.55);
         transformed.z += gust * up * 0.016 * sin(uWind * 0.95 + at.x * 0.45 - at.y * 0.9);
@@ -54,6 +57,7 @@ export function natureModel(key: string): THREE.BufferGeometry {
   const sp = look.replace(/\d/, '') as Species;
   // Träden hålls låga så att de skymmer så lite som möjligt.
   if (kind === 'tree') k.in(new THREE.Matrix4().makeScale(1, 0.92, 1), () => tree(k, sp, v, far));
+  else if (kind === 'decor') decorModel(k, look);
   else if (kind === 'stump') stump(k, sp);
   else if (kind === 'fallen') fallen(k, sp, stage);
   else if (kind === 'berries') bush(k, v, stage, far);
@@ -70,7 +74,7 @@ export function natureModel(key: string): THREE.BufferGeometry {
 }
 
 /** Bara det som svajar i vinden får det materialet. */
-export const natureMaterial = (key: string): THREE.Material => (key.startsWith('tree') || key.startsWith('berries') ? SWAY : SOLID);
+export const natureMaterial = (key: string): THREE.Material => (/^(tree|berries|decor:[tf])/.test(key) ? SWAY : SOLID);
 
 interface Item {
   id: number;
@@ -108,9 +112,8 @@ export interface NatureState {
   felled: Uint8Array;
   /** Rutor som syns just nu (huggen skakar bara träd man ser). */
   visible: Uint8Array;
-  nodes: readonly ({ chops?: number } | null)[];
+  nodes: readonly ({ chops?: number; lay?: number } | null)[];
   buildings: readonly Building[];
-  units: readonly { x: number; z: number }[];
 }
 
 /** Ritar kartans fyndigheter. */
@@ -130,15 +133,16 @@ export class NatureView {
   private coverKey = '';
   private viewKey = '';
   private dirty = true;
+  /** Småsakerna per ruta, uträknade första gången rutan syns. */
+  private decor = new Map<number, Decor[]>();
 
-  constructor(private map: GameMap) {
+  constructor(private map: GameMap, private ground: Ground) {
     const { size } = map;
     this.at = new Int32Array(size * size).fill(-1);
     this.items = map.objects.map((o, id) => {
       if (o.kind === 'townCenter') return null;
-      const jitter = o.kind === 'tree' ? 0.18 : 0.1;
-      const x = o.tx + 0.5 + (hash2(o.tx, o.tz, 11) - 0.5) * jitter * 2;
-      const z = o.tz + 0.5 + (hash2(o.tx, o.tz, 23) - 0.5) * jitter * 2;
+      // Trädens förskjutning kommer från simuleringen: villagers står längs den fällda stammen.
+      const { x, z } = o.kind === 'tree' ? treeRoot(o) : { x: o.tx + 0.5 + (hash2(o.tx, o.tz, 11) - 0.5) * 0.2, z: o.tz + 0.5 + (hash2(o.tx, o.tz, 23) - 0.5) * 0.2 };
       const pick = (n: number) => Math.min(n - 1, Math.floor(hash2(o.tx, o.tz, 37) * n));
       let look: string;
       if (o.kind === 'tree') {
@@ -173,7 +177,7 @@ export class NatureView {
       }
     }
     const view = this.view(s.camera);
-    const key = view.planes.map((p) => [p.zn, p.zf, p.nl, p.fr].map((v) => Math.round(v * 2)).join()).join() + view.far;
+    const key = view.planes.map((p) => [p.zn, p.zf, p.nl, p.fr].map((v) => Math.round(v * 2)).join()).join() + view.far + settings.groundDecor;
     if (!this.dirty && key === this.viewKey) return;
     this.viewKey = key;
     this.dirty = false;
@@ -196,38 +200,12 @@ export class NatureView {
       }
       if (a === this.amount[it.id] && f === this.felled[it.id]) continue;
       // Nyss fällt (inget taget än) = trädet faller. Första genomgången visar bara läget.
-      if (f && !this.felled[it.id]) it.lay = this.fallDirection(it, s.units);
+      if (f && !this.felled[it.id]) it.lay = s.nodes[it.id]?.lay ?? it.yaw;
       if (f && !this.felled[it.id] && this.amount[it.id] >= 0 && a >= NODE_TYPES.tree.amount - 1) this.falling.set(it.id, time);
       if (this.parts(it, a, f) !== this.parts(it, this.amount[it.id], this.felled[it.id])) this.dirty = true;
       this.amount[it.id] = a;
       this.felled[it.id] = f;
     }
-  }
-
-  /** Trädet faller helst dit det är fritt: inte över dem som hugger och inte rakt in i andra träd. */
-  private fallDirection(it: Item, units: NatureState['units']): number {
-    const { size } = this.map;
-    const near = units.filter((u) => Math.hypot(u.x - it.pos.x, u.z - it.pos.z) < 2.4);
-    let [best, cost] = [it.yaw, Infinity];
-    for (let i = 0; i < 12; i++) {
-      const yaw = it.yaw + (i / 12) * Math.PI * 2;
-      const [dx, dz] = [Math.cos(yaw), -Math.sin(yaw)];
-      let c = i * 0.01;
-      for (const [d, w] of [[0.9, 1.2], [1.6, 0.8]]) {
-        const [x, z] = [Math.floor(it.pos.x + dx * d), Math.floor(it.pos.z + dz * d)];
-        const id = x < 0 || z < 0 || x >= size || z >= size ? 0 : this.at[z * size + x];
-        if (id >= 0 && id !== it.id && this.amount[id] !== 0) c += w;
-        if (this.covered.has(z * size + x)) c += w * 2;
-      }
-      for (const u of near) {
-        // Avståndet mellan enheten och stammen som den kommer att ligga.
-        const [ux, uz] = [u.x - it.pos.x, u.z - it.pos.z];
-        const t = Math.max(0, Math.min(1.8, ux * dx + uz * dz));
-        c += Math.max(0, 0.75 - Math.hypot(ux - dx * t, uz - dz * t)) * 3;
-      }
-      if (c < cost) [best, cost] = [yaw, c];
-    }
-    return best;
   }
 
   /** Stubbar under byggnader ritas inte (de skulle sticka upp genom gården eller åkern). */
@@ -283,8 +261,10 @@ export class NatureView {
       }
       const x1 = Math.min(size - 1, Math.ceil(r + M));
       for (let x = Math.max(0, Math.floor(l - M)); x <= x1; x++) {
-        const id = this.at[z * size + x];
+        const tile = z * size + x;
+        const id = this.at[tile];
         if (id >= 0) this.place(this.items[id]!, view.far, time);
+        else if (settings.groundDecor && !view.far && !this.covered.has(tile)) this.placeDecor(x, z, tile);
       }
     }
     for (const { mesh, n } of this.meshes.values()) {
@@ -341,6 +321,15 @@ export class NatureView {
     }
   }
 
+  private placeDecor(tx: number, tz: number, tile: number): void {
+    let list = this.decor.get(tile);
+    if (!list) this.decor.set(tile, (list = decorAt(this.ground, tx, tz)));
+    for (const d of list) {
+      M1.compose(POS.set(d.x, heightAt(this.map, d.x, d.z), d.z), Q.setFromAxisAngle(UP, d.yaw), S.setScalar(d.scale));
+      this.push(d.key, M1, d.tint);
+    }
+  }
+
   private push(key: string, matrix: THREE.Matrix4, tint: THREE.Color): void {
     let e = this.meshes.get(key);
     if (!e || e.n >= e.mesh.instanceMatrix.count) {
@@ -365,7 +354,8 @@ export class NatureView {
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
+    mesh.castShadow = !key.startsWith('decor');
     // Bara det som syns ligger i listan, så three behöver inte räkna ut en omslutande sfär.
     mesh.frustumCulled = false;
     mesh.onBeforeShadow = () => geo.setDrawRange(0, geo.userData.shadow as number);
@@ -388,6 +378,7 @@ const stageOf = (frac: number, stages: number): number => Math.max(0, Math.min(s
 const UP = new THREE.Vector3(0, 1, 0);
 const Q = new THREE.Quaternion();
 const S = new THREE.Vector3();
+const POS = new THREE.Vector3();
 const BASE = new THREE.Matrix4();
 const M1 = new THREE.Matrix4();
 const M2 = new THREE.Matrix4();

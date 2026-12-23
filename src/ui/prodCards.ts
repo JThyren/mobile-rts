@@ -1,10 +1,10 @@
-// Genvägskort för produktionsbyggnader (raden efter ⚔️ uppe till vänster, bredvid TC-kortets nedre hörn). Ett kort per sort som
+// Genvägskort för produktionsbyggnader (kasern, skyttebana och stall under snabbvalen 1–3, resten på raden under TC-kortet). Ett kort per sort som
 // spelaren har en färdig byggnad av. Militära byggnader (kasern, skyttebana, stall) först och störst,
 // sedan mindre kort för byggnader som bara forskar (borg, smedja, kvarn, sågverk, gruvläger).
 // Tryck = alla byggnader av sorten, tryck igen = en i taget (sedan alla igen), dubbeltryck = kameran dit.
 // Ramen tänds i segment medan något tillverkas (den byggnad av sorten som har kommit längst).
 // Ett militärt kort som står still visar 💤; 👥 blinkar när kön står still för att befolkningen är full.
-// Är en militär byggnad markerad hamnar dess enheter i en kolumn direkt under kortet (ägarens önskan,
+// Är en militär byggnad markerad hamnar dess enheter på rad under korten, med början vid byggnadens kort (ägarens önskan,
 // ⚙ Stadshus → Genvägskort: enheterna under kortet) i stället för i åtgärdsfältet.
 
 import { settings } from '../settings';
@@ -22,6 +22,10 @@ const MILITARY = (Object.keys(TRAINS) as (keyof typeof TRAINS)[]).filter((k): k 
 export function unitsUnderCard(kind: ProducerKind): boolean {
   return settings.prodCards && settings.prodCardUnits && (MILITARY as ProducerKind[]).includes(kind);
 }
+/** De här sitter under snabbvalen 1–3, i samma storlek som dem (ägarens önskan). Resten ligger på raden under TC-kortet. */
+const TOP: BuildingKind[] = ['barracks', 'archery', 'stable'];
+/** Så många kort får som mest plats bredvid arméknappen. */
+export const TOP_CARDS = TOP.length;
 /** Byggnader som bara forskar. Smedjan först (den hör till armén). */
 const OTHER: BuildingKind[] = (['castle', 'blacksmith', 'mill', 'lumber', 'mine'] as BuildingKind[]).filter((k) => RESEARCHES[k] && !MILITARY.includes(k));
 
@@ -36,7 +40,7 @@ const ECO_COLOR = '#a0763a';
 interface Card {
   kind: BuildingKind;
   military: boolean;
-  /** Kortet och (för militära) kolumnen med enheter under. */
+  /** Kortet och (för militära) raden med enheter under. */
   col: HTMLDivElement;
   units: HTMLDivElement;
   unitsKey: string;
@@ -50,22 +54,29 @@ interface Card {
 }
 
 export class ProdCards {
+  /** Raden under TC-kortet. */
   readonly el: HTMLDivElement;
+  /** Kasern, skyttebana och stall, bredvid arméknappen under snabbvalen. */
+  readonly top: HTMLDivElement;
   private cards: Card[] = [];
   private lastTap = { kind: '' as string, at: -1e9 };
 
   constructor(private readonly ctrl: Controller) {
     this.el = document.createElement('div');
     this.el.className = 'prod-cards';
+    this.top = document.createElement('div');
+    this.top.className = 'prod-cards';
   }
 
   update(): void {
     if (!settings.prodCards) {
       this.el.style.display = 'none';
+      this.top.style.display = 'none';
       return;
     }
     const kinds = [...MILITARY, ...(settings.prodCardsEco ? OTHER : [])].filter((k) => this.ctrl.ownBuildings(k).length > 0);
-    this.el.style.display = kinds.length ? 'flex' : 'none';
+    this.top.style.display = kinds.some((k) => TOP.includes(k)) ? 'flex' : 'none';
+    this.el.style.display = kinds.some((k) => !TOP.includes(k)) ? 'flex' : 'none';
     if (kinds.join(',') !== this.cards.map((c) => c.kind).join(',')) this.rebuild(kinds);
     const world = this.ctrl.world_();
     const shown = this.ctrl.shownStructureId();
@@ -85,7 +96,7 @@ export class ProdCards {
         if (first.unit && pop.used >= pop.cap) housed = true;
       }
       const lit = queued ? Math.min(SEGMENTS, Math.floor(best * SEGMENTS)) : 0;
-      const size = c.military ? settings.prodCardSize : settings.prodCardEcoSize;
+      const size = TOP.includes(c.kind) ? settings.sideBtnSize : c.military ? settings.prodCardSize : settings.prodCardEcoSize;
       const open = list.some((b) => b.id === shown);
       if (c.military) this.updateUnits(c, open ? shown : null);
       const all = open && list.length > 1 && this.ctrl.groupSelected();
@@ -155,6 +166,7 @@ export class ProdCards {
 
   private rebuild(kinds: BuildingKind[]): void {
     this.el.innerHTML = '';
+    this.top.innerHTML = '';
     this.cards = kinds.map((kind) => {
       const military = MILITARY.includes(kind);
       const el = document.createElement('button');
@@ -182,7 +194,7 @@ export class ProdCards {
       units.className = 'prod-units';
       units.style.display = 'none';
       col.append(el, units);
-      this.el.appendChild(col);
+      (TOP.includes(kind) ? this.top : this.el).appendChild(col);
       return {
         kind,
         military,
