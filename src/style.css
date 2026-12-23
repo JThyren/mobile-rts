@@ -715,8 +715,9 @@ body {
   left: max(10px, env(safe-area-inset-left));
   top: calc(max(8px, env(safe-area-inset-top)) + 30px);
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   /* Genvägskorten radbryts innan de når minikartan. */
   right: calc(max(10px, env(safe-area-inset-right)) + var(--right-clear, 0px));
   pointer-events: none !important;
@@ -1109,21 +1110,20 @@ body {
 }
 
 
-/* --- Raderna bredvid TC-kortet: 💤 och snabbvalen överst, ⚔️ och genvägskorten under --- */
+/* --- Raderna bredvid TC-kortet: 💤 och snabbvalen överst, ⚔️ under. Genvägskorten på en egen rad från vänsterkanten --- */
+.tc-top,
 .tc-side,
 .tc-row,
-.tc-low,
 .prod-cards {
   display: flex;
   gap: 8px;
   align-items: flex-start;
   pointer-events: none !important;
 }
-.tc-side { flex-direction: column; gap: 0; flex: 1; min-width: 0; }
+.tc-top { gap: 10px; }
+.tc-side { flex-direction: column; gap: 0; }
 .tc-row { min-height: var(--low-top, 48px); }
-.tc-low { width: 100%; }
-.tc-low > .idle-btn { flex: none; }
-.prod-cards { flex: 1; min-width: 0; flex-wrap: wrap; margin-top: var(--cards-drop, 0px); }
+.prod-cards { flex-wrap: wrap; }
 .prod-card { border-radius: calc(var(--tc-size) * 0.22); }
 .prod-card.idle { background: rgba(255, 250, 240, 0.82); }
 .prod-card.idle .icon { opacity: 0.8; }
@@ -1299,13 +1299,13 @@ body {
   gap: 8px;
   pointer-events: none !important;
 }
-/* Ovanpå en eventuell andra rad med kort, så att korten inte flyttar sig när kolumnen öppnas. */
+/* Ovanpå en eventuell andra rad med kort, så att korten inte flyttar sig när enheterna visas.
+   På rad och inte i kolumn: en kolumn når ner i åtgärdsfältet på en telefon. */
 .prod-units {
   position: absolute;
   top: calc(100% + 8px);
+  left: 0;
   z-index: 1;
-  flex-direction: column;
-  align-items: center;
   gap: 8px;
   pointer-events: none !important;
 }

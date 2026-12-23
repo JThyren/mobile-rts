@@ -1,10 +1,10 @@
-// Genvägskort för produktionsbyggnader (raden efter ⚔️ uppe till vänster, bredvid TC-kortets nedre hörn). Ett kort per sort som
+// Genvägskort för produktionsbyggnader (raden under TC-kortet, från vänsterkanten). Ett kort per sort som
 // spelaren har en färdig byggnad av. Militära byggnader (kasern, skyttebana, stall) först och störst,
 // sedan mindre kort för byggnader som bara forskar (borg, smedja, kvarn, sågverk, gruvläger).
 // Tryck = alla byggnader av sorten, tryck igen = en i taget (sedan alla igen), dubbeltryck = kameran dit.
 // Ramen tänds i segment medan något tillverkas (den byggnad av sorten som har kommit längst).
 // Ett militärt kort som står still visar 💤; 👥 blinkar när kön står still för att befolkningen är full.
-// Är en militär byggnad markerad hamnar dess enheter i en kolumn direkt under kortet (ägarens önskan,
+// Är en militär byggnad markerad hamnar dess enheter på rad direkt under kortet (ägarens önskan,
 // ⚙ Stadshus → Genvägskort: enheterna under kortet) i stället för i åtgärdsfältet.
 
 import { settings } from '../settings';
@@ -36,7 +36,7 @@ const ECO_COLOR = '#a0763a';
 interface Card {
   kind: BuildingKind;
   military: boolean;
-  /** Kortet och (för militära) kolumnen med enheter under. */
+  /** Kortet och (för militära) raden med enheter under. */
   col: HTMLDivElement;
   units: HTMLDivElement;
   unitsKey: string;
