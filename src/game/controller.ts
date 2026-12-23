@@ -109,6 +109,14 @@ export class Controller {
   lastTap = '';
   /** Ordrar läggs sist i kön (som shift i AoE2). Ingen knapp för det just nu; finns kvar för tester och tangentbord. */
   queueHeld = false;
+  /** 👨‍🌾-knappen vid vänster kant hålls inne: boxar tar bara villagers. */
+  villagerBoxHeld = false;
+  /** 👨‍🌾-knappen tryckt: nästa box tar bara villagers (slås av när boxen träffat någon). */
+  villagerBoxArmed = false;
+  /** Boxen som ritas just nu började med (eller fick) villager-läget: gäller även om knappen släpps först. */
+  private villagerBoxLatched = false;
+  /** Villagers som soldatprioriteten valde bort i senaste boxen, och när (performance.now()). */
+  private leftOut: { ids: number[]; at: number } | null = null;
   private hit = new THREE.Vector3();
   /**
    * Byggnadsmodellens höjd över marken (renderingen sätter den från de riktiga modellerna).
@@ -332,29 +340,65 @@ export class Controller {
     return out;
   }
 
-  /** Egna enheter vars skärmposition ligger i rektangeln (med soldatprioritet; får bara om inget annat). */
+  /** Egna enheter vars skärmposition ligger i rektangeln (med soldatprioritet, eller bara villagers med 👨‍🌾-knappen; får bara om inget annat). */
   unitsInRect(r: Rect): Unit[] {
-    let inside = this.world.units.filter((u) => {
-      if (u.owner !== PLAYER || u.garrisonedIn !== null || u.carcass) return false;
-      const s = this.screenPos(u);
-      return inRect(r, s.x, s.y);
-    });
-    if (inside.some((u) => !isAnimal(u.kind))) inside = inside.filter((u) => !isAnimal(u.kind));
+    const inside = this.allInRect(r);
+    if (this.villagerBox) return inside.filter((u) => u.kind === 'villager');
     if (settings.boxSoldierPriority && inside.some((u) => isMilitary(u.kind))) {
       return inside.filter((u) => isMilitary(u.kind));
     }
     return inside;
   }
 
+  private allInRect(r: Rect): Unit[] {
+    const inside = this.world.units.filter((u) => {
+      if (u.owner !== PLAYER || u.garrisonedIn !== null || u.carcass) return false;
+      const s = this.screenPos(u);
+      return inRect(r, s.x, s.y);
+    });
+    return inside.some((u) => !isAnimal(u.kind)) ? inside.filter((u) => !isAnimal(u.kind)) : inside;
+  }
+
+  /** Tar boxen bara villagers just nu? */
+  get villagerBox(): boolean {
+    return this.villagerBoxHeld || this.villagerBoxArmed || this.villagerBoxLatched;
+  }
+
+  /** Varje bildruta: boxen som ritas (null = ingen). */
   setHover(r: Rect | null): void {
     this.hover.clear();
+    this.villagerBoxLatched = !!r && this.villagerBox;
     if (r) for (const u of this.unitsInRect(r)) this.hover.add(u.id);
   }
 
   /** En box som inte träffar några egna enheter ändrar inte markeringen. */
   selectRect(r: Rect): void {
     const units = this.unitsInRect(r);
-    if (units.length > 0) this.setSelection(units);
+    if (units.length === 0) return;
+    this.setSelection(units);
+    this.villagerBoxArmed = false;
+    // Soldatprioriteten valde bort villagers: 👨‍🌾-knappen kan byta till dem en stund.
+    if (units.some((u) => isMilitary(u.kind))) {
+      const ids = this.allInRect(r).filter((u) => u.kind === 'villager' && !this.selection.has(u.id)).map((u) => u.id);
+      if (ids.length) this.leftOut = { ids, at: performance.now() };
+    }
+  }
+
+  /** Villagers som senaste boxen valde bort och som 👨‍🌾-knappen byter till (tom = inget att byta till). */
+  leftOutVillagers(): Unit[] {
+    const l = this.leftOut;
+    if (!l || performance.now() - l.at > settings.villagerSwapTime * 1000) return [];
+    return l.ids.map((id) => this.world.unitById(id)).filter((u): u is Unit => !!u && u.hp > 0 && u.garrisonedIn === null);
+  }
+
+  /** Snabbt tryck på 👨‍🌾-knappen: byt till villagers som senaste boxen valde bort, annars gäller nästa box bara villagers. */
+  tapVillagerBox(): void {
+    const left = this.leftOutVillagers();
+    if (left.length) this.setSelection(left);
+    else {
+      this.villagerBoxArmed = !this.villagerBoxArmed;
+      buzz(8);
+    }
   }
 
   /** Alla egna enheter av en sort som syns på skärmen. */
@@ -394,6 +438,7 @@ export class Controller {
   }
 
   private setSelection(units: Unit[]): void {
+    this.leftOut = null;
     this.selection.clear();
     for (const u of units) this.selection.add(u.id);
     this.ghost = null;
@@ -413,6 +458,8 @@ export class Controller {
   deselect(): void {
     this.clearInspect();
     this.infoTopic = null;
+    this.leftOut = null;
+    this.villagerBoxArmed = false;
     this.selection.clear();
     this.ghost = null;
     this.armed = null;
@@ -430,6 +477,7 @@ export class Controller {
 
   /** Markerar en byggnad eller ett stadshus (id som för producenter: stadshus negativt). */
   private selectBuilding(id: number): void {
+    this.leftOut = null;
     this.selection.clear();
     this.ghost = null;
     this.armed = null;

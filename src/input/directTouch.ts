@@ -124,7 +124,8 @@ export class DirectTouch {
     switch (this.mode) {
       case 'single':
         if (Math.hypot(f.x - f.startX, f.y - f.startY) > TAP_MAX_MOVE_PX) {
-          if (inThumbPanZone(f.startX)) {
+          // Hålls 👨‍🌾-knappen inne boxar fingret överallt, även i panoreringsytan.
+          if (inThumbPanZone(f.startX) && !this.ctrl.villagerBoxHeld) {
             // Höger tumme i panoreringsytan: kartan följer fingret (från där det sattes ner).
             this.mode = 'pan';
             this.thumbPan = true;
@@ -286,7 +287,7 @@ export class DirectTouch {
    */
   private updateHold(f: Finger | null, now: number): void {
     const possible =
-      f && this.mode === 'single' && settings.holdAttack && this.ctrl.canHoldOrder() && !(edgeScheme() && this.edgeDepth(f) > 0);
+      f && this.mode === 'single' && settings.holdAttack && !this.ctrl.villagerBoxHeld && this.ctrl.canHoldOrder() && !(edgeScheme() && this.edgeDepth(f) > 0);
     if (!f || !possible) {
       this.holdFx.hide();
       return;
