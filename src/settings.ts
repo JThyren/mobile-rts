@@ -206,13 +206,16 @@ export const SETTINGS = [
   { key: 'castleArrowDamage', section: 'Stadshus', label: 'Borg: skada per pil', type: 'range', min: 1, max: 25, step: 1, default: 11, help: 'Före målets pilrustning och smedjans piluppgraderingar (skalas inte ner av stridstempot). AoE2: 11.' },
   { key: 'castleArrowRange', section: 'Stadshus', label: 'Borg: räckvidd', type: 'range', min: 4, max: 14, step: 0.5, default: 8, unit: 'rutor', help: 'Räknat från borgens vägg, före smedjans piluppgraderingar (ingen minsta räckvidd). AoE2: 8.' },
   { key: 'castleArrowReload', section: 'Stadshus', label: 'Borg: tid mellan salvorna', type: 'range', min: 0.5, max: 4, step: 0.1, default: 2, unit: 's', help: 'AoE2: 2 s.' },
-  { key: 'tcCardSize', section: 'Stadshus', label: 'TC-kortets storlek', type: 'range', min: 44, max: 90, step: 2, default: 62, unit: 'px', help: 'Gäller också knappen för lediga villagers bredvid.' },
+  { key: 'tcCardSize', section: 'Stadshus', label: 'TC-kortets storlek', type: 'range', min: 44, max: 130, step: 2, default: 88, unit: 'px' },
+  { key: 'sideBtnSize', section: 'Stadshus', label: 'Små knappar bredvid TC-kortet', type: 'range', min: 32, max: 64, step: 2, default: 40, unit: 'px', help: 'Lediga villagers, armén och snabbvalen.' },
+  { key: 'hotkeySlots', section: 'Stadshus', label: 'Snabbval: antal knappar', type: 'range', min: 0, max: 4, step: 1, default: 3, help: 'De grå knapparna 1, 2, 3 bredvid lediga villagers. Markera enheter och håll inne en knapp = enheterna sparas där. Tryck = markera dem, dubbeltryck = också kameran dit. 0 = inga.' },
+  { key: 'hotkeyHoldTime', section: 'Stadshus', label: 'Snabbval: hur länge man håller för att spara', type: 'range', min: 0.2, max: 1, step: 0.05, default: 0.4, unit: 's' },
   { key: 'idleButton', section: 'Stadshus', label: 'Knapp för lediga villagers', type: 'toggle', default: true, help: 'Bredvid TC-kortet. Tryck = nästa lediga villager och kameran dit, håll inne = alla lediga. Siffran visar hur många som står still.' },
   { key: 'autoScoutStart', section: 'Stadshus', label: 'Autospana med första spejaren', type: 'toggle', default: false, help: 'Spejaren du börjar med går själv runt och utforskar kartan från start, närmast basen först. En egen order stänger av det. Knappen 🧭 Autospana på markerad spejare slår på det igen.' },
   { key: 'idleHoldTime', section: 'Stadshus', label: 'Lediga villagers: hur länge man håller för alla', type: 'range', min: 0.15, max: 0.8, step: 0.05, default: 0.25, unit: 's', help: 'Håll inne knappen så här länge för att markera alla lediga. Släpper du tidigare blir det nästa lediga villager. Blir det alla fast du bara ville trycka: öka tiden.' },
-  { key: 'armyButton', section: 'Stadshus', label: 'Arméknapp', type: 'toggle', default: true, help: 'Bredvid knappen för lediga villagers. Tryck = markera alla soldater, dubbeltryck = markera och flytta kameran dit.' },
+  { key: 'armyButton', section: 'Stadshus', label: 'Arméknapp', type: 'toggle', default: true, help: 'Under knappen för lediga villagers, vid TC-kortets nedre hörn. Tryck = markera alla soldater, dubbeltryck = markera och flytta kameran dit.' },
   { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck markerar stadshuset (markerade enheter avmarkeras), dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
-  { key: 'prodCards', section: 'Stadshus', label: 'Genvägskort för produktionsbyggnader', type: 'toggle', default: true, help: 'Raden under 💤/⚔️: ett kort per sorts byggnad du har. Militära (kasern, skyttebana, stall) först och störst. Tryck = markera byggnaden (tryck igen = nästa av samma sort), dubbeltryck = kameran dit. Ramen tänds medan något tillverkas, 💤 = står still.' },
+  { key: 'prodCards', section: 'Stadshus', label: 'Genvägskort för produktionsbyggnader', type: 'toggle', default: true, help: 'Raden efter ⚔️: ett kort per sorts byggnad du har. Militära (kasern, skyttebana, stall) först och störst. Tryck = markera byggnaden (tryck igen = nästa av samma sort), dubbeltryck = kameran dit. Ramen tänds medan något tillverkas, 💤 = står still.' },
   { key: 'prodCardsEco', section: 'Stadshus', label: 'Genvägskort: även smedja, kvarn, sågverk, gruvläger', type: 'toggle', default: true, help: 'Mindre kort efter de militära.' },
   { key: 'prodCardSize', section: 'Stadshus', label: 'Genvägskort: militära byggnader', type: 'range', min: 36, max: 80, step: 2, default: 52, unit: 'px' },
   { key: 'prodCardUnits', section: 'Stadshus', label: 'Genvägskort: enheterna under kortet', type: 'toggle', default: true, help: 'När en kasern, skyttebana, stall m.fl. är markerad hamnar dess enheter i en kolumn direkt under byggnadens genvägskort (i stället för i åtgärdsfältet). Uppgraderingar, Riv och kön ligger kvar i fältet.' },
@@ -369,7 +372,7 @@ const STORAGE_KEY = 'mobile-rts.settings.v1';
  */
 /** Så många rutor syns på skärmens bredd vid 100 % zoom. */
 const ZOOM_100_TILES = 26;
-const SETTINGS_VERSION = 4;
+const SETTINGS_VERSION = 5;
 const RESET_AT_VERSION: Record<number, string[]> = {
   // Vänster tumme ger order igen (box-ytans tryck).
   2: ['padTapAction'],
@@ -377,6 +380,8 @@ const RESET_AT_VERSION: Record<number, string[]> = {
   3: ['tcArrowsMax', 'tcArrowDamage'],
   // Vänster tumme avmarkerar (också medan en byggnad placeras), höger tumme placerar.
   4: ['leftThumbPlace'],
+  // Större stadshuskort, med små knappar bredvid.
+  5: ['tcCardSize'],
 };
 
 function defaults(): Settings {

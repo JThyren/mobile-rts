@@ -51,6 +51,7 @@ export const ICON = {
   gate: ch(38), // stenport
   palisadeGate: ch(39),
   relic: ch(40), // relikskrin
+  townCenter: ch(41), // stadshus: timrad hall med dubbla tak och fana
 } as const;
 
 export type IconName = keyof typeof ICON;

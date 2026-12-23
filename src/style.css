@@ -433,12 +433,15 @@ body {
 /* --- Markeringstext --- */
 .selection-summary {
   position: absolute;
-  left: 50%;
+  width: max-content;
+  max-width: var(--mid-w, 90vw);
+  box-sizing: border-box;
+  left: var(--mid-x, 50%);
   /* Under resursraden */
   top: calc(max(8px, env(safe-area-inset-top)) + 40px);
   transform: translateX(-50%);
   font-size: 13px;
-  padding: 3px 10px;
+  padding: 3px 6px;
   border-radius: 6px;
   background: rgba(255, 250, 240, 0.8);
   pointer-events: none !important;
@@ -714,6 +717,8 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  /* Genvägskorten radbryts innan de når minikartan. */
+  right: calc(max(10px, env(safe-area-inset-right)) + var(--right-clear, 0px));
   pointer-events: none !important;
 }
 .tc-cards {
@@ -782,16 +787,16 @@ body {
 @keyframes tc-warn { from { opacity: 0.35; } to { opacity: 1; } }
 .tc-card .badge:empty { display: none; }
 
-/* Lediga villagers: samma storlek som TC-kortet, blek när ingen står still. */
+/* Lediga villagers: liten knapp bredvid TC-kortet, blek när ingen står still. Armén och snabbvalen har samma form. */
 .idle-btn {
   position: relative;
-  width: var(--tc-size, 62px);
-  height: var(--tc-size, 62px);
+  width: var(--side-size, 40px);
+  height: var(--side-size, 40px);
   padding: 0;
   border: none;
-  border-radius: 14px;
+  border-radius: calc(var(--side-size, 40px) * 0.24);
   background: rgba(255, 250, 240, 0.9);
-  box-shadow: 0 0 0 3px #f2c14e, 0 2px 6px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 0 0 2px #f2c14e, 0 2px 6px rgba(0, 0, 0, 0.25);
   font-family: inherit;
   color: #3a3226;
   touch-action: none;
@@ -802,35 +807,74 @@ body {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 }
 .idle-btn .icon {
-  font-size: calc(var(--tc-size, 62px) * 0.45);
-  line-height: var(--tc-size, 62px);
+  font-size: calc(var(--side-size, 40px) * 0.52);
+  line-height: var(--side-size, 40px);
 }
 .idle-btn .zzz {
   position: absolute;
-  left: 4px;
-  top: 3px;
-  font-size: calc(var(--tc-size, 62px) * 0.22);
+  left: 2px;
+  top: 2px;
+  font-size: calc(var(--side-size, 40px) * 0.27);
   line-height: 1;
 }
 /* Arméknappen: samma form, blå siffra och ram. */
-.army-btn { box-shadow: 0 0 0 3px #3f7be0, 0 2px 6px rgba(0, 0, 0, 0.25); }
+.army-btn { box-shadow: 0 0 0 2px #3f7be0, 0 2px 6px rgba(0, 0, 0, 0.25); }
 .army-btn.active { background: #dce8ff; }
 .army-btn .badge { background: #3f7be0 !important; }
 .idle-btn .badge:empty { display: none; }
 .idle-btn .badge {
   position: absolute;
-  top: -6px;
-  right: -6px;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 11px;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
   background: #c0392b;
   color: #fff;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 17px;
   text-align: center;
+}
+/* Snabbvalen: grå knappar. Fylls nerifrån medan man håller inne för att spara enheterna. */
+.hotkey-btn {
+  background: rgba(196, 194, 190, 0.92);
+  box-shadow: 0 0 0 2px #8b8883, 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.hotkey-btn.empty { background: rgba(170, 168, 164, 0.72); }
+.hotkey-btn.active { background: #f1efeb; box-shadow: 0 0 0 2px #3a3226, 0 2px 6px rgba(0, 0, 0, 0.25); }
+.hotkey-btn .badge { background: #5b5853; }
+.hotkey-btn .icon { position: relative; }
+.hotkey-btn .num {
+  position: absolute;
+  left: 4px;
+  bottom: 2px;
+  font-size: calc(var(--side-size, 40px) * 0.28);
+  font-weight: 700;
+  line-height: 1;
+  color: #3a3835;
+}
+.hotkey-btn.empty .num {
+  inset: 0;
+  font-size: calc(var(--side-size, 40px) * 0.45);
+  line-height: var(--side-size, 40px);
+  color: #55524d;
+}
+.hotkey-btn .hold {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #f2c14e;
+  transform: scaleY(0);
+  transform-origin: bottom;
+  opacity: 0;
+}
+.hotkey-btn.holding .hold {
+  opacity: 0.85;
+  transform: scaleY(1);
+  transition: transform var(--hold, 0.4s) linear;
 }
 .tc-card .badge {
   position: absolute;
@@ -1007,7 +1051,8 @@ body {
 }
 .notice-list {
   position: absolute;
-  left: 50%;
+  width: max-content;
+  left: var(--mid-x, 50%);
   /* Under värderaden, när den syns */
   top: calc(max(8px, env(safe-area-inset-top)) + 62px + var(--info-h, 0px));
   transform: translateX(-50%);
@@ -1064,17 +1109,21 @@ body {
 }
 
 
-/* --- Genvägskort för produktionsbyggnader (under 💤/⚔️) --- */
+/* --- Raderna bredvid TC-kortet: 💤 och snabbvalen överst, ⚔️ och genvägskorten under --- */
 .tc-side,
 .tc-row,
+.tc-low,
 .prod-cards {
   display: flex;
   gap: 8px;
   align-items: flex-start;
   pointer-events: none !important;
 }
-.tc-side { flex-direction: column; }
-.tc-row { gap: 10px; }
+.tc-side { flex-direction: column; gap: 0; flex: 1; min-width: 0; }
+.tc-row { min-height: var(--low-top, 48px); }
+.tc-low { width: 100%; }
+.tc-low > .idle-btn { flex: none; }
+.prod-cards { flex: 1; min-width: 0; flex-wrap: wrap; margin-top: var(--cards-drop, 0px); }
 .prod-card { border-radius: calc(var(--tc-size) * 0.22); }
 .prod-card.idle { background: rgba(255, 250, 240, 0.82); }
 .prod-card.idle .icon { opacity: 0.8; }
@@ -1243,13 +1292,18 @@ body {
 
 /* Enheterna under en markerad militär byggnads genvägskort (i stället för i åtgärdsfältet). */
 .prod-col {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
   pointer-events: none !important;
 }
+/* Ovanpå en eventuell andra rad med kort, så att korten inte flyttar sig när kolumnen öppnas. */
 .prod-units {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 1;
   flex-direction: column;
   align-items: center;
   gap: 8px;
@@ -1287,7 +1341,8 @@ body {
 /* --- Information: värderaden under markeringstexten och infobladet --- */
 .info-bars {
   position: absolute;
-  left: 50%;
+  width: max-content;
+  left: var(--mid-x, 50%);
   top: calc(max(8px, env(safe-area-inset-top)) + 68px);
   transform: translateX(-50%);
   display: flex;
@@ -1445,3 +1500,6 @@ body {
   touch-action: none;
 }
 .pause-btn[hidden], .pause-sign[hidden] { display: none; }
+
+/* Stadshuskortets ikon fyller mer av det stora kortet. */
+.tc-cards > .tc-card .icon { font-size: calc(var(--tc-size, 88px) * 0.56); }

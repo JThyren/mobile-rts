@@ -400,6 +400,19 @@ const DRAWN: Record<IconName, string> = {
     `<path d="M16 8.5 V28 M13.8 9 V27.5 M18.2 9 V27.5" stroke="#6b4422" stroke-width="0.8"/>` +
     `<path d="M12 11 H20 M12 25.5 H20 M12.3 25.2 L19.7 11.3" stroke="#5a3415" stroke-width="1.6"/>` +
     `<rect x="10.4" y="5.2" width="11.2" height="3.4" rx="1" fill="#8a5a28" stroke="#4a2c10" stroke-width="1.1"/>`,
+  townCenter:
+    // Fana, övre hall med blått tak, brett nedre tak i trä och en öppen stolphall på stenfot (som modellen på kartan).
+    `<path d="M16 0.6 V6" stroke="${O}" stroke-width="1.2" stroke-linecap="round"/><path d="M16.4 0.7 L23 2.3 L16.4 4.1Z" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.7" stroke-linejoin="round"/>` +
+    `<rect x="9.5" y="11.5" width="13" height="5.5" fill="#f0dfb8" stroke="${O}" stroke-width="1.1"/>` +
+    `<path d="M12.8 12 V16.5 M19.2 12 V16.5" stroke="${WOOD_D}" stroke-width="1.2"/>` +
+    `<path d="M11.8 5 H20.2 L25.6 12.4 H6.4Z" fill="#3f6fc4" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/>` +
+    `<path d="M12.6 6 H15 L11 11.6 H8.4Z" fill="#7fa6ea" opacity="0.75"/>` +
+    `<rect x="4.2" y="22" width="23.6" height="7" fill="#4a2f18"/>` +
+    `<path d="M12.4 29 V24.6 Q16 21.8 19.6 24.6 V29Z" fill="#f6c667" stroke="${O}" stroke-width="0.9"/>` +
+    `<g fill="${WOOD}" stroke="${O}" stroke-width="1"><rect x="3.4" y="21.5" width="2.8" height="7.6"/><rect x="9.2" y="21.5" width="2.8" height="7.6"/><rect x="20" y="21.5" width="2.8" height="7.6"/><rect x="25.8" y="21.5" width="2.8" height="7.6"/></g>` +
+    `<path d="M7.4 16 H24.6 L31 22.6 H1Z" fill="${WOOD_L}" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/>` +
+    `<path d="M10.6 16.6 L7.2 22 M16 16.6 V22 M21.4 16.6 L24.8 22" stroke="${WOOD}" stroke-width="1"/>` +
+    `<rect x="1.6" y="28.8" width="28.8" height="2.6" rx="0.6" fill="${STONE}" stroke="${O}" stroke-width="1.1"/>`,
   relic:
     `<rect x="14.9" y="1.5" width="2.2" height="7.5" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.8"/>` +
     `<rect x="12.3" y="3.6" width="7.4" height="2.2" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.8"/>` +

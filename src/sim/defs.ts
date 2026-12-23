@@ -592,7 +592,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: ICON.tower, garrison: 5, cost: { wood: 35, stone: 125 }, sight: 10, age: 'feudal' },
   // Klostret (som i AoE2 DE: 175 trä, borgtiden). Munkar tränas här och relikerna ställs in här.
   // Fler stadshus i borgtiden, som i AoE2 DE (275 trä + 100 sten; byggtid ~1/3 av AoE2:s 150 s).
-  townCenter: { name: 'Stadshus', category: 'eco', size: 4, buildTime: 50, icon: '🏛️', cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
+  townCenter: { name: 'Stadshus', category: 'eco', size: 4, buildTime: 50, icon: ICON.townCenter, cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
   monastery: { name: 'Kloster', category: 'eco', size: 3, buildTime: 13, icon: '⛪', cost: { wood: 175 }, age: 'castle' },
   // Belägringsverkstad som i AoE2 DE: 200 trä, borgtiden, kräver smedja, 4×4 rutor. Byggtid ~1/3 av AoE2:s 40 s.
   siegeWorkshop: { name: 'Belägringsverkstad', category: 'mil', size: 4, buildTime: 13, icon: ICON.siegeWorkshop, cost: { wood: 200 }, age: 'castle', requires: 'blacksmith' },
@@ -678,7 +678,7 @@ export const RESOURCES: Record<ResourceKind, ResourceDef> = {
 };
 
 /** Stadshusets ikon (🏰 är reserverad för borgen som kommer senare). */
-export const TOWN_CENTER_ICON = '🏛️';
+export const TOWN_CENTER_ICON = ICON.townCenter;
 
 /** Manuell samlingsplats (rally-linje, TC-kortets ram): isblå. */
 export const MANUAL_RALLY_COLOR = 0xbfe3ff;

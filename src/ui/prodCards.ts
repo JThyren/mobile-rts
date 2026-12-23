@@ -1,4 +1,4 @@
-// Genvägskort för produktionsbyggnader (raden under 💤/⚔️ uppe till vänster). Ett kort per sort som
+// Genvägskort för produktionsbyggnader (raden efter ⚔️ uppe till vänster, bredvid TC-kortets nedre hörn). Ett kort per sort som
 // spelaren har en färdig byggnad av. Militära byggnader (kasern, skyttebana, stall) först och störst,
 // sedan mindre kort för byggnader som bara forskar (borg, smedja, kvarn, sågverk, gruvläger).
 // Tryck = alla byggnader av sorten, tryck igen = en i taget (sedan alla igen), dubbeltryck = kameran dit.

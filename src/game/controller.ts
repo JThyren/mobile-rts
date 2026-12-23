@@ -127,8 +127,6 @@ export class Controller {
   structureTop: (kind: ProducerKind, age: Age) => number = (kind) => (kind === 'townCenter' ? 2.4 : 0.9 + (BUILDING_TYPES[kind].size ?? 2) * 0.35);
   private lastUnitTap: { kind: UnitKind; at: number; x: number; y: number } | null = null;
 
-  /** Kontrollgrupperna (index 0 = grupp 1). */
-
   constructor(
     private world: World,
     private readonly rig: CameraRig,
@@ -184,6 +182,7 @@ export class Controller {
     this.clearInspect();
     this.infoTopic = null;
     this.idleCursor = -1;
+    this.hotkeys = [];
     this.startWorld();
   }
 
@@ -269,19 +268,53 @@ export class Controller {
     const army = this.armyUnits();
     if (army.length === 0) return 0;
     this.setSelection(army);
-    if (jump) {
-      let cx = 0;
-      let cz = 0;
-      for (const u of army) {
-        cx += u.x;
-        cz += u.z;
-      }
-      cx /= army.length;
-      cz /= army.length;
-      const c = army.reduce((a, b) => (Math.hypot(a.x - cx, a.z - cz) <= Math.hypot(b.x - cx, b.z - cz) ? a : b));
-      this.jumpTo(c.x, c.z);
-    }
+    if (jump) this.jumpToMiddle(army);
     return army.length;
+  }
+
+  /** Kameran till den enhet som står närmast gruppens mitt. */
+  private jumpToMiddle(units: Unit[]): void {
+    let cx = 0;
+    let cz = 0;
+    for (const u of units) {
+      cx += u.x;
+      cz += u.z;
+    }
+    cx /= units.length;
+    cz /= units.length;
+    const c = units.reduce((a, b) => (Math.hypot(a.x - cx, a.z - cz) <= Math.hypot(b.x - cx, b.z - cz) ? a : b));
+    this.jumpTo(c.x, c.z);
+  }
+
+  // ---------- Snabbval (de grå knapparna 1, 2, 3 bredvid lediga villagers) ----------
+
+  /** Enheternas id per snabbval (index 0 = knapp 1). */
+  private hotkeys: number[][] = [];
+
+  /** Snabbvalets enheter som lever, också de som är inne i en byggnad. */
+  hotkeyUnits(slot: number): Unit[] {
+    const out: Unit[] = [];
+    for (const id of this.hotkeys[slot] ?? []) {
+      const u = this.world.unitById(id);
+      if (u && u.owner === PLAYER && u.hp > 0 && !u.carcass) out.push(u);
+    }
+    return out;
+  }
+
+  /** Spara de markerade enheterna på knappen (det som låg där ersätts). Svarar med enheterna. */
+  bindHotkey(slot: number): Unit[] {
+    const units = this.selectedUnits();
+    if (units.length) this.hotkeys[slot] = units.map((u) => u.id);
+    return units;
+  }
+
+  /** Markera snabbvalets enheter ute på kartan. jump = kameran dit. Antal markerade. */
+  selectHotkey(slot: number, jump: boolean): number {
+    const units = this.hotkeyUnits(slot).filter((u) => u.garrisonedIn === null);
+    if (units.length === 0) return 0;
+    this.setSelection(units);
+    if (jump) this.jumpToMiddle(units);
+    return units.length;
   }
 
   // ---------- Lediga villagers (som AoE2:s knapp för lediga villagers) ----------
