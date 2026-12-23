@@ -5,7 +5,7 @@
 // - ett finger som drar = box-select direkt på skärmen (eller flytta spökbyggnaden)
 // - ett finger som hålls stilla vid skärmens kant = kantscroll (som i AoE2)
 // - håll ett finger stilla (soldater markerade) = anfall-gå dit, eller anfall om det är en fiende
-// - dubbeltryck och dra direkt = boxen tar bara villagers (tryckens order tas tillbaka)
+// - dubbeltryck och dra direkt = boxen tar bara villagers (när inget är markerat)
 // - snabbt tryck = markera enhet / order / placera byggnad (via Controller.directTap)
 // - ett tryck när kartan glider bromsar bara
 

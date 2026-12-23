@@ -94,7 +94,7 @@ export const SETTINGS = [
   },
   { key: 'boxGain', section: 'Markering', label: 'Förstärkning', type: 'range', min: 1, max: 5, step: 0.1, default: 2.5, help: 'Hur många pixlar boxen växer per pixel tummen rör sig.' },
   { key: 'boxWorldAnchor', section: 'Markering', label: 'Lås boxens start i världen', type: 'toggle', default: true, help: 'Hörn-läget: startpunkten sitter fast på marken, så boxen växer när du flyttar kameran med höger tumme.' },
-  { key: 'doubleTapVillagerBox', section: 'Markering', label: 'Dubbeltryck + box = bara villagers', type: 'toggle', default: true, help: 'Dubbeltryck och dra direkt en box: den tar bara villagers, soldaterna i den lämnas i fred. Boxen blir gul och streckad. Tryckens order tas tillbaka, så markerade soldater fortsätter med det de gjorde. Hur snabbt det måste gå: Styrsystem → Dubbeltryck: max tid mellan trycken.' },
+  { key: 'doubleTapVillagerBox', section: 'Markering', label: 'Dubbeltryck + box = bara villagers', type: 'toggle', default: true, help: 'Med inget markerat: dubbeltryck och dra direkt en box. Den tar bara villagers, soldaterna i den lämnas i fred. Boxen blir gul och streckad. Är något markerat, avmarkera först (⊘). Hur snabbt det måste gå: Styrsystem → Dubbeltryck: max tid mellan trycken.' },
   { key: 'boxSoldierPriority', section: 'Markering', label: 'Prioritera soldater', type: 'toggle', default: true, help: 'Om boxen innehåller både soldater och villagers väljs bara soldaterna.' },
   {
     key: 'padTapAction', section: 'Markering', label: 'Snabbt tryck på box-ytan', type: 'select', default: 'smart',

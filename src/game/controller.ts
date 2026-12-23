@@ -12,7 +12,7 @@ import {
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind, type Age,
 } from '../sim/defs';
-import type { Building, Command, OrderSnapshot, Producer, Relic, ResourceNode, Unit, World } from '../sim/world';
+import type { Building, Command, Producer, Relic, ResourceNode, Unit, World } from '../sim/world';
 import { notify } from './notices';
 
 export const PLAYER = 0;
@@ -113,8 +113,8 @@ export class Controller {
   queueHeld = false;
   /** Boxen som ritas började med ett dubbeltryck: den tar bara villagers. */
   villagerBox = false;
-  /** Senaste trycket som en box kan följa på, och vad enheterna höll på med före det (före det första i ett dubbeltryck). */
-  private boxTap: { x: number; y: number; upAt: number; since: number; undo: OrderSnapshot } | null = null;
+  /** Senaste trycket som en villager-box kan följa på (bara om inget var markerat före det). */
+  private boxTap: { x: number; y: number; upAt: number } | null = null;
   private hit = new THREE.Vector3();
   /**
    * Byggnadsmodellens höjd över marken (renderingen sätter den från de riktiga modellerna).
@@ -361,20 +361,15 @@ export class Controller {
   }
 
   /**
-   * Dubbeltryck + box = bara villagers (ägarens önskan). Anropas före varje snabbt tryck där en box kan börja.
-   * Trycket ger sin order direkt som vanligt, men den går att ta tillbaka om det blir en villager-box.
+   * Dubbeltryck + box = bara villagers (ägarens önskan), bara när inget är markerat – då ger trycken ingen order
+   * och en order följd av en vanlig box blir aldrig en villager-box av misstag.
+   * Anropas före varje snabbt tryck där en box kan börja.
    */
   noteBoxTap(x: number, y: number, downAt: number, upAt: number): void {
-    if (!settings.doubleTapVillagerBox || this.ghost) {
-      this.boxTap = null;
-      return;
-    }
-    const first = this.followsTap(x, y, downAt) ? this.boxTap : null;
-    // Andra trycket: ångra till före det första. Enheter som första trycket markerade läggs till som de är nu.
-    const known = new Set(first?.undo.units.map((u) => u.id));
-    const now = this.world.snapshotOrders(PLAYER, [...this.selection].filter((id) => !known.has(id)));
-    const undo = first ? { units: [...first.undo.units, ...now.units], rallies: first.undo.rallies } : now;
-    this.boxTap = { x, y, upAt, since: first?.since ?? performance.now(), undo };
+    const empty = this.selection.size === 0 && !this.structure() && !this.ghost;
+    // Andra trycket i ett dubbeltryck räknas även om det första råkade markera något.
+    const ok = settings.doubleTapVillagerBox && (empty || this.followsTap(x, y, downAt));
+    this.boxTap = ok ? { x, y, upAt } : null;
   }
 
   /** Sattes fingret ner strax efter ett tryck på samma ställe (som ett dubbeltryck)? */
@@ -383,15 +378,10 @@ export class Controller {
     return !!t && downAt - t.upAt <= settings.doubleTapTime * 1000 && Math.hypot(x - t.x, y - t.y) <= DOUBLE_TAP_BOX_PX;
   }
 
-  /** En box börjar dras från (x, y). Kom den direkt efter ett tryck tar den bara villagers, och tryckets order tas tillbaka. */
+  /** En box börjar dras från (x, y). Kom den direkt efter ett tryck (utan markering) tar den bara villagers. */
   beginBox(x: number, y: number, downAt: number): void {
     this.villagerBox = this.followsTap(x, y, downAt);
-    if (this.villagerBox) {
-      const { undo, since } = this.boxTap!;
-      this.world.issue({ type: 'undoOrders', unitIds: undo.units.map((u) => u.id), snapshot: undo });
-      this.pings = this.pings.filter((p) => p.at < since);
-      buzz([8, 30, 8]);
-    }
+    if (this.villagerBox) buzz([8, 30, 8]);
     this.boxTap = null;
     this.lastUnitTap = null;
   }
