@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { installIcons } from './ui/icons';
-import { settings, setSetting, onSettingChange, directScheme, joystickScheme, crossPanScheme, crosshairScheme } from './settings';
+import { settings, camViewWidth, setSetting, onSettingChange, directScheme, joystickScheme, crossPanScheme, crosshairScheme } from './settings';
 import { heightAt } from './sim/testMap';
 import { World, TICK_SECONDS, type RevealMode } from './sim/world';
 import { Ai, type AiLevel } from './sim/ai';
@@ -529,7 +529,7 @@ onSettingChange((key) => {
       });
       break;
     case 'pixelRatio':
-    case 'camViewWidth':
+    case 'camZoom':
     case 'camPitch':
       resize();
       break;
@@ -697,7 +697,7 @@ function frame(): void {
   // Solen och skuggkameran följer det man tittar på.
   sun.target.position.copy(rig.target);
   sun.position.copy(rig.target).add(SUN_OFFSET);
-  const half = settings.camViewWidth * 0.85;
+  const half = camViewWidth() * 0.85;
   const sc = sun.shadow.camera;
   if (sc.right !== half) {
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half;

@@ -59,7 +59,7 @@ export const SETTINGS = [
   { key: 'edgeGhost', section: 'Kantscroll', label: 'Scrolla när spökbyggnaden dras mot kanten', type: 'toggle', default: true },
 
   // --- Kamera ---
-  { key: 'camViewWidth', section: 'Kamera', label: 'Låst skala: rutor synliga på bredden', type: 'range', min: 12, max: 50, step: 1, default: 26, help: 'Låses i det färdiga spelet. Här för att hitta rätt värde.' },
+  { key: 'camZoom', section: 'Kamera', label: 'Kamerazoom', type: 'range', min: 50, max: 200, step: 5, default: 100, unit: '%', help: 'Dra åt höger = närmare, åt vänster = längre bort. Lägsta zoom 50 % (52 rutor på bredden), standard 100 % (26 rutor), max zoom 200 % (13 rutor).' },
   { key: 'camPitch', section: 'Kamera', label: 'Kameravinkel', type: 'range', min: 35, max: 85, step: 1, default: 55, unit: '°' },
 
   // --- Joystick ---
@@ -367,6 +367,8 @@ const STORAGE_KEY = 'mobile-rts.settings.v1';
  * Sparade inställningar har ett versionsnummer. När ett standardvärde ändras med flit läggs
  * inställningen här, så att den återställs en gång hos den som har en äldre sparning.
  */
+/** Så många rutor syns på skärmens bredd vid 100 % zoom. */
+const ZOOM_100_TILES = 26;
 const SETTINGS_VERSION = 4;
 const RESET_AT_VERSION: Record<number, string[]> = {
   // Vänster tumme ger order igen (box-ytans tryck).
@@ -393,6 +395,10 @@ function load(): Settings {
       for (let v = ver + 1; v <= SETTINGS_VERSION; v++) for (const k of RESET_AT_VERSION[v] ?? []) delete saved[k];
       // Den tidigare av/på-inställningen Omvänd panorering ersattes av riktningen.
       if (saved.panInvert === true && saved.panDirection === undefined) saved.panDirection = 'camera';
+      // Skalan sparades förut som rutor på bredden: räkna om till zoom, så att vyn blir densamma.
+      if (saved.camZoom === undefined && typeof saved.camViewWidth === 'number' && saved.camViewWidth > 0) {
+        saved.camZoom = Math.min(200, Math.max(50, Math.round((ZOOM_100_TILES * 100) / saved.camViewWidth / 5) * 5));
+      }
       for (const d of SETTINGS) {
         const v = saved[d.key];
         if (v !== undefined && typeof v === typeof d.default) (s as Record<string, unknown>)[d.key] = v;
@@ -434,6 +440,8 @@ export function onSettingChange(l: Listener): () => void {
   return () => listeners.delete(l);
 }
 
+/** Rutor synliga på skärmens bredd med den valda zoomen. */
+export const camViewWidth = (): number => (ZOOM_100_TILES * 100) / settings.camZoom;
 /** Korshårslägena: Joystick med korshår och Korshår + panorera med höger tumme. */
 export const crosshairScheme = (): boolean => settings.controlScheme === 'crosshair' || settings.controlScheme === 'crosspan';
 /** Korshår + panorera med höger tumme: som korshårsläget men höger tumme drar kartan (ingen joystick). */

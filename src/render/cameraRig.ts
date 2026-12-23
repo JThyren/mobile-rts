@@ -1,8 +1,8 @@
-// Kamera med låst skala: ingen zoom, ingen rotation. Den punkt kameran tittar på
+// Kamera utan rotation. Zoomen ställs in i kontrollpanelen och är fast under spelet. Den punkt kameran tittar på
 // är alltid exakt under korshåret i skärmens mitt.
 
 import * as THREE from 'three';
-import { settings } from '../settings';
+import { settings, camViewWidth } from '../settings';
 import type { GameMap } from '../sim/testMap';
 import { heightAt } from '../sim/testMap';
 
@@ -104,12 +104,12 @@ export class CameraRig {
     this.velocity.multiplyScalar(Math.exp(-friction * dt));
   }
 
-  /** Placerar kameran så att `camViewWidth` rutor syns på bredden vid målpunkten. */
+  /** Placerar kameran så att `camViewWidth()` rutor syns på bredden vid målpunkten. */
   private apply(): void {
     const vfov = THREE.MathUtils.degToRad(VERTICAL_FOV);
     const halfH = Math.tan(vfov / 2);
     const halfW = halfH * this.camera.aspect;
-    const dist = settings.camViewWidth / 2 / halfW;
+    const dist = camViewWidth() / 2 / halfW;
     const pitch = THREE.MathUtils.degToRad(settings.camPitch);
     this.camera.position.set(this.target.x, this.target.y + Math.sin(pitch) * dist, this.target.z + Math.cos(pitch) * dist);
     this.camera.lookAt(this.target);
