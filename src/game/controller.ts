@@ -17,6 +17,17 @@ import { notify } from './notices';
 
 export const PLAYER = 0;
 
+/**
+ * Vad infobladet visar: markeringen (enheter eller byggnad), fienden man granskar, eller en sak man höll
+ * fingret på i en knapp (uppgradering, enhet som tränas, byggnad i byggmenyn).
+ */
+export type InfoTopic =
+  | { type: 'selection' }
+  | { type: 'enemy' }
+  | { type: 'tech'; id: TechId }
+  | { type: 'unit'; kind: UnitKind }
+  | { type: 'building'; kind: ProducerKind };
+
 export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver';
 
 /** Ikon och verb för att samla från en fyndighet. */
@@ -160,8 +171,80 @@ export class Controller {
     this.armed = null;
     this.following = null;
     this.selectedBuilding = null;
+    this.clearInspect();
+    this.infoTopic = null;
     this.idleCursor = -1;
     this.startWorld();
+  }
+
+  // ---------- Information ----------
+
+  /** Fienden (eller djuret) spelaren har tryckt på för att se dess värden. */
+  private inspectId: number | null = null;
+  /** Fiendebyggnaden spelaren har tryckt på (stadshus negativt id). */
+  private inspectBuildingId: number | null = null;
+  /** Öppet infoblad, null = stängt. */
+  infoTopic: InfoTopic | null = null;
+
+  /** Granskad enhet, så länge spelaren faktiskt ser den. Annars den fiende korshåret pekar på (inställning). */
+  inspected(): Unit | undefined {
+    if (this.inspectId !== null) {
+      const u = this.world.unitById(this.inspectId);
+      if (u && u.hp > 0 && !u.carcass && this.world.canSeeUnit(PLAYER, u)) return u;
+      this.inspectId = null;
+    }
+    if (this.crosshairMode && settings.infoAim && !this.ghost) {
+      return this.enemyNearScreen(window.innerWidth / 2, window.innerHeight / 2, settings.aimAssist);
+    }
+    return undefined;
+  }
+
+  /** Id på enheten som ska ha granskningsring (bara den man har tryckt på). */
+  inspectedId(): number | null {
+    return this.inspectId;
+  }
+
+  inspectedBuilding(): { kind: ProducerKind; owner: number } | undefined {
+    const p = this.inspectBuildingId !== null ? this.world.producerById(this.inspectBuildingId) : undefined;
+    if (!p || p.owner === PLAYER) this.inspectBuildingId = null;
+    return this.inspectBuildingId !== null ? p : undefined;
+  }
+
+  /** Fiende, vilt eller fiendebyggnad under punkten: visa dess värden. Ger ingen order. */
+  private inspectAt(sx: number, sy: number, buildings = true): boolean {
+    const radius = Math.max(30, settings.aimAssist);
+    // Med en byggnad markerad är ett tryck vid ett djur fortfarande en samlingsplats.
+    const wild = !this.rallyProducer();
+    const u = this.unitNearScreen(sx, sy, radius, (x) => x.owner !== PLAYER && (wild || !isAnimal(x.kind)) && x.hp > 0 && !x.carcass && this.world.canSeeUnit(PLAYER, x));
+    if (u) {
+      this.inspectId = u.id;
+      this.inspectBuildingId = null;
+      this.lastTap = `granska ${UNIT_TYPES[u.kind].name.toLowerCase()}`;
+      buzz(6);
+      return true;
+    }
+    const t = buildings ? this.structureTileAt(sx, sy) : null;
+    const b = t ? this.world.buildingAtTile(t.tx, t.tz) ?? this.world.townCenterAtTile(t.tx, t.tz) : undefined;
+    if (!b || b.owner === PLAYER) return false;
+    this.inspectId = null;
+    this.inspectBuildingId = b.id;
+    this.lastTap = 'granska byggnad';
+    buzz(6);
+    return true;
+  }
+
+  /** Sluta granska (tryck på tom mark, avmarkera eller ny order). */
+  clearInspect(): void {
+    this.inspectId = null;
+    this.inspectBuildingId = null;
+    if (this.infoTopic?.type === 'enemy') this.infoTopic = null;
+  }
+
+  /** Öppna infobladet. Samma sak igen stänger det. */
+  showInfo(topic: InfoTopic, toggle = false): void {
+    if (toggle && this.infoTopic && JSON.stringify(this.infoTopic) === JSON.stringify(topic)) this.infoTopic = null;
+    else this.infoTopic = topic;
+    buzz(6);
   }
 
   // ---------- Armén (knappen bredvid lediga villagers) ----------
@@ -317,10 +400,19 @@ export class Controller {
     this.armed = null;
     this.selectedBuilding = null;
     this.peekBuilding = null;
+    this.newSelectionInfo();
     buzz(6);
   }
 
+  /** Ny markering: fienden släpps, och ett öppet blad följer med till det nya som är markerat. */
+  private newSelectionInfo(): void {
+    this.clearInspect();
+    if (this.infoTopic) this.infoTopic = { type: 'selection' };
+  }
+
   deselect(): void {
+    this.clearInspect();
+    this.infoTopic = null;
     this.selection.clear();
     this.ghost = null;
     this.armed = null;
@@ -344,6 +436,7 @@ export class Controller {
     this.selectedBuilding = id;
     this.peekBuilding = null;
     this.buildingGroup = [];
+    this.newSelectionInfo();
     buzz(6);
   }
 
@@ -753,6 +846,8 @@ export class Controller {
 
   /** Kontextknappen / snabbt tryck på joystickytan. */
   executeContext(): void {
+    // Inga enheter markerade och en fiende under korshåret: trycket granskar den (det finns inget som kan anfalla).
+    if (!this.ghost && this.crosshairMode && this.selection.size === 0 && this.inspectAt(window.innerWidth / 2, window.innerHeight / 2, !this.rallyProducer())) return;
     const ctx = this.resolveContext();
     if (!ctx || ctx.disabled) return;
     if (ctx.kind === 'place') {
@@ -842,6 +937,7 @@ export class Controller {
       return;
     }
     this.deselect();
+    if (this.inspectAt(sx, sy)) return;
     this.lastTap = 'box-ytan: inget under korshåret → avmarkera';
   }
 
@@ -1013,6 +1109,9 @@ export class Controller {
       return;
     }
     if (this.selection.size === 0) {
+      // Inget som kan ta order: ett tryck på en fiende (eller vilt) visar dess värden.
+      if (this.inspectAt(sx, sy, !this.rallyProducer())) return;
+      this.clearInspect();
       // Markerad byggnad som tränar: tryck på marken = samlingsplats (på en fyndighet börjar villagers samla).
       const p = this.rallyProducer();
       if (p) {
@@ -1379,6 +1478,12 @@ export class Controller {
 
   private executeAt(ctx: ContextInfo, x: number, z: number): void {
     const ids = this.selectedIds();
+    // Anfallsmålet granskas (man ser vad man slåss mot), andra ordrar släpper den man tittade på.
+    if (ctx.kind !== 'attack' && ctx.kind !== 'hunt') this.clearInspect();
+    else {
+      this.inspectId = ctx.targetId ?? null;
+      this.inspectBuildingId = null;
+    }
     switch (ctx.kind) {
       case 'rally': {
         const p = this.rallyProducer();

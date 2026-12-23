@@ -242,6 +242,8 @@ const MAT = {
   hoof: lambert(0x2a2420),
   team: TEAM_COLORS.map((c) => lambert(c)),
   ring: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }),
+  /** Fienden man granskar. */
+  inspectRing: new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.85, depthWrite: false }),
   hoverRing: new THREE.MeshBasicMaterial({ color: 0xfff2a8, transparent: true, opacity: 0.7, depthWrite: false }),
   barBg: new THREE.MeshBasicMaterial({ color: 0x2b2620, depthTest: false }),
   barFill: new THREE.MeshBasicMaterial({ color: 0x7bd36b, depthTest: false }),
@@ -352,7 +354,7 @@ export class UnitsView {
     this.setGhost(null);
   }
 
-  sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuildings: readonly number[] = []): void {
+  sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuildings: readonly number[] = [], inspected: number | null = null): void {
     const map = this.world.map;
     const time = this.world.time;
 
@@ -433,11 +435,12 @@ export class UnitsView {
       }
 
       const selected = selection.has(u.id);
-      o.ring.visible = selected || hover.has(u.id);
-      o.ring.material = selected ? MAT.ring : MAT.hoverRing;
+      const looked = u.id === inspected;
+      o.ring.visible = selected || looked || hover.has(u.id);
+      o.ring.material = selected ? MAT.ring : looked ? MAT.inspectRing : MAT.hoverRing;
 
       const frac = u.hp / this.world.stats(u.owner, u.kind).hp;
-      o.bar.group.visible = inSight && (selected || frac < 1 || u.kind === 'dummy');
+      o.bar.group.visible = inSight && (selected || looked || frac < 1 || u.kind === 'dummy');
       if (o.bar.group.visible) {
         o.bar.set(frac, frac < 0.35 ? MAT.barLow : MAT.barFill);
         o.bar.group.quaternion.copy(camera.quaternion);

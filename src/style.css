@@ -1005,7 +1005,8 @@ body {
 .notice-list {
   position: absolute;
   left: 50%;
-  top: calc(max(8px, env(safe-area-inset-top)) + 62px);
+  /* Under värderaden, när den syns */
+  top: calc(max(8px, env(safe-area-inset-top)) + 62px + var(--info-h, 0px));
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -1289,3 +1290,133 @@ body {
   color: #3a3226;
 }
 .tc-card .tc-count:empty { display: none; }
+
+/* --- Information: värderaden under markeringstexten och infobladet --- */
+.info-bars {
+  position: absolute;
+  left: 50%;
+  top: calc(max(8px, env(safe-area-inset-top)) + 68px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none !important;
+}
+.info-bar {
+  display: flex;
+  align-items: stretch;
+  border-radius: 9px;
+  background: rgba(255, 250, 240, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  border-left: 4px solid #3f6fd8;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.info-bar.foe { border-left-color: #9a4fc9; background: rgba(247, 236, 253, 0.94); }
+.info-bar.wild { border-left-color: #a0763a; }
+.info-main,
+.info-kind,
+.info-nav {
+  border: none;
+  background: none;
+  color: #3a3226;
+  font: inherit;
+  touch-action: none;
+}
+.info-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.info-main i {
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: #3a3226;
+  color: #fff;
+  font: 700 11px/16px system-ui, sans-serif;
+  text-align: center;
+}
+.info-kind { min-width: 30px; padding: 0 6px; opacity: 0.55; }
+.info-kind.on { opacity: 1; background: #ffe9b0; }
+.info-bars .up, .info-sheet .up { color: #2f7d32; }
+.info-bars .down, .info-sheet .down { color: #b3372a; }
+
+.info-sheet {
+  position: absolute;
+  top: calc(max(8px, env(safe-area-inset-top)) + 40px);
+  right: calc(max(10px, env(safe-area-inset-right)) + var(--right, 132px));
+  width: min(400px, calc(100vw - 24px));
+  max-height: calc(100% - max(8px, env(safe-area-inset-top)) - 40px - max(8px, env(safe-area-inset-bottom)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-radius: 12px;
+  background: rgba(255, 250, 240, 0.97);
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.35);
+  z-index: 5;
+}
+.info-sheet[hidden] { display: none; }
+.info-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 12px;
+  background: #e3ebfb;
+}
+.info-head.foe { background: #ecdcf6; }
+.info-head.wild { background: #efe3cd; }
+.info-head > div { flex: 1; font-size: 1.15em; }
+.info-head small { margin-left: 8px; font-size: 0.8em; color: #6b5d45; }
+.info-nav { width: 40px; height: 36px; font-size: 18px; }
+.info-body { padding: 4px 12px 12px; }
+.info-body h4 { margin: 10px 0 2px; font-size: 1em; color: #7a5a1e; }
+.info-body p { margin: 4px 0; }
+.info-body .info-note { margin-top: 10px; color: #6b5d45; font-size: 0.9em; }
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  font-variant-numeric: tabular-nums;
+}
+.info-row > span:last-child { text-align: right; }
+.info-row small { color: #8a7f70; }
+.info-row.off { color: #8a7f70; }
+.info-link { touch-action: pan-y; }
+.info-row.info-link { padding: 5px 0; border-bottom: 1px solid rgba(58, 50, 38, 0.1); }
+.info-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.info-block { margin: 5px 0; padding: 5px 8px; border-radius: 8px; background: rgba(58, 50, 38, 0.06); }
+.info-block.done { background: rgba(111, 174, 90, 0.16); }
+.info-parts { font-weight: 600; }
+.info-kinds { display: flex; gap: 4px; margin: 4px 0; }
+.info-kinds .info-kind { height: 32px; border-radius: 8px; }
+
+/* Bladet ligger där markeringstexten står */
+.overlay.info-open .selection-summary { visibility: hidden; }
+
+/* Effektlappen på uppgraderingsknapparna */
+.action-btn .eff {
+  position: absolute;
+  z-index: 1;
+  top: -8px;
+  left: -3px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: #2f7d32;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.action-btn.locked .eff, .action-btn.poor .eff { background: #7c8a74; }

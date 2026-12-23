@@ -451,6 +451,16 @@ export function unitStats(kind: UnitKind, techs: ReadonlySet<TechId>): UnitStats
   return s;
 }
 
+/**
+ * Skada per träff före höjdbonus och stridstempo: max(1, skada − rustning) + klassbonus.
+ * `attack` är anfallarens skada med uppgraderingar. Används av både striden och infopanelen, så att siffrorna alltid är samma.
+ */
+export function hitDamage(attacker: UnitKind, attack: number, target: UnitKind, targetStats: UnitStats): number {
+  const ad = UNIT_TYPES[attacker];
+  const armor = ad.attackType === 'melee' ? targetStats.meleeArmor : targetStats.pierceArmor;
+  return Math.max(1, attack - armor) + (ad.bonus?.[UNIT_TYPES[target].class] ?? 0);
+}
+
 // ---------- Marknaden ----------
 
 /** Det som går att köpa och sälja (för guld). */

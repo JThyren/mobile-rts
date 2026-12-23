@@ -8,8 +8,9 @@
 // ⚙ Stadshus → Genvägskort: enheterna under kortet) i stället för i åtgärdsfältet.
 
 import { settings } from '../settings';
-import { AGE_INFO, BUILDING_TYPES, RESEARCHES, RESOURCES, RESOURCE_KINDS, TECHS, TRAINS, UNIT_TYPES, canAfford, type BuildingKind, type Cost, type ProducerKind, type UnitKind } from '../sim/defs';
+import { AGE_INFO, BUILDING_TYPES, RESEARCHES, TECHS, TRAINS, UNIT_TYPES, canAfford, type BuildingKind, type ProducerKind, type UnitKind } from '../sim/defs';
 import type { Controller } from '../game/controller';
+import { costText } from './infoText';
 import { onTap } from './tap';
 
 /** Militära produktionsbyggnader (tränar enheter), i den ordning korten visas. */
@@ -127,7 +128,7 @@ export class ProdCards {
         b.dataset.unit = u;
         b.setAttribute('aria-label', d.name);
         b.innerHTML = `<span class="icon">${d.icon}</span><span class="cost"></span><span class="badge"></span>`;
-        onTap(b, () => this.ctrl.train(u));
+        onTap(b, () => this.ctrl.train(u), () => this.ctrl.showInfo({ type: 'unit', kind: world.trainKind(0, u) }));
         b.addEventListener('pointerdown', (e) => e.stopPropagation());
         c.units.appendChild(b);
       }
@@ -212,8 +213,3 @@ export class ProdCards {
 }
 
 /** "60🍖 20🪙" – kompakt så att det får plats under ikonen. */
-function costText(cost: Cost): string {
-  return RESOURCE_KINDS.filter((k) => cost[k])
-    .map((k) => `${cost[k]}${RESOURCES[k].icon}`)
-    .join(' ');
-}

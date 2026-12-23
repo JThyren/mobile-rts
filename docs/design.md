@@ -1,7 +1,7 @@
 # Designdokument – Mobile RTS
 
 Levande dokument. Här samlas alla beslut så att inget försvinner mellan arbetspassen.
-Status: **förproduktion / prototyp (M2a: resursinhämtning + hållningar, följ-läge, rivning)**. Senast uppdaterad: 2026-12-22.
+Status: **förproduktion / prototyp (M2a: resursinhämtning + hållningar, följ-läge, rivning)**. Senast uppdaterad: 2026-12-23.
 
 ---
 
@@ -341,6 +341,15 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 - **Placering: nere till vänster i alla styrsystem** (ändrat: ägaren ville ha bygg- och produktionsvalen vid nedre vänstra kanten i stället för i mitten – all produktion på ett ställe, oavsett om det är en villager, stadshuset eller en annan byggnad som är markerad). I korshårsläget ligger knapparna ovanpå box-ytans nedre del; boxen dras och tryck görs ovanför dem. Den gamla platsen i mitten mellan box-ytan och joysticken finns kvar som val (⚙ Visning → *Åtgärdsfältets plats*).
 - Stora ⊘ Avmarkera placeras mellan TC-korten och fältet. Får den inte plats (högt fält) göms den – rutnätet har en egen Avmarkera.
 - Kön ligger ovanför rutnätet. Den gamla raden med menyer ovanför finns kvar som val (*Åtgärdsfält*).
+
+### Information: värden, uppgraderingar och bonusskada (byggt – ägarens önskan)
+Ägaren tyckte att spelet var för informationsfattigt: det gick inte att se vad en uppgradering gör, vilka uppgraderingar fienden har eller vad de egna enheterna har för grundvärde och tillägg.
+- **Värderaden** under markeringstexten: ❤️ hälsa, ⚔️ skada, 🛡️ rustning (närstrid/pilar), 🎯 räckvidd som **grundvärde+uppgradering** (`6+1`, som i AoE2, tillägget i grönt) och ⬆ antal klara uppgraderingar (`2/5`). Flera sorter markerade: tryck på sortens ikon för att byta. Byggnader som skjuter visar pilarnas värden.
+- **Fiender:** ett tryck på en fiende, ett djur eller en fiendebyggnad med **inga egna enheter markerade** granskar den (röd ring, egen rad i lila). Med enheter markerade är trycket fortfarande **anfall**, och målet får sin rad samtidigt. I korshårslägena räcker det att sikta. Bara det spelaren faktiskt ser visas; går fienden in i dimman försvinner raden. Tryck på tom mark, en ny markering eller en annan order släpper den.
+- **Infobladet** (tryck på raden): alla värden med summa, *Bonusskada* (vad den är bra mot), *Se upp för* (vem som har bonus mot den), uppgraderingarna ✓/○ med effekt, och med en fiende granskad *En mot en*: skada per träff, antal träffar och tid åt båda hållen. För en byggnad: vad den tränar och exakt vad varje uppgradering ändrar för varje enhet (`Svärdsman 6 → 7`). Bladet står till vänster om minikartan så att åtgärdsfältet går att använda, och spelet fortsätter under tiden.
+- **Knapparna:** grön lapp med effekten (`+1⚔️`), och **håll på en knapp** (0,4 s) = infobladet för uppgraderingen, enheten eller byggnaden i stället för köp.
+- Allt räknas ut ur simuleringens tabeller (`src/sim/unitInfo.ts`, `hitDamage` i `defs.ts` delas med striden), inga handskrivna siffror. Skadan visas före stridstempot; *En mot en* räknar med det.
+- Inställningar under ⚙ Information.
 
 ### Knappstorlek
 Ägaren tyckte att soldaternas knappar (hållning, följ …) täckte för mycket av skärmen. **Små knappar** (standard, ⚙ Visning): ikonen liten (12 px) bredvid namnet i ett smalt "piller" (30 px högt), raderna ovanför (hållning, samlingsplats) likadant och tätt packade. Kön är också mindre (TC-kortet har sin egen storlek, se Stadshuset). I den gamla rad-layouten i korshårsläget sitter fältet högt, så raderna och kön öppnas *under* fältet i stället för över (de krockade med TC-kortet och resursraden). Nästa steg om det fortfarande är för mycket: dölj ikonerna helt eller flytta fältet.

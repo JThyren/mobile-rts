@@ -15,6 +15,7 @@ import { ThumbPan } from './input/thumbPan';
 import { BoxSelect } from './input/boxSelect';
 import { CrossHold } from './input/crossHold';
 import { DirectTouch } from './input/directTouch';
+import { InfoPanel } from './ui/infoPanel';
 import { readKeyboard, onKey } from './input/keyboard';
 import { zoneAt, TAP_MAX_MOVE_PX, tapMaxSeconds } from './input/zones';
 import { Controller } from './game/controller';
@@ -207,6 +208,7 @@ const shelterButtons = new ShelterButtons(cancelLayer, ctrl, rig, () => world);
 const floating = new FloatingText(cancelLayer, rig);
 const resourceBar = new ResourceBar(overlay);
 const actionBar = new ActionBar(overlay, ctrl);
+const infoPanel = new InfoPanel(overlay, ctrl);
 const tcCards = new TcCards(overlay, ctrl);
 const banner = new Banner(overlay);
 const thumbButtons = new ThumbButtons(overlay, ctrl);
@@ -466,7 +468,7 @@ touchLayer.addEventListener('pointercancel', onPointerEnd);
 
 // Tangentbord (dator): mellanslag = order, Esc = avbryt/avmarkera.
 onKey(' ', () => ctrl.executeContext());
-onKey('escape', () => (ctrl.ghost ? ctrl.cancelGhost() : ctrl.deselect()));
+onKey('escape', () => (ctrl.infoTopic ? (ctrl.infoTopic = null) : ctrl.ghost ? ctrl.cancelGhost() : ctrl.deselect()));
 
 onSettingChange((key) => {
   switch (key) {
@@ -520,7 +522,7 @@ for (const ev of ['gesturestart', 'gesturechange', 'contextmenu'] as const) {
   document.addEventListener(ev, (e) => e.preventDefault());
 }
 document.addEventListener('touchmove', (e) => {
-  if (!(e.target as HTMLElement).closest('.panel, .lab-body')) e.preventDefault();
+  if (!(e.target as HTMLElement).closest('.panel, .lab-body, .info-sheet')) e.preventDefault();
 }, { passive: false });
 
 function resize(): void {
@@ -642,6 +644,7 @@ function frame(): void {
   ctrl.setHover(directMode ? direct.draw() : box.draw());
   if (crosshairScheme()) crossHold.frame(now, [box.holdCandidate(), crossPanScheme() ? thumbPan.holdCandidate() : null]);
   actionBar.update();
+  infoPanel.update(now);
   tcCards.update();
   buildingCancel.update(now);
   // Stridslabbet: inga "Du blir anfallen!" (det är ju meningen).
@@ -682,7 +685,7 @@ function frame(): void {
   updateTileMarker(tx, tz);
 
   fog.update(dt, scene, now, true);
-  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureIds());
+  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureIds(), ctrl.inspectedId());
   rallyLines.sync(ctrl.shownStructureIds());
   waypoints.sync(ctrl.selection, ctrl.queueHeld);
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');

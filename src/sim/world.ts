@@ -15,7 +15,7 @@ import {
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_BUILD_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
   DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
-  TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, TEST_STOCK, unitStats, upgradedKind, baseKind,
+  TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, TEST_STOCK, unitStats, hitDamage, upgradedKind, baseKind,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
   type Age, type GameMode,
   isAnimal, GAIA, HUNT_DAMAGE, HUNT_RANGE, HUNT_RATE, HERD_CONVERT_RADIUS, DEER_SCARE_RADIUS, DEER_FLEE_SECONDS, CARCASS_DECAY, BOAR_LEASH, TREE_FELL_HITS, TREE_CHOP_SECONDS, TREE_STANDING_PENALTY, LONE_TREE_MAX, WALL_MAX_TILES, RELIC_GOLD_PER_SECOND, RELIC_PICKUP_REACH,
@@ -2839,24 +2839,15 @@ export class World {
 
   /** Skada från a på t: max(1, skada − rustning) + klassbonus, gånger höjdbonus. */
   private damageFor(a: Unit, t: Unit): number {
-    const ad = UNIT_TYPES[a.kind];
-    const as = this.stats(a.owner, a.kind);
-    const ts = this.stats(t.owner, t.kind);
-    const armor = ad.attackType === 'melee' ? ts.meleeArmor : ts.pierceArmor;
-    const bonus = ad.bonus?.[UNIT_TYPES[t.kind].class] ?? 0;
     const hu = heightAt(this.map, a.x, a.z);
     const ht = heightAt(this.map, t.x, t.z);
     const height = hu - ht >= HEIGHT_BONUS_MIN_DIFF ? HEIGHT_BONUS_FACTOR : 1;
-    return (Math.max(1, as.damage - armor) + bonus) * height * this.tuning.damage;
+    return hitDamage(a.kind, this.stats(a.owner, a.kind).damage, t.kind, this.stats(t.owner, t.kind)) * height * this.tuning.damage;
   }
 
   /** Skada från ett belägringsvapen (sten eller bult) mot en enhet: rustning och klassbonus räknas vid träffen. */
   private siegeDamage(shooter: UnitKind, attack: number, t: Unit): number {
-    const ad = UNIT_TYPES[shooter];
-    const ts = this.stats(t.owner, t.kind);
-    const armor = ad.attackType === 'melee' ? ts.meleeArmor : ts.pierceArmor;
-    const bonus = ad.bonus?.[UNIT_TYPES[t.kind].class] ?? 0;
-    return (Math.max(1, attack - armor) + bonus) * this.tuning.damage;
+    return hitDamage(shooter, attack, t.kind, this.stats(t.owner, t.kind)) * this.tuning.damage;
   }
 
   /** Kan träffas av en sten eller bult: lever, står ute (inte i ett skydd) och är inget kadaver. */
@@ -2917,6 +2908,17 @@ export class World {
   /** Räckvidden för en byggnads pilar från väggen, med ägarens piluppgraderingar. */
   arrowRange(owner: number, kind: ProducerKind): number {
     return this.arrowTuning(kind).range + (kind === 'townCenter' ? 0 : this.towerTechBonus(owner).range);
+  }
+
+  /**
+   * Pilarna från en sorts byggnad för infopanelen: grundvärden, smedjans tillägg och antal pilar.
+   * null = byggnaden skjuter inte.
+   */
+  arrowInfo(owner: number, kind: ProducerKind): { damage: number; range: number; upDamage: number; upRange: number; base: number; max: number; reload: number } | null {
+    if (kind !== 'townCenter' && kind !== 'castle' && kind !== 'tower') return null;
+    const t = this.arrowTuning(kind);
+    const up = kind === 'townCenter' ? { attack: 0, range: 0 } : this.towerTechBonus(owner);
+    return { damage: t.damage, range: t.range, upDamage: up.attack, upRange: up.range, base: t.base, max: t.max, reload: t.reload };
   }
 
   /** Hur många pilar ett skydd (stadshus, färdigt torn eller borg) skjuter per salva just nu. */

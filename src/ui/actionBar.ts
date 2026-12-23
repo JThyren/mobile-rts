@@ -5,7 +5,7 @@
 
 import { settings, directScheme } from '../settings';
 import {
-  BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, STANCES, STANCE_LIST, canAfford, missing,
+  BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, STANCES, STANCE_LIST, canAfford, missing,
   UNIT_TYPES, TECHS, TRAINS, RESEARCHES, TRADEABLES, TRADE_AMOUNT, AGE_INFO, AGE_UP_BUILDINGS, AGES, ageIndex, marketBuyPrice, marketSellPrice,
   type BuildingCategory, type BuildingKind, type Cost, type Stance, type Tradeable, type ResourceKind, type TechId, type UnitKind,
 } from '../sim/defs';
@@ -14,6 +14,7 @@ import type { ActionMode, Controller } from '../game/controller';
 import { padRect, joyRect } from '../input/zones';
 import { unitsUnderCard } from './prodCards';
 import { onTap } from './tap';
+import { costText, techTag } from './infoText';
 
 interface Slot {
   id?: string;
@@ -143,7 +144,7 @@ export class ActionBar {
     // Portens lås byter knappen (🔒 Lås / 🔓 Öppna). Söker villagern skydd byts Skydd mot Tillbaka till arbete.
     const seeking = mode === 'villager' && this.ctrl.villagersSeekingShelter();
     const shelterWork = !!p && this.ctrl.world_().shelterHasWork(p.id);
-    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}`;
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -433,6 +434,10 @@ export class ActionBar {
         b.classList.add('has-cost');
         b.insertAdjacentHTML('beforeend', `<span class="cost">${costText(slot.cost)}</span><span class="badge"></span>`);
       }
+      if (slot.id?.startsWith('tech:') && settings.infoTechTags) {
+        const tag = techTag(slot.id.slice(5) as TechId, true);
+        if (tag) b.insertAdjacentHTML('beforeend', `<span class="eff">${tag}</span>`);
+      }
       if (slot.category) {
         const cat = slot.category;
         b.addEventListener('pointerdown', (e) => this.onCategoryDown(e, b, cat));
@@ -440,10 +445,19 @@ export class ActionBar {
         b.addEventListener('pointerup', (e) => this.onCategoryUp(e));
         b.addEventListener('pointercancel', () => (this.dragPointer = null));
       } else if (slot.action) {
-        onTap(b, slot.action);
+        onTap(b, slot.action, this.infoFor(slot));
       }
       this.bar.appendChild(b);
     });
+  }
+
+  /** Långt tryck på en knapp: vad uppgraderingen, enheten eller byggnaden gör. */
+  private infoFor(slot: Slot): (() => void) | undefined {
+    const [what, id] = (slot.id ?? '').split(':');
+    if (what === 'tech') return () => this.ctrl.showInfo({ type: 'tech', id: id as TechId });
+    if (what === 'train') return () => this.ctrl.showInfo({ type: 'unit', kind: this.ctrl.world_().trainKind(0, id as UnitKind) });
+    if (what === 'build') return () => this.ctrl.showInfo({ type: 'building', kind: id as BuildingKind });
+    return undefined;
   }
 
   /** Byggnadens knappar och kö: kostnad, antal i kö, klar forskning, marknadspriser. */
@@ -690,11 +704,4 @@ function gridCells(slots: Slot[], cols: number): { row: number; col: number }[] 
     const cell = s.pin ? { r: 0, c: cols - pinned + pi++ } : free[fi++];
     return { row: rows - cell.r, col: cell.c + 1 };
   });
-}
-
-/** "40🪵 120🪨" – kompakt så att det får plats i byggmenyns knappar. */
-function costText(cost: Cost): string {
-  return RESOURCE_KINDS.filter((k) => cost[k])
-    .map((k) => `${cost[k]}${RESOURCES[k].icon}`)
-    .join(' ');
 }

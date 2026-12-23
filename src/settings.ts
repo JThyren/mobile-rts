@@ -288,6 +288,13 @@ export const SETTINGS = [
   { key: 'tcPop', section: 'Match', label: 'Befolkning per stadshus', type: 'range', min: 0, max: 20, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: stadshuset ger plats för 5. Sandlådan ger 10 extra.' },
   { key: 'castlePop', section: 'Match', label: 'Befolkning per borg', type: 'range', min: 0, max: 40, step: 5, default: 20, unit: '👥', help: 'Som i AoE2: en borg ger plats för 20.' },
 
+  // --- Information (värden, uppgraderingar, bonusskada) ---
+  { key: 'infoBar', section: 'Information', label: 'Värderad under resurserna', type: 'toggle', default: true, help: 'Visar hälsa, skada, rustning och räckvidd för det som är markerat: grundvärde plus uppgradering (6+1). En fiende du trycker på får en egen rad i lagets färg. Tryck på raden för hela bladet.' },
+  { key: 'infoSize', section: 'Information', label: 'Textstorlek', type: 'range', min: 10, max: 18, step: 1, default: 12, unit: 'px', help: 'Både raden och infobladet.' },
+  { key: 'infoAim', section: 'Information', label: 'Visa fienden under korshåret', type: 'toggle', default: true, help: 'Korshårslägena: sikta på en fiende så visas dess värden, utan att trycka.' },
+  { key: 'infoTechTags', section: 'Information', label: 'Effekt på uppgraderingsknapparna', type: 'toggle', default: true, help: 'En liten grön lapp på knappen, t.ex. +1 ⚔️ eller +20 % 🪵.' },
+  { key: 'infoHold', section: 'Information', label: 'Håll på en knapp = information', type: 'range', min: 0, max: 1, step: 0.05, default: 0.4, unit: 's', help: 'Håll på en uppgradering, enhet eller byggnad i menyerna så visas vad den gör i stället för att den köps. 0 = av.' },
+
   // --- Djur och jakt ---
   { key: 'carcassDecay', section: 'Djur och jakt', label: 'Kadaver ruttnar', type: 'range', min: 0, max: 1, step: 0.05, default: 0.2, unit: 'mat/s', help: 'Ett dödat djur förlorar så här mycket mat per sekund (som i AoE2). Slakta ett får i taget och låt flera villagers dela på det.' },
   { key: 'deerScareRadius', section: 'Djur och jakt', label: 'Hjortar flyr inom', type: 'range', min: 1, max: 5, step: 0.1, default: 2.6, unit: 'rutor', help: 'Hjortar springer bort från enheter som kommer så här nära. Rid upp bakom en hjort med spejaren för att driva den till stadshuset.' },
@@ -334,7 +341,7 @@ export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
   zoneHeight: [...J, ...P], padWidth: [...C, ...P],
   boxMode: [...C, ...P], boxGain: [...C, ...P], boxWorldAnchor: [...C, ...P], padTapAction: [...C, ...P], thumbTapSelect: [...C, ...P], crosshairOnlySelect: [...C, ...P], padBoxMin: [...C, ...P],
   leftThumbPlace: [...C, ...P], leftThumbPlaceMove: [...C, ...P],
-  aimAssist: [...C, ...P], buildingAimAssist: [...C, ...P], directTaps: [...C, ...P], crossBarPlace: [...C, ...P], showZones: [...J, ...P],
+  aimAssist: [...C, ...P], infoAim: [...C, ...P], buildingAimAssist: [...C, ...P], directTaps: [...C, ...P], crossBarPlace: [...C, ...P], showZones: [...J, ...P],
 };
 
 /** Ska inställningen synas med det valda styrsystemet? */
