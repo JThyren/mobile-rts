@@ -26,6 +26,8 @@ interface Slot {
   action?: () => void;
   /** Rutnätet: fast plats längst ner till höger (Tillbaka, växla, Avmarkera). */
   pin?: boolean;
+  /** Rutnätet: fast plats längst till vänster i en egen rad ovanför de andra (Lämna, ovanför Ekonomi). */
+  above?: boolean;
 }
 
 /** En sida i rutnätet som ersätter grundknapparna. */
@@ -342,7 +344,7 @@ export class ActionBar {
             : { id: 'shelter', icon: '🛖', label: 'Skydd', action: () => this.ctrl.seekShelter() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           // Lämna det de bär (vid byte av resurs försvinner det annars). Mängden står under namnet.
-          ...(settings.dropButton ? [{ id: 'dropOff', icon: '📥', label: 'Lämna', cost: {}, action: () => this.ctrl.dropOff() }] : []),
+          ...(settings.dropButton ? [{ id: 'dropOff', icon: '📥', label: 'Lämna', cost: {}, above: true, action: () => this.ctrl.dropOff() }] : []),
           ...deselect,
         ];
       case 'soldier':
@@ -711,13 +713,16 @@ export class ActionBar {
  */
 function gridCells(slots: Slot[], cols: number): { row: number; col: number }[] {
   const pinned = slots.filter((s) => s.pin).length;
-  const rows = Math.max(1, Math.ceil(slots.length / cols));
+  const above = slots.filter((s) => s.above).length;
+  const low = Math.max(1, Math.ceil((slots.length - above) / cols));
+  const rows = low + (above ? 1 : 0);
   const free: { r: number; c: number }[] = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!(r === 0 && c >= cols - pinned)) free.push({ r, c });
+  for (let r = 0; r < low; r++) for (let c = 0; c < cols; c++) if (!(r === 0 && c >= cols - pinned)) free.push({ r, c });
   let fi = 0;
   let pi = 0;
+  let ai = 0;
   return slots.map((s) => {
-    const cell = s.pin ? { r: 0, c: cols - pinned + pi++ } : free[fi++];
+    const cell = s.above ? { r: low, c: ai++ } : s.pin ? { r: 0, c: cols - pinned + pi++ } : free[fi++];
     return { row: rows - cell.r, col: cell.c + 1 };
   });
 }
