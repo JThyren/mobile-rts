@@ -286,6 +286,9 @@ body {
   pointer-events: none !important;
 }
 
+/* Dubbeltryck + box: bara villagers */
+.villager-box .box-select { border: 2px dashed #ffd34d; background: rgba(255, 211, 77, 0.16); }
+
 /* Kantscroll: pil vid fingret som visar åt vilket håll kameran åker */
 .edge-arrow {
   position: absolute;
@@ -1057,29 +1060,6 @@ body {
 .queue-btn { background: rgba(240, 244, 255, 0.82); }
 .queue-btn .label { font-size: 9px; }
 .queue-btn.on { background: #ffd34d; box-shadow: 0 0 0 3px rgba(255, 211, 77, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3); }
-
-/* 👨‍🌾 Bara villagers: streckad ram som en box. Tänd = boxen tar bara villagers. Siffran = så många byter trycket till. */
-.villager-btn { background: rgba(240, 250, 232, 0.85); outline: 2px dashed rgba(70, 120, 50, 0.75); outline-offset: -5px; }
-.villager-btn .label { font-size: 9px; }
-.villager-btn .badge {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
-  border-radius: 10px;
-  background: #4d8a34;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 20px;
-  text-align: center;
-}
-.villager-btn .badge:empty { display: none; }
-.villager-btn.swap { box-shadow: 0 0 0 3px rgba(120, 200, 80, 0.7), 0 2px 8px rgba(0, 0, 0, 0.3); }
-.villager-btn.on { background: #ffd34d; box-shadow: 0 0 0 3px rgba(255, 211, 77, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3); }
-.villager-box .box-select { border: 2px dashed #ffd34d; background: rgba(255, 211, 77, 0.16); }
 
 /* --- Minikarta --- */
 .minimap {

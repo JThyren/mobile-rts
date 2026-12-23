@@ -5,7 +5,7 @@ import { settings } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import { tapMaxSeconds, type Rect } from './zones';
 
-export type BoxResult = { type: 'tap' } | { type: 'box'; rect: Rect } | { type: 'none' };
+export type BoxResult = { type: 'tap'; downAt: number } | { type: 'box'; rect: Rect } | { type: 'none' };
 
 export class BoxSelect {
   private pointerId: number | null = null;
@@ -15,10 +15,12 @@ export class BoxSelect {
   private curY = 0;
   private startTime = 0;
   private maxMove = 0;
+  /** onStart har anropats för den här boxen. */
+  private began = false;
   private anchor = new THREE.Vector3();
   private readonly el: HTMLDivElement;
 
-  constructor(layer: HTMLElement, private readonly rig: CameraRig) {
+  constructor(layer: HTMLElement, private readonly rig: CameraRig, private readonly onStart: (x: number, y: number, downAt: number) => void) {
     this.el = document.createElement('div');
     this.el.className = 'box-select';
     layer.appendChild(this.el);
@@ -34,6 +36,7 @@ export class BoxSelect {
     this.startY = this.curY = e.clientY;
     this.startTime = e.timeStamp;
     this.maxMove = 0;
+    this.began = false;
     this.rig.crosshairGroundPoint(this.anchor);
   }
 
@@ -42,6 +45,10 @@ export class BoxSelect {
     this.curX = e.clientX;
     this.curY = e.clientY;
     this.maxMove = Math.max(this.maxMove, Math.hypot(this.curX - this.startX, this.curY - this.startY));
+    if (!this.began && this.maxMove >= settings.padBoxMin) {
+      this.began = true;
+      this.onStart(this.startX, this.startY, this.startTime);
+    }
   }
 
   up(e: PointerEvent): BoxResult {
@@ -52,7 +59,7 @@ export class BoxSelect {
     if (e.type !== 'pointerup') return { type: 'none' };
     const dt = (e.timeStamp - this.startTime) / 1000;
     // Kortare drag än padBoxMin = ett tryck (inte en box), så att tryck och box inte stör varandra.
-    if (this.maxMove < settings.padBoxMin) return dt <= tapMaxSeconds() ? { type: 'tap' } : { type: 'none' };
+    if (this.maxMove < settings.padBoxMin) return dt <= tapMaxSeconds() ? { type: 'tap', downAt: this.startTime } : { type: 'none' };
     return rect ? { type: 'box', rect } : { type: 'none' };
   }
 
