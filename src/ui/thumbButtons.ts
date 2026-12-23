@@ -78,21 +78,21 @@ export class ThumbButtons {
 }
 
 /** Underkanten på ett synligt element (0 om det inte syns). */
-function bottomOf(sel: string): number {
+export function bottomOf(sel: string): number {
   const el = document.querySelector<HTMLElement>(sel);
   if (!el || el.offsetParent === null) return 0;
   return el.getBoundingClientRect().bottom;
 }
 
 /** Överkanten på ett synligt element med innehåll som ligger vid vänster kant (skärmhöjden annars). */
-function topOf(sel: string): number {
+export function topOf(sel: string): number {
   const el = document.querySelector<HTMLElement>(sel);
   if (!el || el.offsetParent === null || el.childElementCount === 0) return window.innerHeight;
   const r = el.getBoundingClientRect();
   return r.left < window.innerWidth * 0.25 ? r.top : window.innerHeight;
 }
 
-function place(el: HTMLElement, show: boolean, size: number, centerY: number): void {
+export function place(el: HTMLElement, show: boolean, size: number, centerY: number): void {
   el.style.display = show ? 'flex' : 'none';
   if (!show) return;
   el.style.width = el.style.height = `${size}px`;
