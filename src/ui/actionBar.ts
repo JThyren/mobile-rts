@@ -181,9 +181,9 @@ export class ActionBar {
       if (id === 'dropOff') {
         const load = costText(this.ctrl.carriedBy(this.ctrl.selectedUnits()));
         const el = b.querySelector('.cost')!;
-        const txt = load || 'inget';
-        if (el.textContent !== txt) el.textContent = txt;
-        b.classList.toggle('poor', !load);
+        // Syns bara när någon markerad bär något (ägarens önskan). Döljs på plats: fältet byggs inte om mitt i ett tryck.
+        b.style.display = load ? '' : 'none';
+        if (load && el.textContent !== load) el.textContent = load;
         b.classList.toggle('on', this.ctrl.droppingOff());
         continue;
       }
