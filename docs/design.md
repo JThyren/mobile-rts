@@ -588,7 +588,7 @@ Pipeline:
 
 ## 7. Stil
 
-- **Grundreferens: Becastled.** Varm, minimalistisk 3D utan texturer. Gäller fortfarande marken; enheter, byggnader, träd och fyndigheter är mer detaljerade.
+- **Grundreferens: Becastled.** Varm, minimalistisk 3D utan texturer. Var utgångspunkten; enheter, byggnader, träd, fyndigheter och mark är numera mer detaljerade.
 - **Enheterna är verklighetstrogna** (ägarens önskan). Stilen provades först på spejaren, ägaren godkände den och nu är **alla enheter** gjorda på samma sätt: villagers, fotfolk, skyttar, munk, ryttare, djur, katapult och ballista. Koden ligger i `src/render/figures/`.
   - *Modell:* riktiga proportioner i meter (hästar och djur i skala 0,41, människor 0,445 så att en ensam man syns på mobilen). En sammanhängande mjukt skuggad kropp med skelett i stället för lådor. Inga texturer, färg per hörn. Villagers finns i fyra utseenden (två män, två kvinnor), hästarna i tre färger, och ungefär hälften av hjortarna har horn.
   - *Lagfärg* på det som syns uppifrån: axelkrage, luva, tunika, schabrak, sköldar, vimplar. Fåren har ett märke på ryggen och halsband i ägarens färg.
@@ -608,10 +608,17 @@ Pipeline:
   - *Bärbuskar:* lövbuskar med klasar av röda bär som blir färre (fem steg).
   - *Reliken* är ett förgyllt skrin med bågar, sadeltak och ädelstenar.
   - *Prestanda:* bara det som syns i bild läggs i ritlistorna (förut ritades hela kartans träd varje bild). Bredare vy än 34 rutor använder enklare modeller. Skuggorna ritas med stammen, kronans klot och en del av bladen. En tät skog i bild: 397 000 → 186 000 trianglar och 29 → 17 ritanrop, på en karta med 80 × 80 rutor. Med zoom 50 %: 415 000 → 292 000. På större karta blir skillnaden större, för kostnaden följer inte längre kartans storlek. Att lägga om listorna när kameran rör sig tar under 1 ms på datorn. Inte uppmätt på iPhone.
-- Slät, dämpad mark så att enheter och rally-linjer poppar.
+- **Marken är gräs, jord, skogsbotten och grus** (ägarens önskan, förut enfärgade rutor). Koden ligger i `src/render/ground.ts`.
+  - *Vad som ligger var:* trampad jord kring startstadshusen, löv och barr under träden, grus kring guld och sten, slitna fläckar här och var, bar jord i branter. Gräset är frodigare i dalarna och torrare på kullarna. Allt räknas från kartan, så att terräng som målas i Stridslabb stämmer direkt.
+  - *Övergångar:* gränserna är flikiga med en mörkare gräskant, i stället för raka rutor. Vill man se rutorna finns ⚙ Visning → *Visa rutnät*.
+  - *Kullar* skuggas tydligare än i verkligheten, för höjd ger stridsbonus och ska synas.
+  - *Kartkanten* tonar bort i svart som i AoE2 (förut en rak kant mot beige).
+  - *Småsaker:* grästuvor, blommor (vita, gula, ljusrosa – aldrig bärens eller lagens färger), ormbunkar och småsten. Bara för ögat, inte under byggnader, och inte när kameran är långt ute. Går att stänga av (⚙ Visning → *Grästuvor, blommor och småsten*).
+  - *Teknik:* två små texturer som räknas fram i kod (ett mönster med strån, jord och löv, och en karta över markens sort). Marken delas i bitar om 16 × 16 rutor så att bara det som syns ritas. Att räkna fram marken tar cirka 30 ms för en matchkarta och 2 ms i Stridslabb (på datorn), plus cirka 0,1 s en gång vid start för mönstret. En vy med stadshuset gick från 220 000 till 244 000 trianglar. Inte uppmätt på iPhone.
+- Marken hålls dämpad så att enheter och rally-linjer poppar.
 - Varmt trä och ljus sten, stark lagfärg på tak och fanor.
 - Varmt dagsljus, skarpa skuggor.
-- Inga texturer: gemensam platt färgpalett (`src/render/palette.ts`) för marken, egna paletter för enheter, byggnader och natur.
+- Inga bildfiler: färger i kod. Gemensam palett (`src/render/palette.ts`) för marken, egna paletter för enheter, byggnader och natur.
 - Prototypen genererar modeller i kod. Riktiga modeller senare (Blender eller AI-verktyg), auto-riggade animationer.
 - Läsbarhet: låga träd, träd blir genomskinliga när enheter eller korshåret är bakom dem (senare).
 

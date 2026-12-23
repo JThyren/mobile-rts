@@ -7,8 +7,11 @@ import { heightAt } from '../../sim/testMap';
 import { hash2, valueNoise } from '../../sim/rng';
 import { NODE_TYPES, type NodeKind } from '../../sim/defs';
 import type { Building } from '../../sim/world';
+import { settings } from '../../settings';
 import { Mason, WIND } from '../buildings/mason';
+import type { Ground } from '../ground';
 import { BUSH_STAGES, FALLEN_STAGES, bush, fallen, stump, tree, type Species } from './plants';
+import { decorAt, decorModel, type Decor } from './decor';
 import { ROCK_STAGES, ROCK_VARIANTS, gold, stone } from './rocks';
 
 const VARIANTS: Record<Species, number> = { oak: 3, pine: 3, birch: 2 };
@@ -26,7 +29,7 @@ SWAY.onBeforeCompile = (s) => {
       #ifdef USE_INSTANCING
       {
         vec2 at = instanceMatrix[3].xz;
-        float up = max(0.0, position.y - 0.12);
+        float up = max(0.0, position.y - 0.05);
         float gust = 0.65 + 0.35 * sin(uWind * 0.37 + at.x * 0.13 - at.y * 0.09);
         transformed.x += gust * up * 0.022 * sin(uWind * 1.25 + at.x * 0.8 + at.y * 0.55);
         transformed.z += gust * up * 0.016 * sin(uWind * 0.95 + at.x * 0.45 - at.y * 0.9);
@@ -54,6 +57,7 @@ export function natureModel(key: string): THREE.BufferGeometry {
   const sp = look.replace(/\d/, '') as Species;
   // Träden hålls låga så att de skymmer så lite som möjligt.
   if (kind === 'tree') k.in(new THREE.Matrix4().makeScale(1, 0.92, 1), () => tree(k, sp, v, far));
+  else if (kind === 'decor') decorModel(k, look);
   else if (kind === 'stump') stump(k, sp);
   else if (kind === 'fallen') fallen(k, sp, stage);
   else if (kind === 'berries') bush(k, v, stage, far);
@@ -70,7 +74,7 @@ export function natureModel(key: string): THREE.BufferGeometry {
 }
 
 /** Bara det som svajar i vinden får det materialet. */
-export const natureMaterial = (key: string): THREE.Material => (key.startsWith('tree') || key.startsWith('berries') ? SWAY : SOLID);
+export const natureMaterial = (key: string): THREE.Material => (/^(tree|berries|decor:[tf])/.test(key) ? SWAY : SOLID);
 
 interface Item {
   id: number;
@@ -130,8 +134,10 @@ export class NatureView {
   private coverKey = '';
   private viewKey = '';
   private dirty = true;
+  /** Småsakerna per ruta, uträknade första gången rutan syns. */
+  private decor = new Map<number, Decor[]>();
 
-  constructor(private map: GameMap) {
+  constructor(private map: GameMap, private ground: Ground) {
     const { size } = map;
     this.at = new Int32Array(size * size).fill(-1);
     this.items = map.objects.map((o, id) => {
@@ -173,7 +179,7 @@ export class NatureView {
       }
     }
     const view = this.view(s.camera);
-    const key = view.planes.map((p) => [p.zn, p.zf, p.nl, p.fr].map((v) => Math.round(v * 2)).join()).join() + view.far;
+    const key = view.planes.map((p) => [p.zn, p.zf, p.nl, p.fr].map((v) => Math.round(v * 2)).join()).join() + view.far + settings.groundDecor;
     if (!this.dirty && key === this.viewKey) return;
     this.viewKey = key;
     this.dirty = false;
@@ -283,8 +289,10 @@ export class NatureView {
       }
       const x1 = Math.min(size - 1, Math.ceil(r + M));
       for (let x = Math.max(0, Math.floor(l - M)); x <= x1; x++) {
-        const id = this.at[z * size + x];
+        const tile = z * size + x;
+        const id = this.at[tile];
         if (id >= 0) this.place(this.items[id]!, view.far, time);
+        else if (settings.groundDecor && !view.far && !this.covered.has(tile)) this.placeDecor(x, z, tile);
       }
     }
     for (const { mesh, n } of this.meshes.values()) {
@@ -341,6 +349,15 @@ export class NatureView {
     }
   }
 
+  private placeDecor(tx: number, tz: number, tile: number): void {
+    let list = this.decor.get(tile);
+    if (!list) this.decor.set(tile, (list = decorAt(this.ground, tx, tz)));
+    for (const d of list) {
+      M1.compose(POS.set(d.x, heightAt(this.map, d.x, d.z), d.z), Q.setFromAxisAngle(UP, d.yaw), S.setScalar(d.scale));
+      this.push(d.key, M1, d.tint);
+    }
+  }
+
   private push(key: string, matrix: THREE.Matrix4, tint: THREE.Color): void {
     let e = this.meshes.get(key);
     if (!e || e.n >= e.mesh.instanceMatrix.count) {
@@ -365,7 +382,8 @@ export class NatureView {
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.receiveShadow = true;
+    mesh.castShadow = !key.startsWith('decor');
     // Bara det som syns ligger i listan, så three behöver inte räkna ut en omslutande sfär.
     mesh.frustumCulled = false;
     mesh.onBeforeShadow = () => geo.setDrawRange(0, geo.userData.shadow as number);
@@ -388,6 +406,7 @@ const stageOf = (frac: number, stages: number): number => Math.max(0, Math.min(s
 const UP = new THREE.Vector3(0, 1, 0);
 const Q = new THREE.Quaternion();
 const S = new THREE.Vector3();
+const POS = new THREE.Vector3();
 const BASE = new THREE.Matrix4();
 const M1 = new THREE.Matrix4();
 const M2 = new THREE.Matrix4();

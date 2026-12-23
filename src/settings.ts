@@ -258,6 +258,7 @@ export const SETTINGS = [
   { key: 'showZones', section: 'Visning', label: 'Visa tumzoner', type: 'toggle', default: false },
   { key: 'touchDebug', section: 'Visning', label: 'Visa tryckdiagnos', type: 'toggle', default: false, help: 'Visar i infofältet uppe till vänster vad senaste beröringen tolkades som (tryck, box, håll, kant …) och vad trycket gjorde. Bra för att hitta fel.' },
   { key: 'showGrid', section: 'Visning', label: 'Visa rutnät', type: 'toggle', default: false },
+  { key: 'groundDecor', section: 'Visning', label: 'Grästuvor, blommor och småsten', type: 'toggle', default: true, help: 'Småsaker på marken, bara för ögat. Av = lugnare mark och lite snabbare.' },
   { key: 'shadows', section: 'Visning', label: 'Skuggor', type: 'toggle', default: true },
   { key: 'pixelRatio', section: 'Visning', label: 'Max upplösning (pixel ratio)', type: 'range', min: 0.75, max: 3, step: 0.25, default: 2, help: 'Lägre = snabbare och svalare telefon.' },
 

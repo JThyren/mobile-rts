@@ -4,9 +4,9 @@
 import * as THREE from 'three';
 import type { GameMap, MapObject } from '../sim/testMap';
 import { heightAt } from '../sim/testMap';
-import { hash2 } from '../sim/rng';
 import type { Age } from '../sim/defs';
 import { createBuilding } from './buildings';
+import { Ground } from './ground';
 import { NatureView, type NatureState } from './nature';
 import { PALETTE } from './palette';
 
@@ -26,9 +26,8 @@ export function buildWorld(map: GameMap): WorldView {
   const track = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x);
 
   // --- Mark ---
-  const ground = new THREE.Mesh(track(buildGroundGeometry(map)), track(new THREE.MeshLambertMaterial({ vertexColors: true })));
-  ground.receiveShadow = true;
-  root.add(ground);
+  const ground = track(new Ground(map));
+  root.add(ground.root);
 
   // --- Rutnät (av som standard) ---
   const grid = new THREE.LineSegments(
@@ -38,7 +37,7 @@ export function buildWorld(map: GameMap): WorldView {
   root.add(grid);
 
   // --- Fyndigheter ---
-  const nature = new NatureView(map);
+  const nature = new NatureView(map, ground);
   root.add(nature.root);
 
   // --- Stadshus ---
@@ -78,48 +77,6 @@ export function buildWorld(map: GameMap): WorldView {
       for (const d of disposables) d.dispose();
     },
   };
-}
-
-function buildGroundGeometry(map: GameMap): THREE.BufferGeometry {
-  // En ruta = två trianglar med egen färg (platt skuggning, varje ruta får sin ton).
-  const { size } = map;
-  const n = size + 1;
-  const pos = new Float32Array(size * size * 6 * 3);
-  const col = new Float32Array(size * size * 6 * 3);
-  const low = new THREE.Color(PALETTE.groundLow);
-  const high = new THREE.Color(PALETTE.groundHigh);
-  const dirt = new THREE.Color(PALETTE.dirt);
-  const c = new THREE.Color();
-  let p = 0;
-  for (let z = 0; z < size; z++) {
-    for (let x = 0; x < size; x++) {
-      const h00 = map.heights[z * n + x];
-      const h10 = map.heights[z * n + x + 1];
-      const h01 = map.heights[(z + 1) * n + x];
-      const h11 = map.heights[(z + 1) * n + x + 1];
-      const avg = (h00 + h10 + h01 + h11) / 4;
-      c.copy(low).lerp(high, Math.min(1, avg / 1.6));
-      const dBase = map.bare ? Infinity : Math.min(...map.playerStarts.map((s) => Math.hypot(x + 0.5 - s.tx, z + 0.5 - s.tz)));
-      if (dBase < 6) c.lerp(dirt, (1 - dBase / 6) * 0.65);
-      const v = (hash2(x, z, 99) - 0.5) * 0.05;
-      c.offsetHSL(0, 0, v);
-      // Tri 1: (x,z) (x,z+1) (x+1,z)   Tri 2: (x+1,z) (x,z+1) (x+1,z+1)
-      const verts = [
-        [x, h00, z], [x, h01, z + 1], [x + 1, h10, z],
-        [x + 1, h10, z], [x, h01, z + 1], [x + 1, h11, z + 1],
-      ];
-      for (const [vx, vy, vz] of verts) {
-        pos[p] = vx; pos[p + 1] = vy; pos[p + 2] = vz;
-        col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
-        p += 3;
-      }
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.computeVertexNormals();
-  return geo;
 }
 
 function buildGridGeometry(map: GameMap): THREE.BufferGeometry {

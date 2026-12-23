@@ -1,11 +1,15 @@
 // Gemensam platt färgpalett (Becastled-anda: varm, dämpad mark, starka lagfärger).
-// Inga texturer. Allt färgsätts härifrån.
+// Mark, minikarta och lagfärger. Byggnader, enheter och natur har egna paletter.
 
 export const PALETTE = {
-  sky: 0xf2e6cf,
-  groundLow: 0xa9b878, // dämpad salviagrön
-  groundHigh: 0xc4c486, // ljusare, gulare på kullar
-  dirt: 0xcdb78d, // trampad jord kring baser
+  sky: 0x000000, // utanför kartan: svart, som outforskad mark
+  groundLow: 0x9db163, // minikartan: dalar …
+  groundHigh: 0xc6b973, // … och kullar
+  grassLush: 0x86a555, // frodigt gräs
+  grassDry: 0xb5b068, // torrare gräs, mest på kullarna
+  dirt: 0xb7a27c, // trampad jord kring baser
+  forestFloor: 0x7d7448, // löv och barr under träden
+  gravel: 0xa89a80, // kring guld och sten
   grid: 0x5b6640,
   treeLeafDark: 0x4b7640, // skogen på minikartan (träden, bergen och bären har egna färger i src/render/nature)
   wood: 0xc6955f,
