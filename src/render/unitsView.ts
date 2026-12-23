@@ -9,20 +9,15 @@ import type { Ghost, Ping } from '../game/controller';
 import { BuildingModel, FarmModel, MONASTERY_SPIRE, WIND, createBuilding, forgetOldAges, makeGhost, tintGhost, variants as buildingVariants } from './buildings';
 import { TEAM_COLORS } from './palette';
 import { createFigure } from './figures';
+import { relicGeometry } from './nature/relic';
 import { FIGURE_MATERIAL, type Figure, type Job } from './figures/figure';
 import { MISSILES } from './figures/missiles';
 
 /** Spelaren vid den här skärmen (samma som controllerns PLAYER). */
 const PLAYER = 0;
 
-const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, flatShading: true });
-
 // --- Delade geometrier och material ---
 const GEO = {
-  // Relik: ett litet gyllene skrin med sadeltak (Kit används inte här, så geometrin finns färdig).
-  relicBox: new THREE.BoxGeometry(0.3, 0.2, 0.2).translate(0, 0.1, 0),
-  relicLid: new THREE.CylinderGeometry(0.115, 0.115, 0.32, 3).rotateZ(Math.PI / 2).rotateX(Math.PI / 6).translate(0, 0.23, 0),
-  relicGem: new THREE.OctahedronGeometry(0.05, 0).translate(0, 0.33, 0),
   relicGlow: new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2).translate(0, 0.02, 0),
   // Relik-indikator på klostrets klocktorn: gyllene vimpel, stång, klot och sken.
   relicFlagPole: new THREE.CylinderGeometry(0.025, 0.03, 0.65, 5).translate(0, 0.325, 0),
@@ -48,8 +43,8 @@ const GEO = {
 };
 
 const MAT = {
-  relic: lambert(0xe3b53e),
-  relicDark: lambert(0xb98a22),
+  /** Guldet lyser lite av sig självt så att skrinet syns även i skugga. */
+  relic: new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a2503 }),
   relicGem: new THREE.MeshLambertMaterial({ color: 0xc0392b, emissive: 0x6a1010 }),
   relicGlow: new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.35, depthWrite: false }),
   relicFlag: new THREE.MeshLambertMaterial({ color: 0xf5cb4c, emissive: 0x7a5508, flatShading: true }),
@@ -635,11 +630,9 @@ function createUnit(kind: UnitKind, owner: number, carcass = false, id = 0): Uni
 /** Reliken: gyllene skrin, med ett pulserande sken på marken när den ligger ute (glow). */
 function createRelicModel(glow: boolean): THREE.Group {
   const g = new THREE.Group();
-  for (const [geo, m] of [[GEO.relicBox, MAT.relic], [GEO.relicLid, MAT.relicDark], [GEO.relicGem, MAT.relicGem]] as const) {
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.castShadow = true;
-    g.add(mesh);
-  }
+  const box = new THREE.Mesh(relicGeometry(), MAT.relic);
+  box.castShadow = true;
+  g.add(box);
   if (glow) {
     const disc = new THREE.Mesh(GEO.relicGlow, MAT.relicGlow);
     disc.name = 'glow';

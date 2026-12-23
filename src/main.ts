@@ -692,7 +692,9 @@ function frame(): void {
     settings.minimap,
   );
   // Det spelaren senast såg (krigsdimma): förbrukning utanför synen syns först när man spanar dit igen.
-  worldView.updateNodes(world.seenNodeAmount[0], world.seenNodeFelled[0]);
+  worldView.updateNodes({
+    camera: rig.camera, amounts: world.seenNodeAmount[0], felled: world.seenNodeFelled[0], visible: world.visible[0], nodes: world.nodes, buildings: world.buildings, units: world.units,
+  });
   shelterButtons.update();
 
   // Solen och skuggkameran följer det man tittar på.

@@ -2,39 +2,23 @@
 // skriver aldrig tillbaka: rendering och simulering hålls isär.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { GameMap, MapObject } from '../sim/testMap';
 import { heightAt } from '../sim/testMap';
 import { hash2 } from '../sim/rng';
-import { NODE_TYPES, type Age, type NodeKind } from '../sim/defs';
+import type { Age } from '../sim/defs';
 import { createBuilding } from './buildings';
+import { NatureView, type NatureState } from './nature';
 import { PALETTE } from './palette';
 
 export interface WorldView {
   root: THREE.Group;
   grid: THREE.LineSegments;
-  /** Uppdaterar fyndigheterna (krymper, försvinner, stubbar) efter hur mycket som finns kvar. */
-  updateNodes(amounts: Float32Array, felled?: Uint8Array): void;
+  /** Ritar fyndigheterna som syns (träd som fälls, berg och buskar som minskar) efter hur mycket som finns kvar. */
+  updateNodes(state: NatureState): void;
   /** Stadshusen byter utseende när ägaren avancerar (som i AoE2). */
   updateAges(ages: readonly Age[]): void;
   dispose(): void;
 }
-
-/** En del av en fyndighets modell, ritad som en instans i en InstancedMesh. */
-interface NodePart {
-  mesh: THREE.InstancedMesh;
-  index: number;
-  pos: THREE.Vector3;
-  quat: THREE.Quaternion;
-  scale: number;
-  /**
-   * body = krymper med mängden, detail = försvinner först (bär, guldklimpar), stump = syns när trädet är fällt
-   * eller slut, fallen = det fällda trädet som ligger på marken (krymper med träet som är kvar).
-   */
-  role: 'body' | 'detail' | 'stump' | 'fallen';
-}
-
-const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
 export function buildWorld(map: GameMap): WorldView {
   const root = new THREE.Group();
@@ -53,93 +37,11 @@ export function buildWorld(map: GameMap): WorldView {
   );
   root.add(grid);
 
-  // --- Objekt, grupperade per sort och ritade med instancing ---
-  const byKind = new Map<string, MapObject[]>();
-  for (const o of map.objects) {
-    const list = byKind.get(o.kind) ?? [];
-    list.push(o);
-    byKind.set(o.kind, list);
-  }
+  // --- Fyndigheter ---
+  const nature = new NatureView(map);
+  root.add(nature.root);
 
-  // Objektets index i map.objects (= fyndighetens id i simuleringen) och dess delar.
-  const indexOf = new Map<MapObject, number>();
-  map.objects.forEach((o, i) => indexOf.set(o, i));
-  const parts = new Map<number, NodePart[]>();
-  const m = new THREE.Matrix4();
-  const tmpScale = new THREE.Vector3();
-
-  const addInstanced = (
-    geo: THREE.BufferGeometry, mat: THREE.Material, list: MapObject[], yOffset = 0, jitter = 0.18,
-    role: NodePart['role'] = 'body',
-  ) => {
-    const mesh = new THREE.InstancedMesh(track(geo), track(mat), list.length);
-    const up = new THREE.Vector3(0, 1, 0);
-    list.forEach((o, i) => {
-      const jx = (hash2(o.tx, o.tz, 11) - 0.5) * jitter * 2;
-      const jz = (hash2(o.tx, o.tz, 23) - 0.5) * jitter * 2;
-      const x = o.tx + 0.5 + jx;
-      const z = o.tz + 0.5 + jz;
-      const q = new THREE.Quaternion().setFromAxisAngle(up, o.rot);
-      const pos = new THREE.Vector3(x, heightAt(map, x, z) + yOffset * o.scale, z);
-      const sc = role === 'stump' || role === 'fallen' ? 0 : o.scale;
-      m.compose(pos, q, tmpScale.setScalar(sc));
-      mesh.setMatrixAt(i, m);
-      const id = indexOf.get(o)!;
-      const list2 = parts.get(id) ?? [];
-      list2.push({ mesh, index: i, pos, quat: q, scale: o.scale, role });
-      parts.set(id, list2);
-    });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    root.add(mesh);
-  };
-
-  const trees = byKind.get('tree') ?? [];
-  if (trees.length) {
-    const canopy = mergeGeometries([
-      new THREE.ConeGeometry(0.62, 1.0, 6).translate(0, 0.85, 0),
-      new THREE.ConeGeometry(0.48, 0.85, 6).translate(0, 1.4, 0),
-    ]);
-    // Två nyanser av löv, så skogen inte blir en platt matta.
-    const light = trees.filter((o) => hash2(o.tx, o.tz, 5) > 0.45);
-    const dark = trees.filter((o) => hash2(o.tx, o.tz, 5) <= 0.45);
-    if (light.length) addInstanced(canopy.clone(), lambert(PALETTE.treeLeaf), light);
-    if (dark.length) addInstanced(canopy, lambert(PALETTE.treeLeafDark), dark);
-    addInstanced(new THREE.CylinderGeometry(0.1, 0.14, 0.45, 5).translate(0, 0.22, 0), lambert(PALETTE.treeTrunk), trees);
-    // Stubbe som syns när trädet är fällt eller slut.
-    addInstanced(new THREE.CylinderGeometry(0.12, 0.15, 0.14, 6).translate(0, 0.07, 0), lambert(PALETTE.treeTrunk), trees, 0, 0.18, 'stump');
-    // Fällt träd: stammen ligger på marken med kronan i ena änden (åt trädets slumpade håll).
-    addInstanced(new THREE.CylinderGeometry(0.1, 0.13, 0.75, 6).rotateZ(Math.PI / 2).translate(0.42, 0.12, 0), lambert(PALETTE.treeTrunk), trees, 0, 0.18, 'fallen');
-    const fallenCrown = mergeGeometries([
-      new THREE.ConeGeometry(0.42, 0.7, 6).rotateZ(-Math.PI / 2).translate(1.05, 0.3, 0),
-      new THREE.ConeGeometry(0.32, 0.55, 6).rotateZ(-Math.PI / 2).translate(1.45, 0.26, 0),
-    ]).scale(0.85, 0.7, 0.85);
-    if (light.length) addInstanced(fallenCrown.clone(), lambert(PALETTE.treeLeaf), light, 0, 0.18, 'fallen');
-    if (dark.length) addInstanced(fallenCrown, lambert(PALETTE.treeLeafDark), dark, 0, 0.18, 'fallen');
-  }
-
-  const gold = byKind.get('gold') ?? [];
-  if (gold.length) {
-    addInstanced(new THREE.DodecahedronGeometry(0.42, 0).scale(1, 0.7, 1).translate(0, 0.2, 0), lambert(PALETTE.rock), gold, 0, 0.1);
-    addInstanced(new THREE.OctahedronGeometry(0.22, 0).translate(0.1, 0.45, 0.05), lambert(PALETTE.gold), gold, 0, 0.1, 'detail');
-  }
-
-  const stone = byKind.get('stone') ?? [];
-  if (stone.length) {
-    addInstanced(new THREE.DodecahedronGeometry(0.45, 0).scale(1, 0.75, 1).translate(0, 0.22, 0), lambert(PALETTE.stone), stone, 0, 0.1);
-  }
-
-  const berries = byKind.get('berries') ?? [];
-  if (berries.length) {
-    addInstanced(new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.75, 1).translate(0, 0.3, 0), lambert(PALETTE.bush), berries, 0, 0.1);
-    const dots = mergeGeometries([
-      new THREE.IcosahedronGeometry(0.1, 0).translate(0.22, 0.5, 0.12),
-      new THREE.IcosahedronGeometry(0.1, 0).translate(-0.18, 0.45, 0.2),
-      new THREE.IcosahedronGeometry(0.1, 0).translate(0.02, 0.62, -0.18),
-    ]);
-    addInstanced(dots, lambert(PALETTE.berry), berries, 0, 0.1, 'detail');
-  }
-
+  // --- Stadshus ---
   const tcs: { tc: MapObject; g: THREE.Group; age: Age }[] = [];
   let objectCount = map.objects.length;
   const placeTc = (tc: MapObject, age: Age): THREE.Group => {
@@ -150,7 +52,7 @@ export function buildWorld(map: GameMap): WorldView {
     root.add(g);
     return g;
   };
-  for (const tc of byKind.get('townCenter') ?? []) tcs.push({ tc, g: placeTc(tc, 'dark'), age: 'dark' });
+  for (const tc of map.objects) if (tc.kind === 'townCenter') tcs.push({ tc, g: placeTc(tc, 'dark'), age: 'dark' });
   const updateAges = (ages: readonly Age[]) => {
     // Nya stadshus (färdigbyggda under matchen) läggs till på kartan.
     for (const o of map.objects.slice(objectCount)) {
@@ -166,43 +68,13 @@ export function buildWorld(map: GameMap): WorldView {
     }
   };
 
-  // --- Fyndigheter som minskar ---
-  const kindOf = map.objects.map((o) => o.kind);
-  const last = new Float32Array(map.objects.length).fill(-1);
-  const lastFelled = new Uint8Array(map.objects.length);
-  const updateNodes = (amounts: Float32Array, felled?: Uint8Array) => {
-    const dirty = new Set<THREE.InstancedMesh>();
-    for (const [id, ps] of parts) {
-      const a = amounts[id];
-      const f = felled?.[id] ?? 0;
-      if (a === last[id] && f === lastFelled[id]) continue;
-      last[id] = a;
-      lastFelled[id] = f;
-      const full = NODE_TYPES[kindOf[id] as NodeKind].amount;
-      const frac = Math.max(0, Math.min(1, a / full));
-      const gone = a <= 0;
-      for (const p of ps) {
-        let k: number;
-        if (p.role === 'stump') k = gone || f ? 1 : 0;
-        else if (p.role === 'fallen') k = f && !gone ? 0.55 + 0.45 * frac : 0;
-        else if (gone || f) k = 0;
-        // Träd står kvar i full storlek tills de fällts; berg och buskar krymper.
-        else if (p.role === 'detail') k = 0.35 + 0.65 * frac;
-        else k = kindOf[id] === 'tree' ? 1 : 0.6 + 0.4 * frac;
-        m.compose(p.pos, p.quat, tmpScale.setScalar(p.scale * k));
-        p.mesh.setMatrixAt(p.index, m);
-        dirty.add(p.mesh);
-      }
-    }
-    for (const mesh of dirty) mesh.instanceMatrix.needsUpdate = true;
-  };
-
   return {
     root,
     grid,
-    updateNodes,
+    updateNodes: (state) => nature.sync(state),
     updateAges,
     dispose() {
+      nature.dispose();
       for (const d of disposables) d.dispose();
     },
   };

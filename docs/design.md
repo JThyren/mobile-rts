@@ -298,7 +298,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 ### Fälla träd (byggt – som i AoE2)
 Ägarens önskan: ett träd måste fällas innan det går att hugga trä, och fällda träd ska gå att bygga över (det finns ensamma träd utanför skogsbrynen som står i vägen).
 - **Två hugg** (⚙ Tempo → *Fälla träd: antal hugg*, 1–6, och *tid per hugg*, standard 0,9 s × insamlingstempot): villagern hugger trädet stående och får inget trä förrän det fallit. Flera villagers på samma träd fäller det fortare.
-- **Ny modell:** stammen ligger på marken med kronan i ena änden (åt trädets eget slumpade håll) och stubben står kvar. Det liggande trädet krymper när träet tas; när det är slut syns bara stubben.
+- **Så ser det ut:** trädet skakar till för varje hugg, välter och slår i marken. Det faller helst åt ett håll där det är fritt, bort från dem som hugger och från andra träd. Stubben står kvar med årsringar och spån omkring. Det liggande trädet minskar i fyra steg efter hur mycket trä som är kvar: hel krona, halv krona, kvistad stam med kapade stockar, sista biten. När träet är slut syns bara stubben. Stubbar under byggnader ritas inte.
 - **Fällt träd blockerar inte:** enheter går över det. **Ett fällt strögträd kan byggas över** – då försvinner trädet och träet som låg kvar (åkrar och murar också). Stående träd blockerar som förut.
 - **Fällda träd i en skogsdunge kan inte byggas över** (ändrat – ägarens önskan): stammen ligger kvar tills träet är slut, och först då går det att bygga där. Vad som är en dunge räknas när kartan skapas: träd som rör varandra (även diagonalt) bildar en grupp, och en grupp med högst 3 träd räknas som strögträd (⚙ Byggande → *Bygga över fällda träd: högst så stor trädgrupp*, 0–10). På den genererade kartan är grupperna antingen enstaka träd eller dungar på 12+ träd, så gränsen är tydlig. Snäppningen hoppar över sådana rutor.
 - Villagers väljer helst ett redan fällt träd när de letar nästa (poängtillägg 2 för stående träd), så de hugger färdigt innan de fäller nytt.
@@ -583,7 +583,7 @@ Pipeline:
 
 ## 7. Stil
 
-- **Grundreferens: Becastled.** Varm, minimalistisk 3D utan texturer. Gäller fortfarande träd, fyndigheter och mark; enheter och byggnader är mer detaljerade.
+- **Grundreferens: Becastled.** Varm, minimalistisk 3D utan texturer. Gäller fortfarande marken; enheter, byggnader, träd och fyndigheter är mer detaljerade.
 - **Enheterna är verklighetstrogna** (ägarens önskan). Stilen provades först på spejaren, ägaren godkände den och nu är **alla enheter** gjorda på samma sätt: villagers, fotfolk, skyttar, munk, ryttare, djur, katapult och ballista. Koden ligger i `src/render/figures/`.
   - *Modell:* riktiga proportioner i meter (hästar och djur i skala 0,41, människor 0,445 så att en ensam man syns på mobilen). En sammanhängande mjukt skuggad kropp med skelett i stället för lådor. Inga texturer, färg per hörn. Villagers finns i fyra utseenden (två män, två kvinnor), hästarna i tre färger, och ungefär hälften av hjortarna har horn.
   - *Lagfärg* på det som syns uppifrån: axelkrage, luva, tunika, schabrak, sköldar, vimplar. Fåren har ett märke på ryggen och halsband i ägarens färg.
@@ -597,10 +597,16 @@ Pipeline:
   - *Liv:* fanor och vete vajar, kvarnen snurrar, portar öppnas.
   - *Spöket* är den riktiga modellen, genomskinlig i grönt eller rött.
   - *Prestanda:* varje byggnad är ett enda nät (portar, kvarn och stall har några delar till) som delas mellan lika byggnader. En by med 27 byggnader gick från 1 325 till 137 ritanrop per bild; trianglarna ökade från 508 000 till 824 000. Vid epokbyte byts byggnaderna under några bildrutor så att det inte hackar. Trianglar: hus cirka 5 000, militära byggnader 5 000–10 000, stadshus 13 000–21 000, borg 17 000. Inte uppmätt på iPhone.
+- **Träd, bärbuskar, guld och sten är detaljerade på samma sätt** (ägarens önskan). Koden ligger i `src/render/nature/`.
+  - *Träd:* ek, gran och björk i flera varianter, var och en med egen storlek och ton. Granskog och lövskog ligger i olika delar av kartan, med inslag av de andra trädslagen, så att skogarna går att känna igen. Kronorna är lager av enskilda blad (granen: grenar i våningar) och svajar lite i vinden.
+  - *Guld:* brunt berg med breda guldådror och klimpar. *Sten:* ljusgrå kantiga block med flak ovanpå. Blocken försvinner ett efter ett när man bryter (fem steg), i stället för att hela högen krymper.
+  - *Bärbuskar:* lövbuskar med klasar av röda bär som blir färre (fem steg).
+  - *Reliken* är ett förgyllt skrin med bågar, sadeltak och ädelstenar.
+  - *Prestanda:* bara det som syns i bild läggs i ritlistorna (förut ritades hela kartans träd varje bild). Bredare vy än 34 rutor använder enklare modeller. Skuggorna ritas med stammen, kronans klot och en del av bladen. En tät skog i bild: 397 000 → 186 000 trianglar och 29 → 17 ritanrop, på en karta med 80 × 80 rutor. Med zoom 50 %: 415 000 → 292 000. På större karta blir skillnaden större, för kostnaden följer inte längre kartans storlek. Att lägga om listorna när kameran rör sig tar under 1 ms på datorn. Inte uppmätt på iPhone.
 - Slät, dämpad mark så att enheter och rally-linjer poppar.
 - Varmt trä och ljus sten, stark lagfärg på tak och fanor.
 - Varmt dagsljus, skarpa skuggor.
-- Inga texturer: gemensam platt färgpalett (`src/render/palette.ts`) för mark och träd, egna paletter för enheter och byggnader.
+- Inga texturer: gemensam platt färgpalett (`src/render/palette.ts`) för marken, egna paletter för enheter, byggnader och natur.
 - Prototypen genererar modeller i kod. Riktiga modeller senare (Blender eller AI-verktyg), auto-riggade animationer.
 - Läsbarhet: låga träd, träd blir genomskinliga när enheter eller korshåret är bakom dem (senare).
 
