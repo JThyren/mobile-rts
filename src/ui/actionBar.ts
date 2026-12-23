@@ -144,7 +144,7 @@ export class ActionBar {
     // Portens lås byter knappen (🔒 Lås / 🔓 Öppna). Söker villagern skydd byts Skydd mot Tillbaka till arbete.
     const seeking = mode === 'villager' && this.ctrl.villagersSeekingShelter();
     const shelterWork = !!p && this.ctrl.world_().shelterHasWork(p.id);
-    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}`;
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -174,6 +174,15 @@ export class ActionBar {
       const id = b.dataset.id;
       if (id === 'auto') {
         b.classList.toggle('on', !!p && this.ctrl.world_().queueOf(p.id).auto);
+        continue;
+      }
+      if (id === 'dropOff') {
+        const load = costText(this.ctrl.carriedBy(this.ctrl.selectedUnits()));
+        const el = b.querySelector('.cost')!;
+        const txt = load || 'inget';
+        if (el.textContent !== txt) el.textContent = txt;
+        b.classList.toggle('poor', !load);
+        b.classList.toggle('on', this.ctrl.droppingOff());
         continue;
       }
       if (id === 'backToWork') {
@@ -331,6 +340,8 @@ export class ActionBar {
             ? { id: 'backToWork', icon: '⚒️', label: 'Tillbaka till arbete', action: () => this.ctrl.backToWork() }
             : { id: 'shelter', icon: '🛖', label: 'Skydd', action: () => this.ctrl.seekShelter() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
+          // Lämna det de bär (vid byte av resurs försvinner det annars). Mängden står under namnet.
+          ...(settings.dropButton ? [{ id: 'dropOff', icon: '📥', label: 'Lämna', cost: {}, action: () => this.ctrl.dropOff() }] : []),
           deselect,
         ];
       case 'soldier':

@@ -169,7 +169,12 @@ export class InfoPanel {
   private unitBar(kind: UnitKind, owner: number, unit: Unit | undefined, act: string, chips: string): string {
     const d = UNIT_TYPES[kind];
     const parts = [`❤️${this.hpText(kind, owner, unit)}`, ...this.fightParts(kind, owner)];
-    if (kind === 'villager') parts.push(`🎒${plus(CARRY_CAPACITY, this.world.carryCap(Math.max(0, owner)))}`);
+    if (kind === 'villager') {
+      // Vad de bär just nu: en villager "7/10🪵", flera summan per resurs "23🪵 8🍖".
+      const units = unit ? [unit] : this.current()?.units ?? [];
+      const load = costText(this.ctrl.carriedBy(units));
+      parts.push(`🎒${unit ? `${unit.carryKind ? Math.floor(unit.carry + 1e-6) : 0}/${plus(CARRY_CAPACITY, this.world.carryCap(Math.max(0, owner)))}${load && unit.carryKind ? RESOURCES[unit.carryKind].icon : ''}` : load || '0'}`);
+    }
     if (d.food && unit) parts.push(`${RESOURCES.food.icon}${Math.ceil(unit.food)}`);
     const n = this.techCount(kind, owner);
     if (n) parts.push(`⬆${n}`);
@@ -273,7 +278,9 @@ export class InfoPanel {
     stats += row('👁️ Synvidd', num(d.sight));
     if (d.food) stats += row(`${RESOURCES.food.icon} Mat`, String(Math.ceil(unit ? unit.food : d.food)));
     if (kind === 'villager' && owner >= 0) {
-      stats += row('🎒 Bär', plusSum(CARRY_CAPACITY, w.carryCap(owner)));
+      const load = costText(this.ctrl.carriedBy(unit ? [unit] : own ? this.current()?.units ?? [] : []));
+      if (unit || own) stats += row('🎒 Bär nu', load || 'inget');
+      stats += row('🎒 Orkar bära', plusSum(CARRY_CAPACITY, w.carryCap(owner)));
       for (const r of RESOURCE_KINDS) {
         const f = GATHER_RATE[r] * w.tuning.gather * 60;
         stats += row(`${RESOURCES[r].icon} ${r === 'food' ? 'bär ' : ''}per minut`, plusSum(Math.round(f), Math.round(f * w.gatherMult(owner, r)), 0));

@@ -238,6 +238,7 @@ export const SETTINGS = [
     ],
     help: 'Nere till vänster: all produktion och alla byggval på samma ställe vid vänster kant. Knapparna ligger ovanpå box-ytan; dra boxen eller tryck ovanför dem.',
   },
+  { key: 'dropButton', section: 'Visning', label: 'Knappen Lämna (villagers)', type: 'toggle', default: true, help: '📥 Lämna: markerade villagers går till närmaste avlämning med det de bär och fortsätter sedan. Tryck på den när du byter resurs, före eller efter den nya ordern, så går inget förlorat.' },
   { key: 'gridCols', section: 'Visning', label: 'Rutnät: kolumner', type: 'range', min: 3, max: 7, step: 1, default: 5 },
   { key: 'gridCell', section: 'Visning', label: 'Rutnät: rutstorlek', type: 'range', min: 40, max: 76, step: 2, default: 56, unit: 'px' },
   { key: 'compactButtons', section: 'Visning', label: 'Små knappar', type: 'toggle', default: true, help: 'Mindre knappar och ikoner i åtgärdsfältet, köraden och TC-kortet så att de täcker mindre av kartan. Av = de gamla stora knapparna.' },

@@ -246,6 +246,12 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 - Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet).
 
+### Last och knappen Lämna (byggt – ägarens önskan)
+- **Lasten syns** när villagers är markerade: en villager visar `🎒7/10🪵` i värderaden, flera visar summan per resurs (`🎒4🍖 7🪵`). Infobladet har raderna *Bär nu* och *Orkar bära*.
+- **📥 Lämna** (villagermenyn, med mängden under namnet): de markerade går till närmaste avlämning, lämnar allt och **fortsätter sedan med sin order**. Vid byte av resurs försvinner annars det de bär när de börjar på den nya sorten (som i AoE2).
+- Knappen fungerar **före eller efter** den nya insamlingsordern. Den som var ledig blir ledig igen, och den som byggde bygger vidare. En annan ny order (gå, bygg, skydd) eller Stopp avbryter avlämningen, och lasten behålls.
+- De som inte bär något, eller saknar avlämning, påverkas inte. Kan döljas i ⚙ Visning.
+
 ### Paus (byggt – ägarens önskan)
 - **❚❚ bredvid ⚙** stannar matchen, även motståndaren (tangenten P på dator). Tryck igen eller på skylten *Pausat* längst ner för att fortsätta. En ny match startar alltid opausad.
 - Kameran, markering och infobladet fungerar under pausen, och **ordrar går att ge** – de utförs när spelet fortsätter. Stridslabbet har egna pausknappar. Kan döljas i ⚙ Match.

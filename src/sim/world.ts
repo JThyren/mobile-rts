@@ -58,6 +58,8 @@ export interface Unit {
   order: Order;
   queue: Order[];
   path: Point[];
+  /** Lämnar det den bär vid närmaste avlämning innan den fortsätter med sin order (knappen Lämna). */
+  dropFirst: boolean;
   /** På väg ut ur en byggplats (eller låst port) som enheten står på. Ordern ligger kvar och återupptas sedan. */
   stepOut: Point[] | null;
   repathTimer: number;
@@ -293,6 +295,8 @@ export type Command =
   /** Skicka tillbaka villagers som söker skydd (eller sitter i ett skydd) till sina senaste arbeten. */
   | { type: 'backToWork'; unitIds: number[]; shelterId?: number }
   | { type: 'gather'; unitIds: number[]; nodeId: number; queue?: boolean }
+  /** Lämna det som bärs först, fortsätt sedan med ordern (även en ny insamlingsorder som ges på vägen). */
+  | { type: 'dropOff'; unitIds: number[] }
   | { type: 'setStance'; unitIds: number[]; stance: Stance }
   | { type: 'deleteBuilding'; unitIds: number[]; buildingId: number }
   /** Lås eller öppna en port. */
@@ -1016,8 +1020,16 @@ export class World {
         }
         break;
       }
+      case 'dropOff':
+        for (const u of units) {
+          if (u.dropFirst || u.order.type === 'shelter' || !this.canDropOff(u)) continue;
+          u.dropFirst = true;
+          u.path = [];
+        }
+        break;
       case 'stop':
         for (const u of units) {
+          u.dropFirst = false;
           u.queue = [];
           u.resume = null;
           u.savedWork = null;
@@ -1356,7 +1368,7 @@ export class World {
     const u: Unit = {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
       hp: this.stats(owner, kind).hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
-      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, stepOut: null, garrisonedIn: null, savedWork: null,
+      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, stepOut: null, dropFirst: false, garrisonedIn: null, savedWork: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
       carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
     };
@@ -1585,6 +1597,8 @@ export class World {
 
   private setOrder(u: Unit, order: Order, queue: boolean, keepSavedWork = false): void {
     if (!keepSavedWork) u.savedWork = null;
+    // En ny insamling börjar efter avlämningen. Andra ordrar (gå, bygg, skydd) lyder den direkt.
+    if (!queue && order.type !== 'gather' && order.type !== 'farm' && order.type !== 'hunt') u.dropFirst = false;
     if (queue && u.order.type !== 'idle') {
       u.queue.push(order);
       return;
@@ -1619,6 +1633,10 @@ export class World {
     if (def.speed === 0) return;
     if (u.stepOut) {
       this.updateStepOut(u, dt);
+      return;
+    }
+    if (u.dropFirst) {
+      this.updateDropFirst(u, dt);
       return;
     }
     const o = u.order;
@@ -1830,6 +1848,45 @@ export class World {
 
   // ---------- Insamling ----------
 
+  /** Bär villagern något, och finns det någonstans att lämna det? */
+  canDropOff(u: Unit): boolean {
+    return u.kind === 'villager' && u.carry > 0 && u.carryKind !== null && !!this.nearestDropoff(u, u.carryKind);
+  }
+
+  /** Lägger det som bärs i lagret. */
+  private deposit(u: Unit): void {
+    if (u.carryKind && u.carry > 0) {
+      this.stock[u.owner][u.carryKind] += u.carry;
+      this.events.push({ type: 'dropoff', owner: u.owner, kind: u.carryKind, amount: u.carry, x: u.x, z: u.z });
+    }
+    u.carry = 0;
+    u.path = [];
+  }
+
+  /** Knappen Lämna: gå till närmaste avlämning, lämna allt och fortsätt sedan med ordern som ligger kvar. */
+  private updateDropFirst(u: Unit, dt: number): void {
+    const drop = u.carryKind && u.carry > 0 ? this.nearestDropoff(u, u.carryKind) : undefined;
+    let done = !drop;
+    if (drop && distToRect(u, drop) <= UNIT_TYPES[u.kind].radius + BUILD_REACH) {
+      this.deposit(u);
+      done = true;
+    } else if (drop) {
+      this.followPath(u, dt);
+      if (u.path.length === 0) {
+        u.path = this.pathToBuilding(u, drop);
+        if (u.path.length === 0) done = true; // går inte att nå
+      }
+    }
+    if (!done) return;
+    u.dropFirst = false;
+    const o = u.order;
+    // Med tomma händer börjar insamlingen om från fyndigheten. Bär den fortfarande något
+    // (gick inte att lämna) gäller ordern som den var.
+    if (u.carry <= 0 && (o.type === 'gather' || o.type === 'farm' || o.type === 'hunt')) o.phase = 'go';
+    if (o.type === 'idle') this.nextOrder(u);
+    else this.startOrder(u, o);
+  }
+
   private updateGather(u: Unit, o: Extract<Order, { type: 'gather' }>, dt: number): void {
     const def = UNIT_TYPES[u.kind];
     const reach = def.radius + BUILD_REACH;
@@ -1841,11 +1898,7 @@ export class World {
         return;
       }
       if (distToRect(u, drop) <= reach) {
-        const amount = u.carry;
-        this.stock[u.owner][u.carryKind] += amount;
-        this.events.push({ type: 'dropoff', owner: u.owner, kind: u.carryKind, amount, x: u.x, z: u.z });
-        u.carry = 0;
-        u.path = [];
+        this.deposit(u);
         // Tillbaka till samma fyndighet, eller en likadan i närheten om den tagit slut.
         const n = this.nodes[o.nodeId];
         const next = n && n.amount > 0 ? n : n ? this.pickNode(u, n.kind, n.tx + 0.5, n.tz + 0.5, RETASK_RADIUS, n.id) : undefined;
@@ -1969,10 +2022,7 @@ export class World {
         return;
       }
       if (distToRect(u, drop) <= def.radius + BUILD_REACH) {
-        this.stock[u.owner].food += u.carry;
-        this.events.push({ type: 'dropoff', owner: u.owner, kind: 'food', amount: u.carry, x: u.x, z: u.z });
-        u.carry = 0;
-        u.path = [];
+        this.deposit(u);
         o.phase = 'go';
         if (!this.buildingById(o.buildingId)) lookElsewhere();
         return;
@@ -2147,10 +2197,7 @@ export class World {
         return;
       }
       if (distToRect(u, drop) <= reach) {
-        this.stock[u.owner].food += u.carry;
-        this.events.push({ type: 'dropoff', owner: u.owner, kind: 'food', amount: u.carry, x: u.x, z: u.z });
-        u.carry = 0;
-        u.path = [];
+        this.deposit(u);
         o.phase = 'go';
         return;
       }

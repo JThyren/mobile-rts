@@ -279,7 +279,7 @@ export class Controller {
   /** Egna villagers utan något att göra (inte inne i en byggnad), i id-ordning så att knappen cyklar stabilt. */
   idleVillagers(): Unit[] {
     return this.world.units.filter(
-      (u) => u.owner === PLAYER && u.kind === 'villager' && u.order.type === 'idle' && u.queue.length === 0 && u.garrisonedIn === null && u.hp > 0,
+      (u) => u.owner === PLAYER && u.kind === 'villager' && u.order.type === 'idle' && !u.dropFirst && u.queue.length === 0 && u.garrisonedIn === null && u.hp > 0,
     );
   }
 
@@ -370,7 +370,7 @@ export class Controller {
 
   /** Står villagern still utan något i kön (som idle-knappen räknar)? */
   private isIdleVillager(u: Unit): boolean {
-    return u.kind === 'villager' && u.order.type === 'idle' && u.queue.length === 0 && u.garrisonedIn === null && u.hp > 0;
+    return u.kind === 'villager' && u.order.type === 'idle' && !u.dropFirst && u.queue.length === 0 && u.garrisonedIn === null && u.hp > 0;
   }
 
   /**
@@ -721,7 +721,8 @@ export class Controller {
       const jobs = new Map<string, number>();
       for (const u of units) {
         if (u.kind !== 'villager') continue;
-        if (u.order.type === 'shelter') jobs.set('🛖', (jobs.get('🛖') ?? 0) + 1);
+        if (u.dropFirst) jobs.set('📥', (jobs.get('📥') ?? 0) + 1);
+        else if (u.order.type === 'shelter') jobs.set('🛖', (jobs.get('🛖') ?? 0) + 1);
         else if (u.order.type === 'farm' || u.order.type === 'hunt') jobs.set(RESOURCES.food.icon, (jobs.get(RESOURCES.food.icon) ?? 0) + 1);
         else if (u.order.type === 'gather') {
           const n = this.world.nodes[u.order.nodeId];
@@ -1225,6 +1226,36 @@ export class Controller {
   /** Spelarens resurser. */
   stock(): Stock {
     return this.world.stock[PLAYER];
+  }
+
+  // ---------- Last och avlämning ----------
+
+  /** Vad enheterna bär tillsammans, hela enheter per resurs. */
+  carriedBy(units: readonly Unit[]): Partial<Record<ResourceKind, number>> {
+    const sum: Partial<Record<ResourceKind, number>> = {};
+    for (const u of units) if (u.kind === 'villager' && u.carryKind && u.carry > 0) sum[u.carryKind] = (sum[u.carryKind] ?? 0) + u.carry;
+    for (const r of RESOURCE_KINDS) {
+      const n = Math.floor((sum[r] ?? 0) + 1e-6);
+      if (n > 0) sum[r] = n;
+      else delete sum[r];
+    }
+    return sum;
+  }
+
+  /** Knappen Lämna: de markerade villagers lämnar det de bär och fortsätter sedan med sin (eller en ny) order. */
+  dropOff(): void {
+    const ids = this.selectedUnits().filter((u) => this.world.canDropOff(u)).map((u) => u.id);
+    if (!ids.length) {
+      notify('Ingen av dem bär något att lämna');
+      return;
+    }
+    this.issue({ type: 'dropOff', unitIds: ids });
+    buzz(8);
+  }
+
+  /** Är någon markerad villager på väg att lämna med knappen? */
+  droppingOff(): boolean {
+    return this.selectedUnits().some((u) => u.dropFirst);
   }
 
   // ---------- Skydd ----------
