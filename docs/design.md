@@ -160,6 +160,13 @@ Rutorna 1–4 under klockan låg där ägaren har tummen för joysticken, och h�
 - **Återuppta ofärdiga åkrar och byggen:** med villagers markerade går en egen åker eller ett ofärdigt bygge direkt på markrutan före högre tak framför (t.ex. stadshus eller kvarn), och tryck på ett ofärdigt bygge (inkl. ofärdig åker) har samma snäva enhetsradie (12 px) som andra byggnader så att närstående villagers inte stjäl trycket.
 - Idéer: föreslagna avlämningsplatser vid avlägsna fyndigheter; rader av byggnader (murar/åkrar) senare.
 
+### Enheter på byggplatsen (byggt – ägarens önskan, som i AoE2)
+Förr flyttades de som stod på platsen direkt ut när en byggnad placerades. Nu:
+- **Egna enheter och alla djur går själva därifrån** till närmaste fria ruta runt bygget och sprider ut sig. Deras order ligger kvar och återupptas när de är ute. Står byggaren själv på platsen går den ut och börjar sedan bygga.
+- **Bygget väntar tills platsen är fri** (texten *väntar tills platsen är fri*). Grunden blockerar från början, så inga nya enheter går in.
+- **Fiender går inte undan** (som i AoE2): står en fiende på platsen väntar bygget tills den har gått eller dött. Datorn väljer platser utan fiender på.
+- Samma sak när en port låses med någon i. Bara kadaver och helt instängda enheter flyttas direkt.
+
 ## 5. Ekonomi och makro
 
 ### Grundloop (M2a – byggd)
@@ -238,6 +245,10 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Gruvläger | ⛏️ Guldschakt / 🧱 Stenschakt | borg | 175 mat · 75 trä | 38 s | +15 % guld / sten |
 
 - Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet).
+
+### Paus (byggt – ägarens önskan)
+- **❚❚ bredvid ⚙** stannar matchen, även motståndaren (tangenten P på dator). Tryck igen eller på skylten *Pausat* längst ner för att fortsätta. En ny match startar alltid opausad.
+- Kameran, markering och infobladet fungerar under pausen, och **ordrar går att ge** – de utförs när spelet fortsätter. Stridslabbet har egna pausknappar. Kan döljas i ⚙ Match.
 
 ### Kloster, munkar och reliker (byggt – som i AoE2)
 - **Kloster** ⛪ (borgtiden, 175 trä, som i AoE2 DE, byggs från ekonomimenyn som där): tränar munkar och är borgtidsbyggnaden som räknas för imperietiden. Eget utseende: långhus i sten med tak i lagfärg, absid, klocktorn och runt fönster över porten. Får ett genvägskort bland de militära.
@@ -549,6 +560,7 @@ Pipeline:
 | Får, vilda par | 2 × 2 | 34–44 |
 | Hjortar | 3–4 i en flock | 28–38 |
 
+- **Får och hjortar står fritt från skogen** (ägarens önskan): minst 3 rutor till närmaste skogsdunge (fler än 3 träd som rör varandra; ensamma träd räknas inte). Får flocken inte plats minskas avståndet stegvis. Inställning: ⚙ Karta → *Får och hjortar: avstånd till skogen*. Vildsvin påverkas inte. Kontrollerat på 100 frön per storlek: på 120 och 160 rutor alltid minst 3, på 88 rutor minst 2,1 (förr stod ungefär vart fjärde djur närmare än 1,5).
 - **Vägkontroll:** allt (fyndigheter med en fri sida, djur) ska gå att nå från stadshuset, och spelarna ska nå varandra – annars huggs en 3 rutor bred passage upp. Testat med 200 frön vid 88, 120 och 160 rutor: 0 fel.
 - 120×120: ~4000 träd, 62 guld, 26 sten, 32 får, 14 hjortar. Genereras på ~20 ms, 30 s simulering ~80 ms (på datorn).
 - Den gamla testkartan (`src/sim/testMap.ts`, 80×80, fast) används bara i sandlådan.

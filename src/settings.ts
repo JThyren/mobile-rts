@@ -283,6 +283,7 @@ export const SETTINGS = [
   { key: 'testInstant', section: 'Testläge', label: 'Direkt träning och forskning', type: 'toggle', default: true, help: 'Enheter, uppgraderingar och epoker blir klara direkt (en i taget i kön).' },
   { key: 'testBuild', section: 'Testläge', label: 'Direkt bygge', type: 'toggle', default: true, help: 'Byggnader och murar är färdiga när de placeras. Stäng av för att testa själva byggandet.' },
   { key: 'testNoReqs', section: 'Testläge', label: 'Inga byggnadskrav', type: 'toggle', default: true, help: 'Epokerna kräver inga byggnader och t.ex. skyttebanan kräver ingen kasern. Epoklåsen finns kvar – avancera i stadshuset (det går direkt).' },
+  { key: 'pauseButton', section: 'Match', label: 'Pausknapp', type: 'toggle', default: true, help: '❚❚ bredvid ⚙. Matchen och motståndaren står still, men du kan titta runt, läsa information och ge ordrar som utförs när du fortsätter. På dator: tangenten P.' },
   { key: 'ageBannerTime', section: 'Match', label: 'Epok-banderoll', type: 'range', min: 1, max: 8, step: 0.5, default: 4, unit: 's' },
   { key: 'housePop', section: 'Match', label: 'Befolkning per hus', type: 'range', min: 1, max: 15, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: ett hus ger plats för 5 (taket är 200).' },
   { key: 'tcPop', section: 'Match', label: 'Befolkning per stadshus', type: 'range', min: 0, max: 20, step: 1, default: 5, unit: '👥', help: 'Som i AoE2: stadshuset ger plats för 5. Sandlådan ger 10 extra.' },
@@ -311,6 +312,7 @@ export const SETTINGS = [
   // --- Karta ---
   { key: 'randomMap', section: 'Karta', label: 'Ny karta varje match', type: 'toggle', default: true, help: 'Varje ny match får en ny slumpad karta och en ny startplats (som i AoE2). Fröet nedan visar vilken; slå av och skriv in ett frö för att spela samma karta igen.' },
   { key: 'mapSize', section: 'Karta', label: 'Kartans storlek', type: 'range', min: 80, max: 160, step: 8, default: 120, unit: 'rutor', help: 'Matchens karta, rutor per sida. 120 är som AoE2:s karta för två spelare. Ändrar du startar en ny match på samma frö.' },
+  { key: 'animalForestGap', section: 'Karta', label: 'Får och hjortar: avstånd till skogen', type: 'range', min: 0, max: 6, step: 0.5, default: 3, unit: 'rutor', help: 'Så mycket fri mark ska det vara mellan djuren och närmaste skogsdunge när kartan skapas (gäller nästa karta). Får de inte plats läggs de lite närmare. Vildsvin påverkas inte.' },
   { key: 'mapSeed', section: 'Karta', label: 'Frö', type: 'number', default: 1234, help: 'Samma frö ger alltid samma karta och startplats.' },
 ] as const satisfies readonly SettingDef[];
 

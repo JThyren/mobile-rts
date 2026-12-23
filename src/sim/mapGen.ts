@@ -12,17 +12,19 @@
 // Ingen Three.js och ingen Math.random här.
 
 import { createRng, fbm, randInt, randRange, type Rng } from './rng';
-import { RELIC_COUNT } from './defs';
+import { LONE_TREE_MAX, RELIC_COUNT } from './defs';
 import { growClump, smooth01, MAX_HILL_HEIGHT, type GameMap, type MapAnimal, type MapObject, type ObjectKind } from './testMap';
 
 /** Standardstorlek (rutor per sida), som AoE2:s karta för två spelare. */
 /** Andel av den fria marken (utanför baserna och mitten) som blir skogsdungar, före utjämningen. Arabia-likt. */
 const FOREST_SHARE = 0.2;
 export const MATCH_MAP_SIZE = 120;
+/** Så många rutor fri mark ska det minst vara mellan får/hjortar och närmaste skogsdunge (ägarens önskan). */
+export const ANIMAL_FOREST_GAP = 3;
 /** Från den här storleken läggs fler resurser och djur ut längre från baserna. */
 const LARGE_MAP = 104;
 
-export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
+export function generateMap(seed: number, size = MATCH_MAP_SIZE, animalForestGap = ANIMAL_FOREST_GAP): GameMap {
   const rng = createRng(seed ^ 0x5bd1e995);
   const n = size + 1;
   const heights = new Float32Array(n * n);
@@ -284,6 +286,38 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
   // --- 5. Djur (speglade på samma sätt) ---
   reach = flood(blocked, size, p1.tx, p1.tz + 3);
   const taken: { x: number; z: number }[] = [];
+  // Skogsdungar: träd som rör varandra (även diagonalt), fler än LONE_TREE_MAX. Ensamma strögträd räknas inte.
+  const treeTile = new Uint8Array(size * size);
+  for (const o of objects) if (o.kind === 'tree') treeTile[o.tz * size + o.tx] = 1;
+  const grove = new Uint8Array(size * size);
+  const visited = new Uint8Array(size * size);
+  for (let i = 0; i < treeTile.length; i++) {
+    if (!treeTile[i] || visited[i]) continue;
+    const group = [i];
+    visited[i] = 1;
+    for (let k = 0; k < group.length; k++) {
+      const x = group[k] % size;
+      const z = (group[k] - x) / size;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const j = (z + dz) * size + x + dx;
+        if (!inside(x + dx, z + dz) || !treeTile[j] || visited[j]) continue;
+        visited[j] = 1;
+        group.push(j);
+      }
+    }
+    if (group.length > LONE_TREE_MAX) for (const j of group) grove[j] = 1;
+  }
+  /** Ligger en skogsdunge närmare än gap rutor (från djuret till trädets ruta)? */
+  const nearGrove = (x: number, z: number, gap: number): boolean => {
+    const r = Math.ceil(gap);
+    const tx = Math.floor(x);
+    const tz = Math.floor(z);
+    for (let gz = tz - r; gz <= tz + r; gz++) for (let gx = tx - r; gx <= tx + r; gx++) {
+      if (!inside(gx, gz) || !grove[gz * size + gx]) continue;
+      if (Math.hypot(Math.max(gx - x, 0, x - gx - 1), Math.max(gz - z, 0, z - gz - 1)) < gap) return true;
+    }
+    return false;
+  };
   const animalOk = (x: number, z: number) => {
     const tx = Math.floor(x);
     const tz = Math.floor(z);
@@ -299,11 +333,15 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
   };
   /** En grupp djur runt en slumpad punkt dMin–dMax från stadshuset. */
   const herd = (kind: MapAnimal['kind'], count: number, dMin: number, dMax: number, owned = false, avoid: { x: number; z: number }[] = []): { x: number; z: number } | null => {
-    for (let attempt = 0; attempt < 300; attempt++) {
+    // Får och hjortar står fritt från skogen. Finns ingen sådan plats minskas avståndet lite i taget.
+    const wanted = kind === 'boar' ? 0 : animalForestGap;
+    for (let attempt = 0; attempt < (wanted > 0 ? 1200 : 300); attempt++) {
+      const gap = wanted * (1 - Math.floor(attempt / 300) / 3);
       const a = rng() * Math.PI * 2;
       const d = randRange(rng, dMin, dMax);
       const cx = p1.tx + Math.cos(a) * d;
       const cz = p1.tz + Math.sin(a) * d;
+      if (gap > 0 && nearGrove(cx, cz, gap)) continue;
       if (!inside(Math.floor(cx), Math.floor(cz)) || Math.hypot(cx - c, cz - c) < 6) continue;
       if (avoid.some((p) => Math.hypot(p.x - cx, p.z - cz) < 8)) continue;
       const pts: [number, number][] = [];
@@ -311,7 +349,7 @@ export function generateMap(seed: number, size = MATCH_MAP_SIZE): GameMap {
         for (let t = 0; t < 20; t++) {
           const x = cx + randRange(rng, -1.3, 1.3);
           const z = cz + randRange(rng, -1.3, 1.3);
-          if (animalOk(x, z) && pts.every(([px, pz]) => Math.hypot(px - x, pz - z) >= 0.9)) {
+          if (animalOk(x, z) && !(gap > 0 && nearGrove(x, z, gap)) && pts.every(([px, pz]) => Math.hypot(px - x, pz - z) >= 0.9)) {
             pts.push([x, z]);
             break;
           }

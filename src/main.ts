@@ -15,6 +15,7 @@ import { ThumbPan } from './input/thumbPan';
 import { BoxSelect } from './input/boxSelect';
 import { CrossHold } from './input/crossHold';
 import { DirectTouch } from './input/directTouch';
+import { Pause } from './ui/pause';
 import { InfoPanel } from './ui/infoPanel';
 import { readKeyboard, onKey } from './input/keyboard';
 import { zoneAt, TAP_MAX_MOVE_PX, tapMaxSeconds } from './input/zones';
@@ -84,7 +85,7 @@ const newWorld = (fresh = true): World => {
     return w;
   }
   // Testläget är en vanlig match med fusk (world.cheats sätts varje bildruta).
-  const w = new World(settings.mapSeed, (settings.gameMode === 'test' ? 'match' : settings.gameMode) as GameMode, settings.mapSize);
+  const w = new World(settings.mapSeed, (settings.gameMode === 'test' ? 'match' : settings.gameMode) as GameMode, settings.mapSize, null, settings.animalForestGap);
   w.reveal[0] = settings.revealMap as RevealMode;
   w.updateVisibility();
   setupAi(w);
@@ -150,6 +151,7 @@ function rebuildWorld(fresh = true, keepCamera = false): void {
   rallyLines.setWorld(world);
   waypoints.setWorld(world);
   ctrl.setWorld(world);
+  pause.set(false);
   rig.setMap(world.map);
   fog.setWorld(world);
   if (!keepCamera) lookAtStart();
@@ -213,6 +215,7 @@ const tcCards = new TcCards(overlay, ctrl);
 const banner = new Banner(overlay);
 const thumbButtons = new ThumbButtons(overlay, ctrl);
 const minimap = new Minimap(overlay, rig, ctrl, () => world);
+const pause = new Pause(overlay);
 const panel = createControlPanel(overlay, {
   randomMap: () => setSetting('mapSeed', 1 + Math.floor(Math.random() * 99999)),
   newMatch: () => rebuildWorld(),
@@ -468,6 +471,7 @@ touchLayer.addEventListener('pointercancel', onPointerEnd);
 
 // Tangentbord (dator): mellanslag = order, Esc = avbryt/avmarkera.
 onKey(' ', () => ctrl.executeContext());
+onKey('p', () => world.mode !== 'battle' && pause.toggle());
 onKey('escape', () => (ctrl.infoTopic ? (ctrl.infoTopic = null) : ctrl.ghost ? ctrl.cancelGhost() : ctrl.deselect()));
 
 onSettingChange((key) => {
@@ -557,7 +561,7 @@ function frame(): void {
       saveBattle();
     }
     if (lab.running && !lab.paused) simAcc += dt * lab.speed;
-  } else simAcc += dt;
+  } else if (!pause.active) simAcc += dt;
   // Tempo från inställningarna (multiplikatorer på fart, insamling, skada, bygge och träning).
   const tu = world.tuning;
   tu.move = settings.tempoMove;
@@ -645,6 +649,7 @@ function frame(): void {
   if (crosshairScheme()) crossHold.frame(now, [box.holdCandidate(), crossPanScheme() ? thumbPan.holdCandidate() : null]);
   actionBar.update();
   infoPanel.update(now);
+  pause.update(world.mode !== 'battle');
   tcCards.update();
   buildingCancel.update(now);
   // Stridslabbet: inga "Du blir anfallen!" (det är ju meningen).

@@ -3,7 +3,7 @@
 
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { battleMap, formation, type BattleSetup } from './battle';
-import { flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
+import { ANIMAL_FOREST_GAP, flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
 import { findPath, findPathToAny, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point } from './pathfinding';
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
@@ -58,6 +58,8 @@ export interface Unit {
   order: Order;
   queue: Order[];
   path: Point[];
+  /** På väg ut ur en byggplats (eller låst port) som enheten står på. Ordern ligger kvar och återupptas sedan. */
+  stepOut: Point[] | null;
   repathTimer: number;
   cooldown: number;
   /** Order att återgå till efter automatisk strid. */
@@ -260,6 +262,8 @@ export interface Building {
   size: number;
   /** 0..1, 1 = färdig. */
   progress: number;
+  /** Någon står på platsen: bygget väntar tills de har gått undan. */
+  clearing?: boolean;
   /** Mat kvar (bara åkrar). */
   food?: number;
   /** Mat i åkern när den såddes (bogträ och tung plog ger mer). */
@@ -477,7 +481,7 @@ export class World {
   /** Stridslabbets uppställning (bara i läget battle). */
   readonly battle: BattleSetup | null;
 
-  constructor(seed: number, mode: GameMode = 'sandbox', mapSize = MATCH_MAP_SIZE, battle: BattleSetup | null = null) {
+  constructor(seed: number, mode: GameMode = 'sandbox', mapSize = MATCH_MAP_SIZE, battle: BattleSetup | null = null, animalForestGap = ANIMAL_FOREST_GAP) {
     this.mode = mode;
     this.battle = mode === 'battle' ? battle : null;
     if (mode === 'battle' && !battle) throw new Error('Stridslabbet behöver en uppställning');
@@ -487,7 +491,7 @@ export class World {
     // Stridslabbet: imperietiden, så att alla enheter och byggnader finns.
     this.age = mode === 'match' ? ['dark', 'dark'] : mode === 'battle' ? ['imperial', 'imperial'] : ['castle', 'castle'];
     // Matchen: riktig slumpad karta. Sandlådan: den gamla testkartan (samma för testerna). Stridslabbet: uppställningens karta.
-    this.map = mode === 'match' ? generateMap(seed, mapSize) : this.battle ? battleMap(this.battle) : generateTestMap(seed);
+    this.map = mode === 'match' ? generateMap(seed, mapSize, animalForestGap) : this.battle ? battleMap(this.battle) : generateTestMap(seed);
     this.grid = { size: this.map.size, blocked: this.map.blocked.slice() };
     this.nodes = this.map.objects.map((o, i) => {
       if (o.kind === 'townCenter') return null;
@@ -1205,6 +1209,7 @@ export class World {
       u.isBuilding = false;
     }
     this.landSwings();
+    for (const b of this.buildings) if (b.clearing) this.clearSite(b);
     for (const u of this.units) if (u.garrisonedIn === null && !u.carcass) this.updateUnit(u, dt);
     this.updateAnimals(dt);
     this.separate();
@@ -1351,7 +1356,7 @@ export class World {
     const u: Unit = {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
       hp: this.stats(owner, kind).hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0,
-      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, garrisonedIn: null, savedWork: null,
+      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, stepOut: null, garrisonedIn: null, savedWork: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
       carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
     };
@@ -1382,10 +1387,11 @@ export class World {
       ...(axis ? { gateAxis: axis } : {}),
     };
     this.clearFelledUnder(b.tx, b.tz, b.size);
-    // Testläget: färdig direkt.
-    if (this.cheat(owner, 'build')) b.progress = 1;
     this.buildings.push(b);
-    this.blockFootprint(b);
+    this.blockTiles(b);
+    // Står någon på platsen går de undan först, och bygget börjar när den är fri (som i AoE2).
+    b.clearing = !BUILDING_TYPES[kind].walkable;
+    this.clearSite(b);
     return b;
   }
 
@@ -1436,31 +1442,145 @@ export class World {
     }
   }
 
+  /** Färdig byggnad i en uppställning (stridslabbet): rutorna blockeras och den som står där flyttas direkt. */
   private blockFootprint(b: Building): void {
+    this.blockTiles(b);
+    if (!BUILDING_TYPES[b.kind].walkable) for (const u of this.units) if (this.standsOn(u, b)) this.moveOutNow(u);
+  }
+
+  private blockTiles(b: Building): void {
     if (BUILDING_TYPES[b.kind].walkable) return;
     for (let z = b.tz; z < b.tz + b.size; z++) {
       for (let x = b.tx; x < b.tx + b.size; x++) this.grid.blocked[z * this.grid.size + x] = 1;
     }
-    this.pushOutOf(b);
   }
 
-  /** Enheter som står i byggnadens (eller den låsta portens) rutor flyttas ut till närmaste fria ruta. */
-  private pushOutOf(b: Building): void {
-    for (const u of this.units) {
-      const tx = Math.floor(u.x);
-      const tz = Math.floor(u.z);
-      if (tx < b.tx || tz < b.tz || tx >= b.tx + b.size || tz >= b.tz + b.size) continue;
-      const g = this.gridOf(u.owner);
-      if (isBlocked(g, tx, tz)) {
-        const t = nearestFreeTile(g, tx, tz);
-        if (t) {
-          u.x = u.px = t.x + 0.5;
-          u.z = u.pz = t.z + 0.5;
-          u.path = [];
-          if (u.order.type !== 'idle') this.startOrder(u, u.order);
+  private standsOn(u: Unit, b: FootprintRect): boolean {
+    const tx = Math.floor(u.x);
+    const tz = Math.floor(u.z);
+    return u.garrisonedIn === null && tx >= b.tx && tz >= b.tz && tx < b.tx + b.size && tz < b.tz + b.size;
+  }
+
+  /** Står en fiende till ägaren på platsen? (Fiender går inte undan, så bygget skulle få vänta.) */
+  enemyOnSite(kind: BuildingKind, tx: number, tz: number, owner: number): boolean {
+    const r = { tx, tz, size: BUILDING_TYPES[kind].size };
+    return this.units.some((u) => u.owner !== owner && u.owner >= 0 && u.hp > 0 && !isAnimal(u.kind) && this.standsOn(u, r));
+  }
+
+  /**
+   * Byggplatsen röjs: ägarens enheter och alla djur på den går undan. Fiender står kvar, och då väntar
+   * bygget tills de har gått (som i AoE2). Är platsen fri kan bygget börja.
+   */
+  private clearSite(b: Building): void {
+    let waiting = false;
+    if (b.clearing) {
+      for (const u of this.units) {
+        if (!this.standsOn(u, b)) continue;
+        if (u.carcass || UNIT_TYPES[u.kind].speed === 0) {
+          this.moveOutNow(u); // kan inte gå själva
+          continue;
         }
+        if (u.hp <= 0) continue;
+        if (!u.stepOut && (u.owner === b.owner || isAnimal(u.kind))) this.stepOutOf(u, b);
+        if (this.standsOn(u, b)) waiting = true; // (en helt instängd enhet flyttades direkt)
       }
     }
+    b.clearing = waiting;
+    // Testläget: färdig direkt när platsen är fri.
+    if (!waiting && b.progress < 1 && this.cheat(b.owner, 'build')) b.progress = 1;
+  }
+
+  /** Enheter i en port som låses går ut ur den. */
+  private pushOutOf(b: Building): void {
+    for (const u of this.units) {
+      if (!this.standsOn(u, b) || !isBlocked(this.gridOf(u.owner), Math.floor(u.x), Math.floor(u.z))) continue;
+      if (u.carcass || UNIT_TYPES[u.kind].speed === 0) this.moveOutNow(u);
+      else this.stepOutOf(u, b);
+    }
+  }
+
+  /**
+   * Enheten börjar gå ut ur byggnadens rutor till närmaste fria ruta intill (helst en där inte flera andra
+   * redan är på väg ut). Fickor utan väg vidare väljs bara om inget annat finns.
+   */
+  private stepOutOf(u: Unit, b: FootprintRect): void {
+    const g = this.gridOf(u.owner);
+    let best: Point[] | null = null;
+    let bs = Infinity;
+    for (let z = b.tz - 1; z <= b.tz + b.size; z++) {
+      for (let x = b.tx - 1; x <= b.tx + b.size; x++) {
+        if (x >= b.tx && z >= b.tz && x < b.tx + b.size && z < b.tz + b.size) continue;
+        if (isBlocked(g, x, z)) continue;
+        const to = { x: x + 0.5, z: z + 0.5 };
+        let others = 0;
+        for (const o of this.units) {
+          const end = o !== u && o.stepOut ? o.stepOut[o.stepOut.length - 1] : undefined;
+          if (end && end.x === to.x && end.z === to.z) others++;
+        }
+        const s = dist(u, to) + others * 0.7;
+        if (s >= bs && best) continue;
+        const score = s + (this.openArea(g, x, z) ? 0 : 50);
+        if (score >= bs) continue;
+        bs = score;
+        // Ut genom rutan innanför, så att den inte skär genom grannrutans hörn.
+        const inner = {
+          x: Math.min(b.tx + b.size - 0.5, Math.max(b.tx + 0.5, to.x)),
+          z: Math.min(b.tz + b.size - 0.5, Math.max(b.tz + 0.5, to.z)),
+        };
+        best = Math.floor(inner.x) === Math.floor(u.x) && Math.floor(inner.z) === Math.floor(u.z) ? [to] : [inner, to];
+      }
+    }
+    if (best) u.stepOut = best;
+    else this.moveOutNow(u); // helt instängd
+  }
+
+  /** Går det att komma vidare från rutan (minst 30 rutor), eller är den en ficka? */
+  private openArea(g: Grid, tx: number, tz: number): boolean {
+    const seen = new Set<number>([tz * g.size + tx]);
+    for (const i of seen) {
+      if (seen.size >= 30) return true;
+      const x = i % g.size;
+      const z = (i - x) / g.size;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!isBlocked(g, x + dx, z + dz)) seen.add((z + dz) * g.size + x + dx);
+    }
+    return seen.size >= 30;
+  }
+
+  /** Ett steg på vägen ut ur en byggplats. När enheten är ute fortsätter den med sin order. */
+  private updateStepOut(u: Unit, dt: number): void {
+    const g = this.gridOf(u.owner);
+    const inside = isBlocked(g, Math.floor(u.x), Math.floor(u.z));
+    const end = u.stepOut![u.stepOut!.length - 1];
+    if (inside && isBlocked(g, Math.floor(end.x), Math.floor(end.z))) {
+      // Rutan den var på väg till har också blivit byggplats (en lång mur): välj en ny.
+      const b = this.buildingAtTile(Math.floor(u.x), Math.floor(u.z));
+      u.stepOut = null;
+      if (b) this.stepOutOf(u, b);
+      else this.moveOutNow(u);
+      if (!u.stepOut) return;
+    }
+    const path = u.path;
+    u.path = u.stepOut!;
+    this.followPath(u, dt);
+    u.stepOut = u.path;
+    u.path = path;
+    // Den som har något att göra går vidare så fort den är ute; lediga går hela vägen till rutans mitt.
+    const out = !isBlocked(g, Math.floor(u.x), Math.floor(u.z));
+    if (u.stepOut.length > 0 && !(out && u.order.type !== 'idle')) return;
+    u.stepOut = null;
+    if (u.order.type !== 'idle') this.startOrder(u, u.order);
+  }
+
+  /** Flyttar enheten direkt till närmaste fria ruta (uppställningar, kadaver och den som är helt instängd). */
+  private moveOutNow(u: Unit): void {
+    const g = this.gridOf(u.owner);
+    const t = nearestFreeTile(g, Math.floor(u.x), Math.floor(u.z));
+    u.stepOut = null;
+    if (!t) return;
+    u.x = u.px = t.x + 0.5;
+    u.z = u.pz = t.z + 0.5;
+    u.path = [];
+    if (u.order.type !== 'idle') this.startOrder(u, u.order);
   }
 
   private setOrder(u: Unit, order: Order, queue: boolean, keepSavedWork = false): void {
@@ -1497,6 +1617,10 @@ export class World {
   private updateUnit(u: Unit, dt: number): void {
     const def = UNIT_TYPES[u.kind];
     if (def.speed === 0) return;
+    if (u.stepOut) {
+      this.updateStepOut(u, dt);
+      return;
+    }
     const o = u.order;
 
     switch (o.type) {
@@ -1646,6 +1770,7 @@ export class World {
         }
         if (distToRect(u, b) <= def.radius + BUILD_REACH) {
           u.path = [];
+          if (b.clearing) break; // någon står i vägen: vänta
           u.isBuilding = true;
           u.facing = Math.atan2(b.tx + b.size / 2 - u.x, b.tz + b.size / 2 - u.z);
           b.progress = Math.min(1, b.progress + (dt * this.tuning.build) / BUILDING_TYPES[b.kind].buildTime);
@@ -2125,7 +2250,7 @@ export class World {
     const getPeople = () =>
       (people ??= this.units.filter((p) => p.hp > 0 && p.garrisonedIn === null && p.owner >= 0 && !isAnimal(p.kind) && p.kind !== 'dummy'));
     for (const a of this.units) {
-      if (a.carcass || a.hp <= 0) continue;
+      if (a.carcass || a.hp <= 0 || a.stepOut) continue;
       if (a.kind === 'sheep' && herdCheck) this.herd(a, getPeople());
       else if (a.kind === 'deer') this.updateDeer(a, getPeople(), dt);
     }

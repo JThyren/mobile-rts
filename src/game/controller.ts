@@ -758,6 +758,7 @@ export class Controller {
       return `${icon} ${name} ×${ps.length} – ${queued ? `${queued} i kö` : 'alla markerade'}${housed} · tryck på kortet igen för en i taget`;
     }
     const b = this.building();
+    if (b && b.clearing) return `${icon} ${name} – väntar tills platsen är fri`;
     if (b && b.progress < 1) return `${icon} ${name} – ${b.kind === 'farm' && b.food! < (b.foodMax ?? FARM_FOOD) ? 'sås om' : 'byggs'} ${Math.floor(b.progress * 100)} %`;
     if (b && BUILDING_TYPES[b.kind].gate) {
       return `${icon} ${name} – ${b.locked ? '🔒 låst: ingen går igenom' : 'öppen för dina enheter, stängd för fiender'}`;

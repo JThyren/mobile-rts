@@ -615,7 +615,7 @@ export class Ai {
           if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
           const tx = cx + dx;
           const tz = cz + dz;
-          if (!w.canPlace(kind, tx, tz, o)) continue;
+          if (!w.canPlace(kind, tx, tz, o) || w.enemyOnSite(kind, tx, tz, o)) continue;
           if (!tight && !this.clearAround(w, tx, tz, s)) continue;
           if (this.blocksResource(w, tx, tz, s)) continue;
           const score = dx * prefer.x + dz * prefer.z;
@@ -799,7 +799,7 @@ export class Ai {
       for (let dx = -5; dx <= 5; dx++) {
         const tx = Math.floor(c.x - s / 2) + dx;
         const tz = Math.floor(c.z - s / 2) + dz;
-        if (!w.canPlace(kind, tx, tz, this.owner)) continue;
+        if (!w.canPlace(kind, tx, tz, this.owner) || w.enemyOnSite(kind, tx, tz, this.owner)) continue;
         const m = { x: tx + s / 2, z: tz + s / 2 };
         let dn = Infinity;
         for (const p of ps) dn = Math.min(dn, dist(p, m));
