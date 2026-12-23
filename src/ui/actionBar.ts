@@ -26,6 +26,8 @@ interface Slot {
   action?: () => void;
   /** Rutnätet: fast plats längst ner till höger (Tillbaka, växla, Avmarkera). */
   pin?: boolean;
+  /** Rutnätet: fast plats längst till vänster i en egen rad ovanför de andra (Lämna, ovanför Ekonomi). */
+  above?: boolean;
 }
 
 /** En sida i rutnätet som ersätter grundknapparna. */
@@ -179,9 +181,9 @@ export class ActionBar {
       if (id === 'dropOff') {
         const load = costText(this.ctrl.carriedBy(this.ctrl.selectedUnits()));
         const el = b.querySelector('.cost')!;
-        const txt = load || 'inget';
-        if (el.textContent !== txt) el.textContent = txt;
-        b.classList.toggle('poor', !load);
+        // Syns bara när någon markerad bär något (ägarens önskan). Döljs på plats: fältet byggs inte om mitt i ett tryck.
+        b.style.display = load ? '' : 'none';
+        if (load && el.textContent !== load) el.textContent = load;
         b.classList.toggle('on', this.ctrl.droppingOff());
         continue;
       }
@@ -330,7 +332,8 @@ export class ActionBar {
   private slots(): Slot[] {
     const grid = gridLayout();
     if (grid && this.page) return this.pageSlots(this.page);
-    const deselect: Slot = { icon: '⊘', label: 'Avmarkera', pin: true, action: () => this.ctrl.deselect() };
+    // Vänster tummes tryck avmarkerar: knappen behövs bara när det är avstängt.
+    const deselect: Slot[] = settings.leftTapDeselect ? [] : [{ icon: '⊘', label: 'Avmarkera', pin: true, action: () => this.ctrl.deselect() }];
     switch (this.mode) {
       case 'villager':
         return [
@@ -341,8 +344,8 @@ export class ActionBar {
             : { id: 'shelter', icon: '🛖', label: 'Skydd', action: () => this.ctrl.seekShelter() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           // Lämna det de bär (vid byte av resurs försvinner det annars). Mängden står under namnet.
-          ...(settings.dropButton ? [{ id: 'dropOff', icon: '📥', label: 'Lämna', cost: {}, action: () => this.ctrl.dropOff() }] : []),
-          deselect,
+          ...(settings.dropButton ? [{ id: 'dropOff', icon: '📥', label: 'Lämna', cost: {}, above: true, action: () => this.ctrl.dropOff() }] : []),
+          ...deselect,
         ];
       case 'soldier':
         return [
@@ -352,14 +355,18 @@ export class ActionBar {
           { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => (grid ? this.setPage('stance') : this.toggleStanceMenu()) },
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
-          deselect,
+          // Joystick med korshår: vänster tummes håll är kö, så anfall-gå har en knapp här.
+          ...(settings.controlScheme === 'crosshair' && settings.leftHoldQueue
+            ? [{ id: 'attackMove', icon: '🗡️', label: 'Anfall-gå', action: () => this.ctrl.arm('attackMove') }]
+            : []),
+          ...deselect,
         ];
       case 'herd':
         // Egna får: flytta dem (tryck på marken), följ eller stoppa.
         return [
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
-          deselect,
+          ...deselect,
         ];
       case 'building': {
         const p = this.ctrl.structure();
@@ -410,7 +417,7 @@ export class ActionBar {
         if (p && (p.kind !== 'townCenter' || !p.done) && !this.ctrl.groupSelected()) out.push({ id: 'delete', icon: '🗑️', label: 'Riv', action: () => this.onDelete() });
         // Öppnad från TC-kortet med enheter markerade: ⊘ stänger bara panelen.
         if (this.ctrl.peekBuilding !== null) out.push({ icon: '↩️', label: 'Stäng', pin: true, action: () => this.ctrl.closePanel() });
-        else out.push(deselect);
+        else out.push(...deselect);
         return out;
       }
       case 'ghost':
@@ -706,13 +713,16 @@ export class ActionBar {
  */
 function gridCells(slots: Slot[], cols: number): { row: number; col: number }[] {
   const pinned = slots.filter((s) => s.pin).length;
-  const rows = Math.max(1, Math.ceil(slots.length / cols));
+  const above = slots.filter((s) => s.above).length;
+  const low = Math.max(1, Math.ceil((slots.length - above) / cols));
+  const rows = low + (above ? 1 : 0);
   const free: { r: number; c: number }[] = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!(r === 0 && c >= cols - pinned)) free.push({ r, c });
+  for (let r = 0; r < low; r++) for (let c = 0; c < cols; c++) if (!(r === 0 && c >= cols - pinned)) free.push({ r, c });
   let fi = 0;
   let pi = 0;
+  let ai = 0;
   return slots.map((s) => {
-    const cell = s.pin ? { r: 0, c: cols - pinned + pi++ } : free[fi++];
+    const cell = s.above ? { r: low, c: ai++ } : s.pin ? { r: 0, c: cols - pinned + pi++ } : free[fi++];
     return { row: rows - cell.r, col: cell.c + 1 };
   });
 }

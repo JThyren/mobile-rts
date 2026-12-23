@@ -3,13 +3,17 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { UNIT_TYPES, BUILDING_TYPES, RESOURCES, CARRY_CAPACITY, FARM_FOOD, ageIndex, type Age, type BuildingKind, type UnitKind, type ResourceKind } from '../sim/defs';
+import { UNIT_TYPES, BUILDING_TYPES, CARRY_CAPACITY, FARM_FOOD, ageIndex, isAnimal, type Age, type BuildingKind, type UnitKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
-import { TICK_SECONDS, type Building, type GateAxis, type World } from '../sim/world';
+import { TICK_SECONDS, type Building, type GateAxis, type Unit, type World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
 import { PALETTE, TEAM_COLORS } from './palette';
 import { buildTownCenter } from './world';
-import { Horseman } from './horse';
+import { createFigure } from './figures';
+import { FIGURE_MATERIAL, type Figure, type Job } from './figures/figure';
+import { standingHorse } from './figures/horse';
+import { standingMachine } from './figures/machines';
+import { MISSILES } from './figures/missiles';
 
 /** Spelaren vid den här skärmen (samma som controllerns PLAYER). */
 const PLAYER = 0;
@@ -18,15 +22,6 @@ const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, flatSh
 
 // --- Delade geometrier och material ---
 const GEO = {
-  // Munk: lång kåpa, kal hjässa med krans, rep i lagfärg, stav.
-  robe: new THREE.CylinderGeometry(0.12, 0.22, 0.62, 7).translate(0, 0.31, 0),
-  cowl: new THREE.CylinderGeometry(0.15, 0.13, 0.1, 7).translate(0, 0.62, -0.02),
-  monkHead: new THREE.IcosahedronGeometry(0.11, 0).translate(0, 0.73, 0),
-  tonsure: new THREE.TorusGeometry(0.095, 0.03, 4, 8).rotateX(Math.PI / 2).translate(0, 0.76, 0),
-  rope: new THREE.TorusGeometry(0.155, 0.025, 4, 8).rotateX(Math.PI / 2).translate(0, 0.38, 0),
-  ropeEnd: new THREE.BoxGeometry(0.04, 0.2, 0.04).translate(0.1, 0.28, 0.13),
-  staff: new THREE.CylinderGeometry(0.02, 0.022, 1.05, 4).translate(0.24, 0.52, 0.06),
-  staffTop: new THREE.TorusGeometry(0.06, 0.016, 4, 8).translate(0.24, 1.08, 0.06),
   // Relik: ett litet gyllene skrin med sadeltak (Kit används inte här, så geometrin finns färdig).
   relicBox: new THREE.BoxGeometry(0.3, 0.2, 0.2).translate(0, 0.1, 0),
   relicLid: new THREE.CylinderGeometry(0.115, 0.115, 0.32, 3).rotateZ(Math.PI / 2).rotateX(Math.PI / 6).translate(0, 0.23, 0),
@@ -47,199 +42,21 @@ const GEO = {
   })(),
   relicFlagGem: new THREE.OctahedronGeometry(0.065, 0).scale(1, 1, 0.55),
   relicBeaconGlow: new THREE.CircleGeometry(0.52, 16),
-  vBody: new THREE.CylinderGeometry(0.13, 0.17, 0.4, 6).translate(0, 0.2, 0),
-  vHead: new THREE.IcosahedronGeometry(0.11, 0).translate(0, 0.5, 0),
-  vHat: new THREE.ConeGeometry(0.15, 0.14, 6).translate(0, 0.62, 0),
-  vTool: new THREE.BoxGeometry(0.04, 0.04, 0.32).translate(0.16, 0.28, 0.08),
-  sBody: new THREE.CylinderGeometry(0.17, 0.21, 0.48, 6).translate(0, 0.24, 0),
-  sHead: new THREE.IcosahedronGeometry(0.12, 0).translate(0, 0.6, 0),
-  sHelm: new THREE.SphereGeometry(0.135, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.62, 0),
-  sSpear: new THREE.CylinderGeometry(0.02, 0.02, 0.95, 4).translate(0.22, 0.45, 0.05),
-  sTip: new THREE.ConeGeometry(0.05, 0.14, 4).translate(0.22, 0.98, 0.05),
-  sShield: new THREE.BoxGeometry(0.05, 0.3, 0.24).translate(-0.2, 0.3, 0.05),
-  // Svärdsman: svärd och rund sköld.
-  blade: new THREE.BoxGeometry(0.045, 0.42, 0.02).translate(0.23, 0.5, 0.13),
-  guard: new THREE.BoxGeometry(0.15, 0.035, 0.04).translate(0.23, 0.29, 0.13),
-  roundShield: new THREE.CylinderGeometry(0.17, 0.17, 0.04, 8).rotateZ(Math.PI / 2).translate(-0.22, 0.33, 0.05),
-  boss: new THREE.SphereGeometry(0.05, 6, 4).translate(-0.25, 0.33, 0.05),
-  // Spjutbärare: långt spjut, spetsig hjälm, smal sköld.
-  pike: new THREE.CylinderGeometry(0.018, 0.018, 1.3, 4).translate(0.22, 0.6, 0.08),
-  pikeTip: new THREE.ConeGeometry(0.045, 0.16, 4).translate(0.22, 1.33, 0.08),
-  kettle: new THREE.ConeGeometry(0.15, 0.2, 6).translate(0, 0.74, 0),
-  kiteShield: new THREE.BoxGeometry(0.05, 0.38, 0.18).translate(-0.2, 0.32, 0.06),
-  // Bågskytt: luva, båge, koger.
-  aBody: new THREE.CylinderGeometry(0.14, 0.19, 0.44, 6).translate(0, 0.22, 0),
-  hood: new THREE.ConeGeometry(0.14, 0.22, 6).translate(0, 0.7, -0.01),
-  bow: new THREE.TorusGeometry(0.27, 0.018, 4, 12, Math.PI).rotateZ(-Math.PI / 2).translate(-0.17, 0.45, 0.14),
-  bowString: new THREE.CylinderGeometry(0.005, 0.005, 0.54, 3).translate(-0.17, 0.45, 0.14),
-  quiver: new THREE.CylinderGeometry(0.05, 0.05, 0.3, 5).rotateX(0.35).translate(0.08, 0.42, -0.17),
-  quiverArrows: new THREE.ConeGeometry(0.06, 0.08, 5).rotateX(0.35).translate(0.08, 0.6, -0.11),
-  // Häst (pansarryttare, lätt ryttare och stallets hage; spejaren har den nya i horse.ts).
-  horseBody: new THREE.BoxGeometry(0.27, 0.25, 0.66).translate(0, 0.45, 0),
-  horseNeck: new THREE.BoxGeometry(0.16, 0.34, 0.15).rotateX(0.55).translate(0, 0.66, 0.3),
-  horseHead: new THREE.BoxGeometry(0.14, 0.14, 0.27).translate(0, 0.79, 0.45),
-  horseTail: new THREE.BoxGeometry(0.06, 0.26, 0.06).rotateX(-0.4).translate(0, 0.45, -0.37),
-  horseLeg: new THREE.CylinderGeometry(0.04, 0.035, 0.34, 4).translate(0, 0.17, 0),
-  rider: new THREE.CylinderGeometry(0.11, 0.14, 0.3, 6).translate(0, 0.72, -0.04),
-  riderHead: new THREE.IcosahedronGeometry(0.1, 0).translate(0, 0.96, -0.04),
-  saddle: new THREE.BoxGeometry(0.3, 0.06, 0.26).translate(0, 0.6, -0.04),
-  // Kastare: läderhätta, kastspjut i handen och fler på ryggen, liten flätad sköld.
-  cap: new THREE.SphereGeometry(0.13, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.62, 0),
-  javelinHand: new THREE.CylinderGeometry(0.014, 0.014, 0.62, 4).rotateX(-0.5).translate(0.2, 0.55, 0.1),
-  javelinBack: new THREE.CylinderGeometry(0.012, 0.012, 0.55, 4).rotateZ(0.3).translate(0.05, 0.5, -0.17),
-  buckler: new THREE.CylinderGeometry(0.13, 0.13, 0.035, 8).rotateZ(Math.PI / 2).translate(-0.2, 0.32, 0.06),
-  // Pansarryttare.
-  caparison: new THREE.BoxGeometry(0.33, 0.2, 0.7).translate(0, 0.36, 0),
-  chanfron: new THREE.BoxGeometry(0.15, 0.1, 0.2).translate(0, 0.84, 0.47),
-  kRider: new THREE.CylinderGeometry(0.12, 0.15, 0.32, 6).translate(0, 0.73, -0.04),
-  kTabard: new THREE.BoxGeometry(0.2, 0.2, 0.26).translate(0, 0.68, -0.04),
-  greatHelm: new THREE.CylinderGeometry(0.105, 0.11, 0.17, 6).translate(0, 0.98, -0.04),
-  plume: new THREE.ConeGeometry(0.05, 0.16, 4).translate(0, 1.14, -0.06),
-  kLance: new THREE.CylinderGeometry(0.02, 0.025, 1.3, 5).rotateX(1.35).translate(0.18, 0.85, 0.32),
-  kLanceTip: new THREE.ConeGeometry(0.035, 0.14, 4).rotateX(1.35 - Math.PI).translate(0.18, 0.99, 0.97),
-  kShield: new THREE.BoxGeometry(0.04, 0.3, 0.2).translate(-0.17, 0.72, 0.0),
-  // --- Borgtidens uppgraderade modeller (byts in när linjeuppgraderingen är klar) ---
-  // Långsvärdsman: ringbrynja, axelskydd, hjälm med nässkydd, långt svärd och sköld med lagfärg.
-  mailSkirt: new THREE.CylinderGeometry(0.2, 0.24, 0.2, 7).translate(0, 0.1, 0),
-  pauldrons: mergeGeometries([
-    new THREE.SphereGeometry(0.08, 5, 3).scale(1, 0.7, 1).translate(-0.17, 0.48, 0),
-    new THREE.SphereGeometry(0.08, 5, 3).scale(1, 0.7, 1).translate(0.17, 0.48, 0),
-  ]),
-  nasalHelm: mergeGeometries([
-    new THREE.CylinderGeometry(0.12, 0.135, 0.16, 7).translate(0, 0.66, 0),
-    new THREE.ConeGeometry(0.12, 0.1, 7).translate(0, 0.79, 0),
-    new THREE.BoxGeometry(0.025, 0.1, 0.03).translate(0, 0.6, 0.13),
-  ]),
-  longBlade: new THREE.BoxGeometry(0.055, 0.6, 0.022).translate(0.24, 0.6, 0.14),
-  longGuard: new THREE.BoxGeometry(0.22, 0.04, 0.05).translate(0.24, 0.3, 0.14),
-  pommel: new THREE.SphereGeometry(0.035, 5, 3).translate(0.24, 0.2, 0.14),
-  heaterShield: new THREE.BoxGeometry(0.05, 0.42, 0.26).translate(-0.22, 0.32, 0.06),
-  shieldBand: new THREE.BoxGeometry(0.055, 0.08, 0.27).translate(-0.22, 0.38, 0.06),
-  // Pikenerare: bröstharnesk, morionhjälm med brätte, mycket lång pik som hålls med båda händerna.
-  cuirass: new THREE.CylinderGeometry(0.18, 0.19, 0.24, 7).translate(0, 0.32, 0),
-  morion: mergeGeometries([
-    new THREE.CylinderGeometry(0.2, 0.2, 0.025, 8).translate(0, 0.66, 0),
-    new THREE.SphereGeometry(0.12, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.66, 0),
-    new THREE.BoxGeometry(0.03, 0.08, 0.2).translate(0, 0.78, 0),
-  ]),
-  longPike: new THREE.CylinderGeometry(0.018, 0.02, 1.8, 4).rotateX(-0.08).translate(0.22, 0.82, 0.1),
-  longPikeTip: new THREE.ConeGeometry(0.045, 0.22, 4).rotateX(-0.08).translate(0.22, 1.82, 0.02),
-  pikePennant: new THREE.BoxGeometry(0.01, 0.12, 0.18).translate(0.22, 1.58, -0.08),
-  // Armborstskytt: sallad (hjälm), vadderad väst, armborst framför sig och bultkoger vid höften.
-  sallet: mergeGeometries([
-    new THREE.SphereGeometry(0.135, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.62, 0),
-    new THREE.ConeGeometry(0.06, 0.16, 4).rotateX(-Math.PI / 2).translate(0, 0.66, -0.17),
-  ]),
-  xbowStock: new THREE.BoxGeometry(0.06, 0.06, 0.42).translate(0.05, 0.42, 0.22),
-  xbowProd: new THREE.TorusGeometry(0.15, 0.022, 4, 10, Math.PI).rotateX(Math.PI / 2).translate(0.05, 0.44, 0.28),
-  boltCase: new THREE.BoxGeometry(0.08, 0.22, 0.08).translate(0.19, 0.24, -0.06),
-  // Elitkastare: läderharnesk, metallhätta, stor rund sköld med lagfärgad kant, fler spjut.
-  eliteCap: mergeGeometries([
-    new THREE.SphereGeometry(0.135, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.62, 0),
-    new THREE.CylinderGeometry(0.15, 0.15, 0.02, 8).translate(0, 0.62, 0),
-  ]),
-  bigBuckler: new THREE.CylinderGeometry(0.18, 0.18, 0.035, 9).rotateZ(Math.PI / 2).translate(-0.21, 0.34, 0.06),
-  bucklerRim: new THREE.TorusGeometry(0.18, 0.022, 4, 12).rotateY(Math.PI / 2).translate(-0.23, 0.34, 0.06),
-  // Lätt ryttare: grå häst, sadeltäcke och mantel i lagfärg, hjälm med spets, lans med vimpel.
-  saddleCloth: new THREE.BoxGeometry(0.32, 0.16, 0.36).translate(0, 0.5, -0.04),
-  cape: new THREE.BoxGeometry(0.2, 0.3, 0.04).rotateX(0.25).translate(0, 0.7, -0.17),
-  spikeHelm: mergeGeometries([
-    new THREE.SphereGeometry(0.114, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.97, -0.04),
-    new THREE.ConeGeometry(0.035, 0.12, 4).translate(0, 1.12, -0.04),
-  ]),
-  lcLance: new THREE.CylinderGeometry(0.016, 0.018, 1.2, 4).rotateX(1.2).translate(0.17, 0.88, 0.22),
-  pennant: new THREE.BoxGeometry(0.01, 0.1, 0.16).translate(0.17, 1.1, -0.2),
-  // --- Djur ---
-  // Får: ullig kropp, mörkt huvud, korta ben. Halsband i lagfärg när fåret har en ägare.
-  wool: new THREE.DodecahedronGeometry(0.2, 0).scale(1, 0.85, 1.35).translate(0, 0.3, -0.02),
-  woolTop: new THREE.DodecahedronGeometry(0.13, 0).translate(0, 0.43, 0.02),
-  sheepHead: new THREE.BoxGeometry(0.12, 0.13, 0.17).translate(0, 0.36, 0.27),
-  sheepEar: new THREE.BoxGeometry(0.2, 0.03, 0.05).translate(0, 0.4, 0.24),
-  collar: new THREE.TorusGeometry(0.085, 0.022, 4, 10).rotateX(0.5).translate(0, 0.35, 0.2),
-  sheepLeg: new THREE.CylinderGeometry(0.03, 0.025, 0.2, 4).translate(0, 0.1, 0),
-  // Hjort: smal brun kropp, ljus mage, lång hals, horn.
-  deerBody: new THREE.BoxGeometry(0.2, 0.2, 0.5).translate(0, 0.46, 0),
-  deerBelly: new THREE.BoxGeometry(0.16, 0.06, 0.42).translate(0, 0.35, 0),
-  deerNeck: new THREE.BoxGeometry(0.1, 0.28, 0.1).rotateX(0.45).translate(0, 0.64, 0.22),
-  deerHead: new THREE.BoxGeometry(0.1, 0.1, 0.2).translate(0, 0.78, 0.32),
-  antlers: mergeGeometries([
-    new THREE.CylinderGeometry(0.012, 0.015, 0.22, 3).rotateZ(0.5).translate(-0.06, 0.92, 0.27),
-    new THREE.CylinderGeometry(0.012, 0.015, 0.22, 3).rotateZ(-0.5).translate(0.06, 0.92, 0.27),
-    new THREE.CylinderGeometry(0.01, 0.012, 0.1, 3).rotateX(0.6).translate(-0.1, 0.98, 0.3),
-    new THREE.CylinderGeometry(0.01, 0.012, 0.1, 3).rotateX(0.6).translate(0.1, 0.98, 0.3),
-  ]),
-  deerTail: new THREE.BoxGeometry(0.06, 0.08, 0.04).translate(0, 0.52, -0.27),
-  deerLeg: new THREE.CylinderGeometry(0.025, 0.02, 0.36, 4).translate(0, 0.18, 0),
-  // Vildsvin: tung, mörk kropp, lågt huvud, betar och borst längs ryggen.
-  boarBody: new THREE.BoxGeometry(0.3, 0.28, 0.6).translate(0, 0.36, -0.02),
-  boarHump: new THREE.BoxGeometry(0.24, 0.12, 0.3).translate(0, 0.53, 0.08),
-  boarHead: new THREE.BoxGeometry(0.2, 0.2, 0.24).rotateX(0.3).translate(0, 0.32, 0.36),
-  boarSnout: new THREE.CylinderGeometry(0.055, 0.06, 0.08, 6).rotateX(Math.PI / 2).translate(0, 0.27, 0.5),
-  tusks: mergeGeometries([
-    new THREE.ConeGeometry(0.018, 0.1, 4).rotateX(-0.5).translate(-0.07, 0.3, 0.47),
-    new THREE.ConeGeometry(0.018, 0.1, 4).rotateX(-0.5).translate(0.07, 0.3, 0.47),
-  ]),
-  bristle: new THREE.BoxGeometry(0.04, 0.07, 0.5).translate(0, 0.6, 0.02),
-  boarLeg: new THREE.CylinderGeometry(0.04, 0.035, 0.24, 4).translate(0, 0.12, 0),
-  /** Kastspjut i luften. */
-  javelin: new THREE.CylinderGeometry(0.018, 0.018, 0.6, 4).rotateX(Math.PI / 2),
-  /** Pil i luften. */
-  arrow: new THREE.BoxGeometry(0.025, 0.025, 0.42),
-  /** Katapultens sten och ballistans bult i luften. */
-  rock: new THREE.DodecahedronGeometry(0.11, 0),
-  bolt: mergeGeometries([
-    new THREE.CylinderGeometry(0.022, 0.022, 0.62, 4).rotateX(Math.PI / 2),
-    new THREE.ConeGeometry(0.045, 0.12, 4).rotateX(Math.PI / 2).translate(0, 0, 0.36),
-  ]),
   /** Dammpuff vid katapultens nedslag (skalas till skaderadien). */
   impact: new THREE.RingGeometry(0.55, 1, 20).rotateX(-Math.PI / 2),
   impactDust: new THREE.CircleGeometry(0.75, 10).rotateX(-Math.PI / 2),
-  dPost: new THREE.CylinderGeometry(0.05, 0.05, 0.75, 5).translate(0, 0.37, 0),
-  dBody: new THREE.CylinderGeometry(0.17, 0.2, 0.36, 6).translate(0, 0.45, 0),
-  dHead: new THREE.IcosahedronGeometry(0.12, 0).translate(0, 0.74, 0),
-  dArm: new THREE.BoxGeometry(0.6, 0.06, 0.06).translate(0, 0.52, 0),
-  dBand: new THREE.CylinderGeometry(0.205, 0.205, 0.07, 6).translate(0, 0.42, 0),
   ring: new THREE.RingGeometry(0.34, 0.44, 24).rotateX(-Math.PI / 2),
   ping: new THREE.RingGeometry(0.3, 0.42, 28).rotateX(-Math.PI / 2),
   bar: new THREE.PlaneGeometry(0.6, 0.07),
-  /** Last på ryggen: knyte/stockar/klumpar i resursens färg. */
-  carry: new THREE.DodecahedronGeometry(0.11, 0).scale(1.1, 0.9, 0.8).translate(0, 0.36, -0.17),
 };
 
 const MAT = {
-  // Munkens kåpa och reliken (guld som guldikonen).
-  robe: lambert(0x8a5a32),
-  robeDark: lambert(0x5e3b20),
   relic: lambert(0xe3b53e),
   relicDark: lambert(0xb98a22),
   relicGem: new THREE.MeshLambertMaterial({ color: 0xc0392b, emissive: 0x6a1010 }),
   relicGlow: new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.35, depthWrite: false }),
   relicFlag: new THREE.MeshLambertMaterial({ color: 0xf5cb4c, emissive: 0x7a5508, flatShading: true }),
   relicBeaconGlow: new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.42, depthWrite: false }),
-  skin: lambert(0xf0c9a0),
-  tunic: lambert(0xc9a06a),
-  tool: lambert(PALETTE.woodDark),
-  metal: lambert(0x9da3a8),
-  straw: lambert(0xd9c27a),
-  post: lambert(PALETTE.woodDark),
-  horse: lambert(0x8a5a3a),
-  horseDark: lambert(0x4a3424),
-  horseGrey: lambert(0xb9b2a6),
-  mane: lambert(0x3b2a1e),
-  leather: lambert(0x7a5634),
-  arrow: lambert(0x5a4632),
-  rockShot: lambert(0x8f8a80),
-  wheel: lambert(0x4a3b2c),
-  wool: lambert(0xf1ece0),
-  sheepFace: lambert(0x3a332c),
-  deer: lambert(0xa8703f),
-  deerLight: lambert(0xe8d3b0),
-  antler: lambert(0xd9c9a5),
-  boar: lambert(0x4a3b33),
-  boarDark: lambert(0x2c231e),
-  tusk: lambert(0xf3efe2),
-  hoof: lambert(0x2a2420),
-  team: TEAM_COLORS.map((c) => lambert(c)),
   ring: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }),
   /** Fienden man granskar. */
   inspectRing: new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: 0.85, depthWrite: false }),
@@ -251,29 +68,15 @@ const MAT = {
   ghostOk: new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.45, depthWrite: false }),
   ghostBad: new THREE.MeshBasicMaterial({ color: 0xff6a5a, transparent: true, opacity: 0.45, depthWrite: false }),
   scaffold: lambert(0xe3c99a),
-  carry: {
-    food: lambert(RESOURCES.food.color),
-    wood: lambert(PALETTE.treeTrunk),
-    gold: lambert(RESOURCES.gold.color),
-    stone: lambert(RESOURCES.stone.color),
-  } as Record<ResourceKind, THREE.Material>,
 };
 
 interface UnitObj {
   root: THREE.Group;
   body: THREE.Group;
-  /** Hästens ben (galopp). */
-  legs: THREE.Object3D[];
   ring: THREE.Mesh;
   bar: HealthBar;
-  carry?: THREE.Mesh;
-  /** Ryttare med den nya hästen (skelett och riktiga gångarter). Sköter sin egen riktning och animation. */
-  horseman?: Horseman;
-  /** Munk: reliken den bär (syns bara då). */
-  relic?: THREE.Group;
-  /** Katapult: kastarmen (svänger när den skjuter) och stenen i skopan. */
-  arm?: THREE.Object3D;
-  armStone?: THREE.Object3D;
+  /** Modellen: sköter sin egen riktning och animation (se figures/). */
+  figure: Figure;
   /** Ägaren, typen och kadaver-läget objektet skapades för (fåret byter färg, djuret faller, enheten uppgraderas). */
   owner: number;
   kind: UnitKind;
@@ -304,6 +107,11 @@ interface BuildingObj {
   /** Kloster: guldvimpel och sken på klocktornet (syns bara när minst en relik finns i klostret). */
   relicIndicator?: THREE.Group;
 }
+
+/** Kamerans synfält (för att hoppa över enheter utanför bild), med plats för långa vapen och skuggor. */
+const VIEW = new THREE.Frustum();
+const VIEW_MATRIX = new THREE.Matrix4();
+const VIEW_SPHERE = new THREE.Sphere(new THREE.Vector3(), 1.6);
 
 class HealthBar {
   readonly group = new THREE.Group();
@@ -357,7 +165,53 @@ export class UnitsView {
 
   private dropUnit(o: UnitObj): void {
     this.root.remove(o.root);
-    o.horseman?.dispose();
+    o.figure.dispose();
+  }
+
+  /** Ger modellen det den behöver veta den här bildrutan: läge, lutning, anfall, jobb och last. */
+  private animate(u: Unit, o: UnitObj, x: number, z: number, time: number, relic: boolean): void {
+    const map = this.world.map;
+    // Markens lutning mäts en halv hästlängd fram och bak.
+    const fx = Math.sin(u.facing) * 0.28;
+    const fz = Math.cos(u.facing) * 0.28;
+    const slope = Math.atan2(heightAt(map, x + fx, z + fz) - heightAt(map, x - fx, z - fz), 0.56);
+    const { job, working, fighting } = this.activity(u);
+    const def = UNIT_TYPES[u.kind];
+    o.figure.update({
+      x, z, facing: u.facing, time, slope,
+      sinceAttack: Math.max(0, time - u.lastAttackAt), strike: this.world.meleeTuning.strikeDelay,
+      cooldown: u.cooldown, cooldownTotal: def.cooldown, fighting,
+      sinceHit: Math.max(0, time - u.lastHitAt),
+      job, working, sinceWork: Math.max(0, time - u.lastWorkAt),
+      carry: u.carry > 0.5 ? Math.min(1, u.carry / CARRY_CAPACITY) : 0, carryKind: u.carryKind,
+      relic,
+    });
+  }
+
+  /** Vad enheten gör just nu: jobbet (verktyget), om den arbetar på plats, och om den slåss. */
+  private activity(u: Unit): { job: Job; working: boolean; fighting: boolean } {
+    const o = u.order;
+    if (o.type === 'attack') return { job: u.kind === 'villager' ? 'axe' : null, working: false, fighting: true };
+    if (u.kind !== 'villager') return { job: null, working: false, fighting: false };
+    switch (o.type) {
+      case 'build':
+        return { job: 'hammer', working: u.isBuilding, fighting: false };
+      case 'farm':
+        return { job: o.phase === 'return' ? null : 'hoe', working: o.phase === 'work', fighting: false };
+      case 'gather': {
+        const n = this.world.nodes[o.nodeId];
+        const job: Job = !n || o.phase === 'return' ? null : n.kind === 'tree' ? (n.felled ? 'chop' : 'axe') : n.kind === 'berries' ? 'forage' : 'pick';
+        return { job, working: o.phase === 'work', fighting: false };
+      }
+      case 'hunt': {
+        const t = this.world.unitById(o.targetId);
+        if (o.phase === 'return' || !t) return { job: null, working: false, fighting: false };
+        if (t.carcass) return { job: 'knife', working: o.phase === 'work', fighting: false };
+        return { job: t.kind === 'sheep' ? 'knife' : 'javelin', working: false, fighting: true };
+      }
+      default:
+        return { job: null, working: false, fighting: false };
+    }
   }
 
   sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuildings: readonly number[] = [], inspected: number | null = null): void {
@@ -368,6 +222,11 @@ export class UnitsView {
     const alive = new Set<number>();
     const carriers = new Set<number>();
     for (const r of this.world.relics) if (r.carrier !== null) carriers.add(r.carrier);
+    // Bara enheter i (eller strax utanför) bild animeras och ritas.
+    camera.updateMatrixWorld();
+    VIEW.setFromProjectionMatrix(VIEW_MATRIX.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // Tiden mellan tickarna, så att animationen går mjukt och inte i 20 steg per sekund.
+    const smoothTime = time - (1 - alpha) * TICK_SECONDS;
     for (const u of this.world.units) {
       alive.add(u.id);
       let o = this.units.get(u.id);
@@ -385,14 +244,24 @@ export class UnitsView {
       // Utforskade vildsvin och hjortar (och deras kadaver) syns genom dimman (som i AoE2).
       const inSight = u.owner === PLAYER || !this.sees || this.sees(u.x, u.z);
       o.root.visible = u.garrisonedIn === null && (inSight || this.world.canSeeUnit(PLAYER, u));
-      if (!o.root.visible) continue;
+      if (!o.root.visible) {
+        o.figure.sleep();
+        continue;
+      }
       const x = u.px + (u.x - u.px) * alpha;
       const z = u.pz + (u.z - u.pz) * alpha;
       const y = heightAt(map, x, z);
       o.root.position.set(x, y, z);
-      o.body.rotation.y = o.horseman ? 0 : u.facing;
+      VIEW_SPHERE.center.set(x, y + 0.5, z);
+      const inView = VIEW.intersectsSphere(VIEW_SPHERE);
+      if (inView !== (o.figure.root.parent !== null)) {
+        if (inView) o.body.add(o.figure.root);
+        else o.body.remove(o.figure.root);
+      }
+      if (inView) this.animate(u, o, x, z, smoothTime, carriers.has(u.id));
+      else o.figure.sleep();
       if (u.carcass) {
-        // Kadaver: ligger på sidan, ingen hälsostapel. Krymper lite när maten tar slut.
+        // Kadaver: ingen hälsostapel. Krymper lite när maten tar slut.
         const left = Math.max(0, u.food) / (UNIT_TYPES[u.kind].food ?? 100);
         o.body.scale.setScalar(0.75 + 0.25 * left);
         const selected = selection.has(u.id);
@@ -400,53 +269,6 @@ export class UnitsView {
         o.ring.material = selected ? MAT.ring : MAT.hoverRing;
         o.bar.group.visible = false;
         continue;
-      }
-
-      // Små animationer: utfall vid slag, studs vid träff, gung vid bygge.
-      // Hugg vid insamling animeras som ett utfall.
-      const sinceAttack = Math.min(time - u.lastAttackAt, time - u.lastWorkAt);
-      // Skyttar rycker bakåt när de skjuter, övriga gör ett utfall.
-      const lungeDir = UNIT_TYPES[u.kind].projectileSpeed ? -0.5 : 1;
-      // Närstrid: utfallet når längst fram när skadan landar (slagets längd), sedan tillbaka.
-      const lungeT = lungeDir > 0 ? Math.max(0.25, this.world.meleeTuning.strikeDelay * 2) : 0.25;
-      const lunge = sinceAttack < lungeT ? Math.sin((sinceAttack / lungeT) * Math.PI) * 0.12 * lungeDir : 0;
-      if (o.legs.length) {
-        // Hästen galopperar när den rör sig.
-        const moving = Math.hypot(u.x - u.px, u.z - u.pz) > 1e-3;
-        o.legs.forEach((leg, i) => (leg.rotation.x = moving ? Math.sin(time * 14 + (i % 2 === 0 ? 0 : Math.PI) + (i < 2 ? 0 : 0.8)) * 0.5 : 0));
-      }
-      o.body.position.set(Math.sin(u.facing) * lunge, u.isBuilding ? Math.abs(Math.sin(time * 9)) * 0.05 : 0, Math.cos(u.facing) * lunge);
-      const sinceHit = time - u.lastHitAt;
-      const squash = sinceHit < 0.15 ? 1 - Math.sin((sinceHit / 0.15) * Math.PI) * 0.15 : 1;
-      o.body.scale.set(1, squash, 1);
-
-      if (o.horseman) {
-        // Markens lutning mäts en halv hästlängd fram och bak.
-        const fx = Math.sin(u.facing) * 0.28;
-        const fz = Math.cos(u.facing) * 0.28;
-        const slope = Math.atan2(heightAt(map, x + fx, z + fz) - heightAt(map, x - fx, z - fz), 0.56);
-        // Tiden mellan tickarna, så att animationen går mjukt och inte i 20 steg per sekund.
-        const smoothTime = time - (1 - alpha) * TICK_SECONDS;
-        o.horseman.update({ x, z, facing: u.facing, time: smoothTime, sinceAttack: smoothTime - u.lastAttackAt, strike: this.world.meleeTuning.strikeDelay, slope });
-      }
-      if (o.relic) o.relic.visible = carriers.has(u.id);
-      if (o.arm) {
-        // Katapulten: armen slår upp mot stoppbommen när den skjuter, står kvar en stund och vevas sedan tillbaka.
-        const t = time - u.lastAttackAt;
-        const reload = UNIT_TYPES[u.kind].cooldown * 0.8;
-        let a = MANGONEL_ARM_REST;
-        if (t < 0.15) a = MANGONEL_ARM_REST + (MANGONEL_ARM_FIRED - MANGONEL_ARM_REST) * Math.sin((t / 0.15) * (Math.PI / 2));
-        else if (t < 0.6) a = MANGONEL_ARM_FIRED;
-        else if (t < reload) a = MANGONEL_ARM_FIRED + (MANGONEL_ARM_REST - MANGONEL_ARM_FIRED) * ((t - 0.6) / (reload - 0.6));
-        o.arm.rotation.x = a;
-        if (o.armStone) o.armStone.visible = t >= reload || t < 0.05;
-      }
-      if (o.carry) {
-        o.carry.visible = u.carry > 0.5 && u.carryKind !== null;
-        if (o.carry.visible) {
-          o.carry.material = MAT.carry[u.carryKind!];
-          o.carry.scale.setScalar(0.55 + 0.45 * (u.carry / CARRY_CAPACITY));
-        }
       }
 
       const selected = selection.has(u.id);
@@ -593,7 +415,8 @@ export class UnitsView {
     // --- Pilar i luften: båge från skytten till målet ---
     const projs = this.world.projectiles;
     while (this.arrowMeshes.length < projs.length) {
-      const m = new THREE.Mesh(GEO.arrow, MAT.arrow);
+      const m = new THREE.Mesh(MISSILES.arrow, FIGURE_MATERIAL);
+      m.castShadow = true;
       this.arrowMeshes.push(m);
       this.root.add(m);
     }
@@ -605,15 +428,13 @@ export class UnitsView {
       if (!p || !m.visible) return;
       if (p.mode === 'bolt') {
         // Ballistans bult: nästan rak bana i axelhöjd.
-        m.geometry = GEO.bolt;
-        m.material = MAT.arrow;
+        m.geometry = MISSILES.bolt;
         m.position.set(x, heightAt(map, x, z) + 0.5, z);
         m.rotation.set(0, Math.atan2(p.dx ?? 0, p.dz ?? 1), 0);
         return;
       }
       const ground = p.mode === 'ground';
-      m.geometry = ground ? GEO.rock : p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? GEO.javelin : GEO.arrow;
-      m.material = ground ? MAT.rockShot : MAT.arrow;
+      m.geometry = ground ? MISSILES.stone : p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? MISSILES.javelin : MISSILES.arrow;
       const t = ground ? { x: p.tx ?? x, z: p.tz ?? z } : this.world.unitById(p.targetId);
       const done = Math.hypot(x - p.fromX, z - p.fromZ);
       const left = t ? Math.hypot(t.x - x, t.z - z) : 0;
@@ -790,351 +611,35 @@ export class UnitsView {
 
 /** Hälsostapelns höjd per enhetstyp. */
 const BAR_Y: Record<UnitKind, number> = {
-  villager: 0.9, swordsman: 1.15, spearman: 1.5, archer: 1.05, skirmisher: 1.05, scout: 1.3, knight: 1.5, dummy: 1.05,
-  longswordsman: 1.2, pikeman: 1.85, crossbowman: 1.05, eliteSkirmisher: 1.05, lightCavalry: 1.35, monk: 1.0,
-  mangonel: 1.05, scorpion: 0.95,
-  sheep: 0.7, deer: 1.15, boar: 0.85,
+  villager: 0.92, swordsman: 0.98, spearman: 0.98, archer: 0.96, skirmisher: 0.96, scout: 1.3, knight: 1.45, dummy: 0.95,
+  longswordsman: 1.05, pikeman: 1.05, crossbowman: 0.96, eliteSkirmisher: 1.0, lightCavalry: 1.35, monk: 0.95,
+  mangonel: 1.2, scorpion: 1.0,
+  sheep: 0.65, deer: 1.12, boar: 0.78,
 };
-
-// ---------- Belägringsvapen ----------
-// Modellerna byggs en gång per sort (sammanslagen geometri per material). 'team' = ägarens lagfärg.
-
-type SiegeMat = THREE.Material | 'team';
-const MANGONEL_ARM_REST = 0.32;
-const MANGONEL_ARM_FIRED = 1.75;
-
-/** Slår ihop delarna per material. */
-function mergeByMat(parts: [THREE.BufferGeometry, SiegeMat][]): [THREE.BufferGeometry, SiegeMat][] {
-  const by = new Map<SiegeMat, THREE.BufferGeometry[]>();
-  for (const [g, m] of parts) {
-    if (!by.has(m)) by.set(m, []);
-    by.get(m)!.push(g.index ? g.toNonIndexed() : g);
-  }
-  return [...by].map(([m, gs]) => [mergeGeometries(gs), m]);
-}
-
-const wheelGeo = (r: number, w: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(r, r, w, 10).rotateZ(Math.PI / 2).translate(x, y, z);
-
-/**
- * Katapult: hjulförsedd ram, två stolpar med en stoppbom (vaddering i lagfärg), torsionsknippe av rep.
- * Kastarmen med skopa och sten är en egen grupp (MANGONEL_ARM) som svänger när den skjuter.
- */
-function buildMangonelParts(): [THREE.BufferGeometry, SiegeMat][] {
-  const p: [THREE.BufferGeometry, SiegeMat][] = [];
-  for (const x of [-0.24, 0.24]) p.push([new THREE.BoxGeometry(0.08, 0.09, 0.9).translate(x, 0.2, 0), MAT.tool]);
-  for (const z of [-0.38, 0.38, 0]) p.push([new THREE.BoxGeometry(0.56, 0.07, 0.08).translate(0, 0.22, z), MAT.tool]);
-  for (const [x, z] of [[-0.31, -0.28], [0.31, -0.28], [-0.31, 0.3], [0.31, 0.3]]) {
-    p.push([wheelGeo(0.14, 0.05, x, 0.14, z), MAT.wheel]);
-    p.push([wheelGeo(0.04, 0.07, x, 0.14, z), MAT.metal]);
-  }
-  // Stolpar och stoppbom framtill; vadderingen i lagfärg.
-  for (const x of [-0.19, 0.19]) {
-    p.push([new THREE.BoxGeometry(0.07, 0.48, 0.07).translate(x, 0.48, 0.16), MAT.tool]);
-    p.push([new THREE.BoxGeometry(0.05, 0.42, 0.05).rotateX(0.55).translate(x, 0.42, 0.32), MAT.tool]); // stötta
-  }
-  p.push([new THREE.BoxGeometry(0.46, 0.07, 0.08).translate(0, 0.72, 0.16), MAT.tool]);
-  p.push([new THREE.BoxGeometry(0.22, 0.1, 0.12).translate(0, 0.72, 0.13), 'team']);
-  // Torsionsknippet (rep) som armen sitter i.
-  p.push([new THREE.CylinderGeometry(0.075, 0.075, 0.42, 8).rotateZ(Math.PI / 2).translate(0, 0.3, -0.02), MAT.straw]);
-  // Sidobräder i lagfärg.
-  for (const x of [-0.29, 0.29]) p.push([new THREE.BoxGeometry(0.02, 0.08, 0.5).translate(x, 0.26, 0), 'team']);
-  return mergeByMat(p);
-}
-
-/** Kastarmen (i vila bakåt, mot −z) med skopa i änden. Stenen läggs till separat. */
-const MANGONEL_ARM: [THREE.BufferGeometry, THREE.Material][] = [
-  [mergeGeometries([
-    new THREE.BoxGeometry(0.07, 0.07, 0.62).translate(0, 0, -0.3),
-  ]), MAT.tool],
-  [new THREE.CylinderGeometry(0.1, 0.06, 0.07, 8).translate(0, 0.04, -0.6), MAT.wheel],
-];
-
-/**
- * Ballista: kärra på två hjul med en sköld i lagfärg framtill, och på en svängtapp en stor armborst:
- * lång stock, två bågarmar ur torsionsramar, sträng och en laddad bult.
- */
-function buildScorpionParts(): [THREE.BufferGeometry, SiegeMat][] {
-  const p: [THREE.BufferGeometry, SiegeMat][] = [];
-  p.push([new THREE.BoxGeometry(0.46, 0.07, 0.62).translate(0, 0.22, -0.04), MAT.tool]);
-  for (const x of [-0.3, 0.3]) {
-    p.push([wheelGeo(0.17, 0.05, x, 0.17, -0.06), MAT.wheel]);
-    p.push([wheelGeo(0.045, 0.08, x, 0.17, -0.06), MAT.metal]);
-  }
-  p.push([new THREE.BoxGeometry(0.05, 0.05, 0.4).rotateX(-0.35).translate(0, 0.14, -0.48), MAT.tool]); // dragstång bak
-  p.push([new THREE.BoxGeometry(0.48, 0.22, 0.04).translate(0, 0.33, 0.28), 'team']); // sköld
-  p.push([new THREE.BoxGeometry(0.5, 0.04, 0.05).translate(0, 0.45, 0.28), MAT.tool]);
-  p.push([new THREE.CylinderGeometry(0.05, 0.07, 0.24, 6).translate(0, 0.37, -0.02), MAT.tool]); // svängtapp
-  // Stocken och torsionsramarna.
-  p.push([new THREE.BoxGeometry(0.09, 0.07, 0.82).translate(0, 0.53, 0.02), MAT.tool]);
-  for (const x of [-0.09, 0.09]) p.push([new THREE.BoxGeometry(0.07, 0.2, 0.09).translate(x, 0.55, 0.3), MAT.metal]);
-  // Bågarmarna svept bakåt, och strängen från spetsarna till låset.
-  for (const sx of [-1, 1]) {
-    p.push([new THREE.BoxGeometry(0.3, 0.04, 0.04).rotateY(sx * 0.45).translate(sx * 0.25, 0.56, 0.25), MAT.tool]);
-    p.push([new THREE.CylinderGeometry(0.006, 0.006, 0.42, 3).rotateZ(Math.PI / 2).rotateY(sx * -0.62).translate(sx * 0.19, 0.57, 0.06), MAT.straw]);
-  }
-  // Laddad bult med spets.
-  p.push([new THREE.CylinderGeometry(0.018, 0.018, 0.62, 4).rotateX(Math.PI / 2).translate(0, 0.59, 0.14), MAT.arrow]);
-  p.push([new THREE.ConeGeometry(0.04, 0.1, 4).rotateX(Math.PI / 2).translate(0, 0.59, 0.49), MAT.metal]);
-  // Liten vimpel i lagfärg på en stång vid skölden.
-  p.push([new THREE.CylinderGeometry(0.012, 0.012, 0.45, 4).translate(0.22, 0.6, 0.27), MAT.tool]);
-  p.push([new THREE.BoxGeometry(0.02, 0.1, 0.16).translate(0.22, 0.76, 0.19), 'team']);
-  return mergeByMat(p);
-}
-
-const SIEGE_PARTS = new Map<UnitKind, [THREE.BufferGeometry, SiegeMat][]>();
-function siegeParts(kind: 'mangonel' | 'scorpion'): [THREE.BufferGeometry, SiegeMat][] {
-  let parts = SIEGE_PARTS.get(kind);
-  if (!parts) {
-    parts = kind === 'mangonel' ? buildMangonelParts() : buildScorpionParts();
-    SIEGE_PARTS.set(kind, parts);
-  }
-  return parts;
-}
 
 function createUnit(kind: UnitKind, owner: number, carcass = false, id = 0): UnitObj {
   const root = new THREE.Group();
   const body = new THREE.Group();
-  const team = MAT.team[owner] ?? MAT.team[0];
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.castShadow = true;
-    body.add(m);
-  };
-  const addLegs = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, zf: number, zb: number) => {
-    for (const [lx, lz] of [[-x, zf], [x, zf], [-x, zb], [x, zb]]) {
-      const leg = new THREE.Mesh(geo, mat);
-      leg.position.set(lx, 0, lz);
-      leg.castShadow = true;
-      leg.userData.leg = !carcass;
-      body.add(leg);
-    }
-  };
-  if (kind === 'sheep') {
-    add(GEO.wool, MAT.wool);
-    add(GEO.woolTop, MAT.wool);
-    add(GEO.sheepHead, MAT.sheepFace);
-    add(GEO.sheepEar, MAT.sheepFace);
-    if (owner >= 0) add(GEO.collar, team);
-    addLegs(GEO.sheepLeg, MAT.sheepFace, 0.09, 0.14, -0.16);
-  } else if (kind === 'deer') {
-    add(GEO.deerBody, MAT.deer);
-    add(GEO.deerBelly, MAT.deerLight);
-    add(GEO.deerNeck, MAT.deer);
-    add(GEO.deerHead, MAT.deer);
-    add(GEO.antlers, MAT.antler);
-    add(GEO.deerTail, MAT.deerLight);
-    addLegs(GEO.deerLeg, MAT.deer, 0.07, 0.19, -0.19);
-  } else if (kind === 'boar') {
-    add(GEO.boarBody, MAT.boar);
-    add(GEO.boarHump, MAT.boar);
-    add(GEO.boarHead, MAT.boarDark);
-    add(GEO.boarSnout, MAT.boarDark);
-    add(GEO.tusks, MAT.tusk);
-    add(GEO.bristle, MAT.boarDark);
-    addLegs(GEO.boarLeg, MAT.hoof, 0.1, 0.18, -0.2);
-  }
-  if (kind === 'villager') {
-    add(GEO.vBody, MAT.tunic);
-    add(GEO.vHead, MAT.skin);
-    add(GEO.vHat, team);
-    add(GEO.vTool, MAT.tool);
-  } else if (kind === 'swordsman') {
-    add(GEO.sBody, team);
-    add(GEO.sHead, MAT.skin);
-    add(GEO.sHelm, MAT.metal);
-    add(GEO.blade, MAT.metal);
-    add(GEO.guard, MAT.tool);
-    add(GEO.roundShield, team);
-    add(GEO.boss, MAT.metal);
-  } else if (kind === 'spearman') {
-    add(GEO.sBody, team);
-    add(GEO.sHead, MAT.skin);
-    add(GEO.kettle, MAT.metal);
-    add(GEO.pike, MAT.tool);
-    add(GEO.pikeTip, MAT.metal);
-    add(GEO.kiteShield, team);
-  } else if (kind === 'archer') {
-    add(GEO.aBody, team);
-    add(GEO.sHead, MAT.skin);
-    add(GEO.hood, MAT.tunic);
-    add(GEO.bow, MAT.tool);
-    add(GEO.bowString, MAT.straw);
-    add(GEO.quiver, MAT.leather);
-    add(GEO.quiverArrows, MAT.straw);
-  } else if (kind === 'skirmisher') {
-    add(GEO.aBody, team);
-    add(GEO.sHead, MAT.skin);
-    add(GEO.cap, MAT.leather);
-    add(GEO.javelinHand, MAT.tool);
-    add(GEO.javelinBack, MAT.tool);
-    add(GEO.javelinBack.clone().translate(0.07, 0, 0), MAT.tool);
-    add(GEO.buckler, MAT.straw);
-  } else if (kind === 'longswordsman') {
-    add(GEO.sBody, team);
-    add(GEO.mailSkirt, MAT.metal);
-    add(GEO.pauldrons, MAT.metal);
-    add(GEO.sHead, MAT.skin);
-    add(GEO.nasalHelm, MAT.metal);
-    add(GEO.longBlade, MAT.metal);
-    add(GEO.longGuard, MAT.metal);
-    add(GEO.pommel, MAT.metal);
-    add(GEO.heaterShield, team);
-    add(GEO.shieldBand, MAT.metal);
-    // Lite större än svärdsmannen.
-    for (const c of body.children) {
-      c.scale.multiplyScalar(1.08);
-      c.position.multiplyScalar(1.08);
-    }
-  } else if (kind === 'pikeman') {
-    add(GEO.sBody, team);
-    add(GEO.cuirass, MAT.metal);
-    add(GEO.sHead, MAT.skin);
-    add(GEO.morion, MAT.metal);
-    add(GEO.longPike, MAT.tool);
-    add(GEO.longPikeTip, MAT.metal);
-    add(GEO.pikePennant, team);
-  } else if (kind === 'crossbowman') {
-    add(GEO.aBody, team);
-    add(GEO.pauldrons, MAT.leather);
-    add(GEO.sHead, MAT.skin);
-    add(GEO.sallet, MAT.metal);
-    add(GEO.xbowStock, MAT.tool);
-    add(GEO.xbowProd, MAT.metal);
-    add(GEO.boltCase, MAT.leather);
-  } else if (kind === 'eliteSkirmisher') {
-    add(GEO.aBody, team);
-    add(GEO.pauldrons, MAT.leather);
-    add(GEO.sHead, MAT.skin);
-    add(GEO.eliteCap, MAT.metal);
-    add(GEO.javelinHand, MAT.tool);
-    add(GEO.javelinBack, MAT.tool);
-    add(GEO.javelinBack.clone().translate(0.07, 0, 0), MAT.tool);
-    add(GEO.javelinBack.clone().translate(-0.07, 0, 0), MAT.tool);
-    add(GEO.bigBuckler, MAT.straw);
-    add(GEO.bucklerRim, team);
-  } else if (kind === 'knight' || kind === 'lightCavalry') {
-    const horse = kind === 'knight' ? MAT.horseDark : MAT.horseGrey;
-    add(GEO.horseBody, horse);
-    add(GEO.horseNeck, horse);
-    add(GEO.horseHead, horse);
-    add(GEO.horseTail, MAT.mane);
-    for (const [x, z] of [[-0.09, 0.24], [0.09, 0.24], [-0.09, -0.24], [0.09, -0.24]]) {
-      const leg = new THREE.Mesh(GEO.horseLeg, horse);
-      leg.position.set(x, 0, z);
-      leg.castShadow = true;
-      leg.userData.leg = true;
-      body.add(leg);
-    }
-  }
-  if (kind === 'knight') {
-    // Pansarryttare: täcke i lagfärg över hästen, ryttare i plåt med tunnhjälm, plym, lång lans och sköld.
-    add(GEO.caparison, team);
-    add(GEO.chanfron, MAT.metal);
-    add(GEO.kRider, MAT.metal);
-    add(GEO.kTabard, team);
-    add(GEO.riderHead, MAT.skin);
-    add(GEO.greatHelm, MAT.metal);
-    add(GEO.plume, team);
-    add(GEO.kLance, MAT.tool);
-    add(GEO.kLanceTip, MAT.metal);
-    add(GEO.kShield, team);
-    // Lite större än spejaren (kroppens skala används av animationerna, så delarna skalas var för sig).
-    for (const c of body.children) {
-      c.scale.multiplyScalar(1.12);
-      c.position.multiplyScalar(1.12);
-    }
-  } else if (kind === 'lightCavalry') {
-    add(GEO.saddleCloth, team);
-    add(GEO.rider, MAT.metal);
-    add(GEO.cape, team);
-    add(GEO.riderHead, MAT.skin);
-    add(GEO.spikeHelm, MAT.metal);
-    add(GEO.lcLance, MAT.tool);
-    add(GEO.pennant, team);
-    for (const c of body.children) {
-      c.scale.multiplyScalar(1.05);
-      c.position.multiplyScalar(1.05);
-    }
-  } else if (kind === 'monk') {
-    add(GEO.robe, MAT.robe);
-    add(GEO.cowl, MAT.robe);
-    add(GEO.monkHead, MAT.skin);
-    add(GEO.tonsure, MAT.robeDark);
-    add(GEO.rope, team);
-    add(GEO.ropeEnd, team);
-    add(GEO.staff, MAT.tool);
-    add(GEO.staffTop, MAT.tool);
-  } else if (kind === 'mangonel' || kind === 'scorpion') {
-    for (const [geo, m] of siegeParts(kind)) add(geo, m === 'team' ? team : m);
-  } else if (kind === 'dummy') {
-    add(GEO.dPost, MAT.post);
-    add(GEO.dBody, MAT.straw);
-    add(GEO.dHead, MAT.straw);
-    add(GEO.dArm, MAT.post);
-    add(GEO.dBand, team);
-  }
-  let carry: THREE.Mesh | undefined;
-  if (kind === 'villager') {
-    carry = new THREE.Mesh(GEO.carry, MAT.carry.wood);
-    carry.castShadow = true;
-    carry.visible = false;
-    body.add(carry);
-  }
-  let horseman: Horseman | undefined;
-  if (kind === 'scout') {
-    // Stilprovet för de nya, mer verklighetstrogna modellerna (se horse.ts).
-    horseman = new Horseman(owner, new THREE.Color(TEAM_COLORS[owner] ?? TEAM_COLORS[0]), id);
-    body.add(horseman.root);
-  }
-  let arm: THREE.Object3D | undefined;
-  let armStone: THREE.Object3D | undefined;
-  if (kind === 'mangonel') {
-    // Kastarmen sitter på en axel i torsionsknippet och ligger bakåt i vila (mot −z).
-    arm = new THREE.Group();
-    arm.position.set(0, 0.3, -0.02);
-    arm.rotation.x = MANGONEL_ARM_REST;
-    for (const [geo, m] of MANGONEL_ARM) {
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.castShadow = true;
-      arm.add(mesh);
-    }
-    armStone = new THREE.Mesh(GEO.rock, MAT.rockShot);
-    armStone.position.set(0, 0.09, -0.6);
-    armStone.scale.setScalar(0.8);
-    arm.add(armStone);
-    body.add(arm);
-  }
-  let relic: THREE.Group | undefined;
+  root.add(body);
+  let relic: THREE.Group | null = null;
   if (kind === 'monk') {
     // Reliken bärs framför bröstet.
     relic = createRelicModel(false);
     relic.scale.setScalar(0.9);
-    relic.position.set(0, 0.4, 0.24);
     relic.visible = false;
-    body.add(relic);
   }
-  root.add(body);
+  // Djur utan ägare har ingen lagfärg.
+  const wild = owner < 0 && isAnimal(kind);
+  const figure = createFigure(kind, owner, wild ? undefined : TEAM_COLORS[owner] ?? TEAM_COLORS[0], id, carcass, relic);
   const ring = new THREE.Mesh(GEO.ring, MAT.ring);
   ring.position.y = 0.03;
   ring.renderOrder = 2;
   root.add(ring);
   const bar = new HealthBar();
   bar.group.position.y = BAR_Y[kind];
+  bar.group.visible = false;
   root.add(bar.group);
-  const legs: THREE.Object3D[] = [];
-  body.traverse((c) => {
-    if (c.userData.leg) legs.push(c);
-  });
-  if (carcass) {
-    // Dött djur: på sidan, en bit upp så att det inte sjunker ner i marken.
-    const lie = new THREE.Group();
-    lie.rotation.z = Math.PI / 2;
-    lie.position.y = 0.14;
-    for (const c of [...body.children]) lie.add(c);
-    body.add(lie);
-    bar.group.visible = false;
-  }
-  return { root, body, ring, bar, carry, horseman, relic, arm, armStone, legs, owner, kind, carcass };
+  return { root, body, ring, bar, figure, owner, kind, carcass };
 }
 
 /** Reliken: gyllene skrin, med ett pulserande sken på marken när den ligger ute (glow). */
@@ -2316,15 +1821,7 @@ function buildStable(k: Kit, team: number, age: Age): void {
   horse.position.set(0.92, 0.02, 0.15);
   horse.rotation.y = -Math.PI / 2 - 0.35; // från sidan mot kameran, nosen mot ladan
   horse.scale.setScalar(1.1);
-  for (const geo of [GEO.horseBody, GEO.horseNeck, GEO.horseHead]) horse.add(new THREE.Mesh(geo, MAT.horse));
-  horse.add(new THREE.Mesh(GEO.horseTail, MAT.mane));
-  for (const [x, z] of [[-0.09, 0.24], [0.09, 0.24], [-0.09, -0.24], [0.09, -0.24]]) {
-    const leg = new THREE.Mesh(GEO.horseLeg, MAT.horse);
-    leg.position.set(x, 0, z);
-    horse.add(leg);
-  }
-  horse.add(new THREE.Mesh(GEO.saddle, mat(team)));
-  horse.traverse((c) => (c.castShadow = true));
+  horse.add(standingHorse(team));
   k.g.add(horse);
   // Vattentråg i hagen, höbalar vid ladan, sadel på staketet.
   k.box(0.5, 0.16, 0.2, C.woodDark, 0.95, y - 0.08, -0.95, 'roof');
@@ -2366,11 +1863,7 @@ function buildSiegeWorkshop(k: Kit, team: number, age: Age): void {
   wip.position.set(hx + 0.1, y - 0.05, hz + 0.05);
   wip.rotation.y = 0.5;
   wip.scale.setScalar(1.35);
-  for (const [geo, m] of siegeParts('mangonel')) {
-    const mesh = new THREE.Mesh(geo, m === 'team' ? mat(team) : m);
-    mesh.castShadow = true;
-    wip.add(mesh);
-  }
+  wip.add(standingMachine('mangonel', team, ['arm', 'stone', 'pole', 'flag', 'w3']));
   k.g.add(wip);
   // Trampkran till höger: ett stort hjul (mot kameran) mellan två bockar, en hög mast och en bom med en sten i repet.
   const cx = 1.25;
@@ -2406,11 +1899,7 @@ function buildSiegeWorkshop(k: Kit, team: number, age: Age): void {
   bal.position.set(1.05, y - 0.05, 1.0);
   bal.rotation.y = -0.5;
   bal.scale.setScalar(1.3);
-  for (const [geo, m] of siegeParts('scorpion')) {
-    const mesh = new THREE.Mesh(geo, m === 'team' ? mat(team) : m);
-    mesh.castShadow = true;
-    bal.add(mesh);
-  }
+  bal.add(standingMachine('scorpion', team, []));
   k.g.add(bal);
   for (const [lx, ly, lz] of [[-1.15, 0, 1.0], [-1.15, 0, 1.2], [-1.15, 0, 1.4], [-1.15, 0.16, 1.1], [-1.15, 0.16, 1.3]]) {
     k.log(0.9, 0.08, C.trunk, lx, y + ly - 0.04, lz, 'roof');

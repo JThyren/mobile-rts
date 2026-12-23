@@ -1,0 +1,325 @@
+// Belägringsvapen och träningsdockan. Måtten är i meter, som för människorna.
+//
+// Hjulen rullar med sträckan. Katapultens arm slår upp mot den vadderade bommen och vevas ner igen,
+// ballistans bågarmar och sträng dras bakåt när den laddas.
+
+import * as THREE from 'three';
+import type { UnitKind } from '../../sim/defs';
+import { FIGURE_MATERIAL, Mover, Rig, boneIndex, type BoneDef, type Figure, type FigureInput } from './figure';
+import { COLOR, at, ell, teamColors, type TeamColors } from './gear';
+import { Mesher, lerp, mix, smooth, type V3, type Weights } from './mesher';
+
+/** Spelenheter per meter. */
+const MACHINE_SCALE = 0.41;
+
+export type MachineKind = Extract<UnitKind, 'mangonel' | 'scorpion' | 'dummy'>;
+
+const c = (hex: number): THREE.Color => new THREE.Color(hex);
+const OAK = c(0x8a6540);
+const OAK_DARK = c(0x64472c);
+const ROPE = c(0xc9b184);
+
+/** Ekerhjul med järnskodd ring och nav, på båda sidor om axeln (benet = hjulets mitt). */
+function wheel(m: Mesher, bone: string, p: V3, r: number, w: number): void {
+  const n = 12;
+  at(m, p, () => {
+    const len = 2 * r * Math.sin(Math.PI / n) * 1.06;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      m.box([0, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9], [w, r * 0.2, len * 0.93], OAK, bone, [a, 0, 0]);
+      m.box([0, Math.cos(a) * r * 1.0, Math.sin(a) * r * 1.0], [w * 0.8, r * 0.05, len], COLOR.iron, bone, [a, 0, 0]);
+      if (i % 2 === 0) m.box([0, Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45], [w * 0.45, r * 0.8, r * 0.1], OAK_DARK, bone, [a, 0, 0]);
+    }
+    m.limb([[-w * 0.95, 0, 0, r * 0.12], [-w * 0.9, 0, 0, r * 0.18], [w * 0.9, 0, 0, r * 0.18], [w * 0.95, 0, 0, r * 0.12]], 8, COLOR.iron, bone);
+  });
+}
+/** Bjälke mellan två punkter. */
+function beam(m: Mesher, a: V3, b: V3, w: number, h: number, color: THREE.Color, bone = 'base'): void {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const len = d.length();
+  const from = m.count;
+  m.box([0, 0, 0], [w, len, h], color, bone);
+  m.place(from, new THREE.Matrix4().compose(
+    new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2),
+    new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()),
+    new THREE.Vector3(1, 1, 1),
+  ));
+}
+/** Rep: tjockt knippe med lindning, eller en smal lina. */
+function rope(m: Mesher, a: V3, b: V3, r: number, bone = 'base', turns = 0): void {
+  const n = Math.max(1, turns * 2);
+  m.limb(Array.from({ length: n + 1 }, (_, i): [number, number, number, number] => {
+    const t = i / n;
+    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t), r * (turns && i % 2 ? 0.86 : 1)];
+  }), turns ? 9 : 4, ROPE, bone);
+}
+/** Stång med vimpel i lagfärg: visar ägaren även uppifrån. */
+function pennon(m: Mesher, p: V3, h: number, team: TeamColors): void {
+  m.limb([[p[0], p[1], p[2], 0.022], [p[0], p[1] + h, p[2], 0.018]], 5, OAK_DARK, 'pole');
+  const y = p[1] + h - 0.2;
+  m.limb([[p[0], y, p[2] - 0.01, 0.19], [p[0] + 0.03, y - 0.02, p[2] - 0.3, 0.17], [p[0] - 0.02, y - 0.05, p[2] - 0.62, 0.02]], 4, team.main, 'flag', 0.1);
+}
+
+// ---------- Katapult ----------
+
+const M_AXLE = 0.36;
+const M_PIVOT: V3 = [0, 0.74, -0.05];
+const M_WHEELS: [string, V3][] = [['w0', [-0.74, M_AXLE, -0.78]], ['w1', [0.74, M_AXLE, -0.78]], ['w2', [-0.74, M_AXLE, 0.78]], ['w3', [0.74, M_AXLE, 0.78]]];
+const M_ARM = 1.6;
+const M_REST = 0.2;
+const M_FIRED = 1.86;
+const M_FLAG: V3 = [0.5, 1.75, 0.42];
+const MANGONEL_BONES: BoneDef[] = [
+  ['base', null, 0, 0, 0],
+  ...M_WHEELS.map(([n, p]): BoneDef => [n, 'base', ...p]),
+  ['arm', 'base', ...M_PIVOT],
+  ['stone', 'arm', 0, M_PIVOT[1] + 0.13, M_PIVOT[2] - M_ARM + 0.02],
+  ['winch', 'base', 0, 0.7, -1.02],
+  ['pole', 'base', ...M_FLAG], ['flag', 'pole', ...M_FLAG],
+];
+
+function buildMangonel(m: Mesher, team: TeamColors): void {
+  // Ram.
+  for (const s of [-1, 1]) {
+    beam(m, [s * 0.55, 0.5, -1.2], [s * 0.55, 0.5, 1.2], 0.15, 0.2, OAK);
+    for (const z of [-1.16, 1.16]) m.box([s * 0.55, 0.5, z], [0.17, 0.22, 0.12], COLOR.iron, 'base');
+    // Sidobräda i lagfärg med ljus list.
+    m.box([s * 0.6, 0.68, 0.0], [0.05, 0.2, 1.25], team.main, 'base');
+    m.box([s * 0.6, 0.79, 0.0], [0.07, 0.035, 1.29], COLOR.linen, 'base');
+    // Stolpar med snedsträvor fram och bak.
+    beam(m, [s * 0.42, 0.55, 0.42], [s * 0.42, 1.78, 0.42], 0.13, 0.15, OAK);
+    beam(m, [s * 0.42, 0.56, 1.05], [s * 0.42, 1.5, 0.47], 0.09, 0.1, OAK_DARK);
+    m.box([s * 0.42, 1.45, 0.42], [0.15, 0.06, 0.17], COLOR.iron, 'base');
+    // Järnbrickor som håller repknippet.
+    m.limb([[s * 0.62, ...M_PIVOT.slice(1) as [number, number], 0.2], [s * 0.67, ...M_PIVOT.slice(1) as [number, number], 0.19]], 10, COLOR.iron, 'base');
+  }
+  for (const z of [-1.02, 0.42, 1.02]) beam(m, [-0.5, 0.5, z], [0.5, 0.5, z], 0.15, 0.13, OAK_DARK);
+  for (const [, p] of M_WHEELS.filter((_, i) => i % 2 === 0)) m.limb([[-0.8, p[1], p[2], 0.045], [0.8, p[1], p[2], 0.045]], 6, COLOR.iron, 'base');
+  // Tvärbommen med vaddering i lagfärg, surrad med rep.
+  beam(m, [-0.56, 1.74, 0.42], [0.56, 1.74, 0.42], 0.15, 0.15, OAK);
+  m.limb([[-0.27, 1.74, 0.38, 0.12], [-0.24, 1.74, 0.38, 0.16], [0.24, 1.74, 0.38, 0.16], [0.27, 1.74, 0.38, 0.12]], 9, team.main, 'base');
+  for (const x of [-0.17, 0.0, 0.17]) m.limb([[x - 0.02, 1.74, 0.38, 0.17], [x + 0.02, 1.74, 0.38, 0.17]], 9, ROPE, 'base');
+  // Torsionsknippet.
+  rope(m, [-0.6, M_PIVOT[1], M_PIVOT[2]], [0.6, M_PIVOT[1], M_PIVOT[2]], 0.155, 'base', 6);
+  // Vinschen baktill.
+  for (const s of [-1, 1]) beam(m, [s * 0.46, 0.55, -1.02], [s * 0.46, 0.84, -1.02], 0.08, 0.12, OAK_DARK);
+  m.limb([[-0.62, 0.7, -1.02, 0.05], [-0.45, 0.7, -1.02, 0.055], [-0.44, 0.7, -1.02, 0.075], [0.44, 0.7, -1.02, 0.075], [0.45, 0.7, -1.02, 0.055], [0.62, 0.7, -1.02, 0.05]], 8, OAK, 'winch');
+  for (const s of [-1, 1]) for (const a of [0, Math.PI / 2]) m.box([s * 0.64, 0.7, -1.02], [0.035, 0.46, 0.04], OAK_DARK, 'winch', [a + 0.4, 0, 0]);
+  rope(m, [-0.12, 0.7, -1.02], [0.12, 0.7, -1.02], 0.095, 'winch', 3);
+  // Kastarmen med skopa och sten. Linan går från armen till vinschen.
+  const [, py, pz] = M_PIVOT;
+  m.limb([[0, py, pz + 0.16, 0.05], [0, py, pz + 0.12, 0.085], [0, py, pz - 0.5, 0.075], [0, py, pz - M_ARM + 0.22, 0.055], [0, py, pz - M_ARM + 0.1, 0.05]], 7, OAK, 'arm');
+  for (const z of [0.35, 0.75, 1.1]) m.limb([[0, py, pz - z + 0.05, 0.085], [0, py, pz - z - 0.05, 0.08]], 8, ROPE, 'arm');
+  at(m, [0, py + 0.02, pz - M_ARM + 0.02], () => {
+    m.tube([ell(-0.09, 0, 0.09, 0.09), ell(-0.03, 0, 0.17, 0.17), ell(0.08, 0, 0.215, 0.215), ell(0.085, 0, 0.18, 0.18), ell(0.0, 0, 0.12, 0.12)], 11, (_x, y) => (y > 0.07 ? COLOR.iron : OAK_DARK), () => [['arm', 1]]);
+    m.ball([0, 0.13, 0], [0.165, 0.155, 0.165], 8, c(0x9b978d), 'stone');
+  });
+  m.limb([[0.0, py - 0.03, pz - 1.0, 0.016], [0, 0.76, -1.03, 0.016]], 4, ROPE, (_x, _y, z) => [[z > -1.04 && z < -1.02 ? 'base' : 'arm', 1]]);
+  for (const [n, p] of M_WHEELS) wheel(m, n, p, M_AXLE, 0.1);
+  pennon(m, M_FLAG, 0.95, team);
+}
+
+// ---------- Ballista ----------
+
+const S_AXLE = 0.43;
+const S_WHEELS: [string, V3][] = [['w0', [-0.7, S_AXLE, 0]], ['w1', [0.7, S_AXLE, 0]]];
+const S_Y = 1.32;
+/** Bågarmarnas fäste, längd och vinkel bakåt (avfyrad och spänd). */
+const S_ARM = { x: 0.3, z: 0.72, len: 0.78, rest: 0.28, drawn: 0.92 };
+const tipX = (a: number): number => S_ARM.x + Math.cos(a) * S_ARM.len;
+const tipZ = (a: number): number => S_ARM.z - Math.sin(a) * S_ARM.len;
+const S_STRING = tipZ(S_ARM.rest);
+const S_FLAG: V3 = [0.44, S_Y + 0.3, S_ARM.z];
+const SCORPION_BONES: BoneDef[] = [
+  ['base', null, 0, 0, 0],
+  ...S_WHEELS.map(([n, p]): BoneDef => [n, 'base', ...p]),
+  ['bowR', 'base', -S_ARM.x, S_Y, S_ARM.z], ['bowL', 'base', S_ARM.x, S_Y, S_ARM.z],
+  ['string', 'base', 0, S_Y, S_STRING],
+  ['bolt', 'base', 0, S_Y, S_STRING],
+  ['winch', 'base', 0, S_Y - 0.06, -0.98],
+  ['pole', 'base', ...S_FLAG], ['flag', 'pole', ...S_FLAG],
+];
+
+function buildScorpion(m: Mesher, team: TeamColors): void {
+  // Kärran: axel, två bjälkar som möts i en dragstång bak.
+  m.limb([[-0.78, S_AXLE, 0, 0.05], [0.78, S_AXLE, 0, 0.05]], 6, COLOR.iron, 'base');
+  beam(m, [-0.5, S_AXLE + 0.08, 0], [0.5, S_AXLE + 0.08, 0], 0.15, 0.14, OAK_DARK);
+  for (const s of [-1, 1]) {
+    beam(m, [s * 0.38, S_AXLE + 0.12, 0.78], [s * 0.1, 0.2, -1.35], 0.11, 0.15, OAK);
+    beam(m, [s * 0.32, 0.55, 0.42], [s * 0.06, 1.18, 0.12], 0.07, 0.08, OAK_DARK);
+    beam(m, [s * 0.2, 0.42, -0.6], [s * 0.05, 1.12, 0.02], 0.07, 0.08, OAK_DARK);
+  }
+  beam(m, [-0.42, S_AXLE + 0.12, 0.72], [0.42, S_AXLE + 0.12, 0.72], 0.12, 0.12, OAK_DARK);
+  m.box([0, 0.18, -1.36], [0.3, 0.1, 0.14], COLOR.iron, 'base');
+  // Sköld av plankor i lagfärg framtill.
+  for (let i = 0; i < 5; i++) m.box([(i - 2) * 0.225, 0.8, 0.86], [0.215, 0.56 - Math.abs(i - 2) * 0.05, 0.05], i % 2 ? team.light : team.main, 'base', [-0.12, 0, 0]);
+  for (const y of [0.63, 0.95]) m.box([0, y, 0.895 - (y - 0.8) * 0.12], [1.12, 0.045, 0.03], COLOR.iron, 'base', [-0.12, 0, 0]);
+  // Svängtapp och stock med ränna.
+  m.limb([[0, 0.5, 0.08, 0.1], [0, 1.1, 0.08, 0.075], [0, 1.2, 0.08, 0.13], [0, 1.24, 0.08, 0.13]], 8, OAK, 'base');
+  beam(m, [0, S_Y - 0.09, -1.12], [0, S_Y - 0.09, 1.0], 0.17, 0.13, OAK);
+  for (const s of [-1, 1]) beam(m, [s * 0.055, S_Y - 0.015, -0.7], [s * 0.055, S_Y - 0.015, 0.98], 0.04, 0.04, OAK_DARK);
+  // Ramen med två stående repknippen.
+  for (const y of [S_Y - 0.28, S_Y + 0.28]) {
+    beam(m, [-0.44, y, S_ARM.z], [0.44, y, S_ARM.z], 0.07, 0.24, OAK);
+    for (const s of [-1, 1]) m.limb([[s * S_ARM.x, y - 0.05, S_ARM.z, 0.11], [s * S_ARM.x, y + 0.05, S_ARM.z, 0.11]], 9, COLOR.iron, 'base');
+  }
+  for (const s of [-1, 1]) {
+    for (const x of [0.17, 0.43]) beam(m, [s * x, S_Y - 0.26, S_ARM.z], [s * x, S_Y + 0.26, S_ARM.z], 0.05, 0.16, x < 0.3 ? OAK_DARK : COLOR.iron);
+    rope(m, [s * S_ARM.x, S_Y - 0.26, S_ARM.z], [s * S_ARM.x, S_Y + 0.26, S_ARM.z], 0.085, 'base', 4);
+    const bone = s < 0 ? 'bowR' : 'bowL';
+    const p = (k: number, r: number): [number, number, number, number] => [s * lerp(S_ARM.x, tipX(S_ARM.rest), k), S_Y, lerp(S_ARM.z, S_STRING, k), r];
+    m.limb([p(-0.12, 0.03), p(0, 0.05), p(0.5, 0.04), p(0.97, 0.026), p(1.02, 0.03), p(1.06, 0.012)], 7, OAK_DARK, bone);
+    m.limb([[s * tipX(S_ARM.rest), S_Y, S_STRING, 0.012], [0, S_Y, S_STRING, 0.012]], 4, ROPE, (x): Weights => [[Math.abs(x) > 0.1 ? bone : 'string', 1]]);
+  }
+  // Bult med järnspets och styrfjädrar.
+  m.limb([[0, S_Y, S_STRING, 0.024], [0, S_Y, S_STRING + 1.1, 0.022]], 6, COLOR.wood, 'bolt');
+  m.limb([[0, S_Y, S_STRING + 1.07, 0.03], [0, S_Y, S_STRING + 1.13, 0.05], [0, S_Y, S_STRING + 1.32, 0.002]], 5, COLOR.steel, 'bolt');
+  for (const s of [-1, 1]) m.box([s * 0.045, S_Y + 0.02, S_STRING + 0.14], [0.08, 0.012, 0.2], COLOR.white, 'bolt', [0, 0, s * 0.4]);
+  // Vinsch baktill.
+  m.limb([[-0.24, S_Y - 0.06, -0.98, 0.04], [0.24, S_Y - 0.06, -0.98, 0.04]], 7, COLOR.iron, 'winch');
+  for (const s of [-1, 1]) for (const a of [0, Math.PI / 2]) m.box([s * 0.25, S_Y - 0.06, -0.98], [0.03, 0.42, 0.035], OAK_DARK, 'winch', [a, 0, 0]);
+  for (const [n, p] of S_WHEELS) wheel(m, n, p, S_AXLE, 0.09);
+  pennon(m, S_FLAG, 0.75, team);
+}
+
+// ---------- Träningsdocka ----------
+
+const DUMMY_BONES: BoneDef[] = [['base', null, 0, 0, 0], ['top', 'base', 0, 0.35, 0]];
+function buildDummy(m: Mesher, team: TeamColors): void {
+  const top = (): Weights => [['top', 1]];
+  const straw = (x: number, y: number, z: number): THREE.Color => mix(COLOR.strawDark, COLOR.straw, 0.5 + 0.5 * Math.sin(x * 40 + y * 23 + z * 31));
+  m.limb([[0, 0, 0, 0.09], [0, 0.4, 0, 0.075], [0, 1.0, 0, 0.07]], 8, OAK_DARK, (_x, y) => [['top', smooth(0.2, 0.5, y)], ['base', 1 - smooth(0.2, 0.5, y)]]);
+  for (const a of [0, 1, 2, 3]) beam(m, [Math.cos(a * 1.571) * 0.36, 0.03, Math.sin(a * 1.571) * 0.36], [0, 0.3, 0], 0.06, 0.06, OAK_DARK);
+  m.tube([ell(0.72, 0, 0.13, 0.11), ell(0.8, 0, 0.21, 0.17), ell(1.0, 0, 0.23, 0.18), ell(1.25, 0, 0.24, 0.18), ell(1.42, 0, 0.2, 0.15), ell(1.5, 0, 0.09, 0.08)], 12, straw, top);
+  for (const y of [0.84, 1.16]) m.tube([ell(y, 0, 0.22, 0.17), ell(y + 0.005, 0, 0.25, 0.2), ell(y + 0.045, 0, 0.25, 0.2), ell(y + 0.05, 0, 0.22, 0.17)], 12, () => ROPE, top);
+  m.limb([[-0.72, 1.33, 0, 0.04], [0.72, 1.33, 0, 0.04]], 7, OAK_DARK, 'top');
+  for (const s of [-1, 1]) m.limb([[s * 0.2, 1.33, 0, 0.1], [s * 0.45, 1.33, 0, 0.085], [s * 0.6, 1.33, 0, 0.09], [s * 0.66, 1.33, 0, 0.05]], 8, straw, 'top');
+  m.ball([0, 1.68, 0], [0.15, 0.17, 0.15], 11, c(0xcdb890), 'top');
+  m.tube([ell(1.7, 0, 0.13, 0.13), ell(1.72, 0, 0.17, 0.17), ell(1.8, 0, 0.16, 0.16), ell(1.89, 0, 0.09, 0.09), ell(1.91, 0, 0.02, 0.02)], 12, () => COLOR.steelDark, top);
+  // Bröstlapp i lagfärg med måltavla.
+  const disc = (r: number, z: number, color: THREE.Color): void => {
+    const ring = (k: number, dz: number): { c: V3; u: V3; v: V3 } => ({ c: [0, 1.1, z + dz], u: [0, r * k, 0], v: [r * k, 0, 0] });
+    m.tube([ring(1, -0.03), ring(1, 0), ring(0.96, 0.006)], 12, () => color, top);
+  };
+  disc(0.17, 0.2, COLOR.linen);
+  disc(0.12, 0.212, team.main);
+  disc(0.05, 0.224, COLOR.linen);
+}
+
+// ---------- Figuren ----------
+
+const BONES: Record<MachineKind, BoneDef[]> = { mangonel: MANGONEL_BONES, scorpion: SCORPION_BONES, dummy: DUMMY_BONES };
+const GEOMETRY = new Map<string, THREE.BufferGeometry>();
+function machineGeometry(kind: MachineKind, owner: number, teamHex: number): THREE.BufferGeometry {
+  const key = `${kind}:${owner}`;
+  let g = GEOMETRY.get(key);
+  if (!g) {
+    const m = new Mesher(boneIndex(BONES[kind]));
+    const team = teamColors(teamHex);
+    if (kind === 'mangonel') buildMangonel(m, team);
+    else if (kind === 'scorpion') buildScorpion(m, team);
+    else buildDummy(m, team);
+    g = m.build();
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.6);
+    GEOMETRY.set(key, g);
+  }
+  return g;
+}
+
+/** Ett vapen som står still (belägringsverkstaden). without = delar som saknas än. */
+export function standingMachine(kind: MachineKind, teamHex: number, without: string[]): THREE.Mesh {
+  const key = `still:${kind}:${teamHex}:${without.join()}`;
+  let g = GEOMETRY.get(key);
+  if (!g) {
+    g = machineGeometry(kind, -1 - teamHex, teamHex).clone();
+    const skip = new Set(without.map((n) => boneIndex(BONES[kind])[n]));
+    const bone = g.getAttribute('skinIndex');
+    const from = g.index!.array;
+    const keep: number[] = [];
+    for (let i = 0; i < from.length; i += 3) if (!skip.has(bone.getX(from[i]))) keep.push(from[i], from[i + 1], from[i + 2]);
+    g.setIndex(keep);
+    g.deleteAttribute('skinIndex');
+    g.deleteAttribute('skinWeight');
+    GEOMETRY.set(key, g);
+  }
+  const mesh = new THREE.Mesh(g, FIGURE_MATERIAL);
+  mesh.scale.setScalar(MACHINE_SCALE);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+export class Machine implements Figure {
+  private rig: Rig;
+  private mover: Mover;
+  private lastYaw: number | null = null;
+  private rolled = 0;
+
+  constructor(private kind: MachineKind, owner: number, teamHex: number) {
+    this.rig = new Rig(BONES[kind], machineGeometry(kind, owner, teamHex), MACHINE_SCALE);
+    this.mover = new Mover(MACHINE_SCALE, 0.16, 0);
+  }
+
+  get root(): THREE.Object3D {
+    return this.rig.root;
+  }
+
+  sleep(): void {
+    this.mover.sleep();
+    this.lastYaw = null;
+  }
+
+  dispose(): void {
+    this.rig.dispose();
+  }
+
+  update(i: FigureInput): void {
+    const { rig, mover } = this;
+    const B = rig.bones;
+    mover.update(i);
+    rig.root.rotation.set(-mover.pitch, mover.yaw, 0);
+    if (this.kind === 'dummy') {
+      // Gungar till när den träffas.
+      const s = i.sinceHit;
+      B.top.rotation.x = s < 1 ? -0.28 * Math.sin(s * 16) * Math.exp(-s * 4.5) : 0;
+      return;
+    }
+
+    // Hjulen rullar med sträckan, och åt var sitt håll när den svänger på stället.
+    const step = this.lastYaw === null ? 0 : mover.yaw - this.lastYaw;
+    this.lastYaw = mover.yaw;
+    this.rolled += mover.dist;
+    for (const [n, p] of this.kind === 'mangonel' ? M_WHEELS : S_WHEELS) B[n].rotation.x += (mover.dist - step * p[0]) / p[1];
+    const jolt = smooth(0.2, 1.5, mover.speed) * 0.008 * Math.sin(this.rolled * 9);
+
+    // Vimpeln fladdrar.
+    B.flag.rotation.y = 0.25 * Math.sin(i.time * 3.1) + 0.12 * Math.sin(i.time * 7.3);
+
+    const s = i.sinceAttack;
+    const kick = s < 0.6 ? Math.sin(Math.min(1, s / 0.1) * (Math.PI / 2)) * Math.exp(-Math.max(0, s - 0.1) * 7) : 0;
+    B.base.position.set(0, jolt + (this.kind === 'mangonel' ? 0.03 * kick : 0), -0.1 * kick);
+    B.base.rotation.x = (this.kind === 'mangonel' ? 0.05 : -0.03) * kick;
+    const reload = i.cooldownTotal * 0.8;
+    if (this.kind === 'mangonel') {
+      // Armen slår upp mot bommen, studsar till, står kvar en stund och vevas sedan tillbaka.
+      let a = M_REST;
+      if (s < 0.13) a = lerp(M_REST, M_FIRED, Math.sin((s / 0.13) * (Math.PI / 2)));
+      else if (s < 0.7) a = M_FIRED - 0.1 * Math.abs(Math.sin((s - 0.13) * 14)) * Math.exp(-(s - 0.13) * 7);
+      else if (s < reload) a = lerp(M_FIRED, M_REST, smooth(0.7, reload, s));
+      B.arm.rotation.x = a;
+      B.winch.rotation.x = -(a - M_REST) * 7;
+      B.stone.scale.setScalar(s < 0.06 || s >= reload ? 1 : 0.0001);
+      return;
+    }
+    // Ballistan: armarna far fram, sedan vevas de tillbaka och en ny bult läggs i.
+    const drawn = s < 0.05 ? 1 - s / 0.05 : smooth(0.5, reload, s);
+    const a = lerp(S_ARM.rest, S_ARM.drawn, drawn);
+    B.bowL.rotation.y = a - S_ARM.rest;
+    B.bowR.rotation.y = -(a - S_ARM.rest);
+    const half = tipX(S_ARM.rest);
+    const z = tipZ(a) - Math.sqrt(Math.max(0, half * half - tipX(a) ** 2));
+    B.string.position.z = z;
+    B.bolt.position.z = z;
+    B.bolt.scale.setScalar(s < 0.03 || s >= reload * 0.92 ? 1 : 0.0001);
+    B.winch.rotation.x = -drawn * 9;
+  }
+}

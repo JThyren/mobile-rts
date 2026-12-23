@@ -18,7 +18,7 @@ import { DirectTouch } from './input/directTouch';
 import { Pause } from './ui/pause';
 import { InfoPanel } from './ui/infoPanel';
 import { readKeyboard, onKey } from './input/keyboard';
-import { zoneAt, TAP_MAX_MOVE_PX, tapMaxSeconds } from './input/zones';
+import { zoneAt, TAP_MAX_MOVE_PX, tapMaxSeconds, leftThumbAt } from './input/zones';
 import { Controller } from './game/controller';
 import { createControlPanel } from './ui/controlPanel';
 import { ActionBar } from './ui/actionBar';
@@ -29,7 +29,7 @@ import { FloatingText } from './ui/floatingText';
 import { Hud } from './ui/hud';
 import { TcCards } from './ui/tcCards';
 import { Banner } from './ui/banner';
-import { ThumbButtons } from './ui/thumbButtons';
+import { QueueHint } from './ui/queueHint';
 import { Minimap } from './ui/minimap';
 import { Waypoints } from './render/waypoints';
 import { FogOfWar } from './render/fogOfWar';
@@ -213,7 +213,8 @@ const actionBar = new ActionBar(overlay, ctrl);
 const infoPanel = new InfoPanel(overlay, ctrl);
 const tcCards = new TcCards(overlay, ctrl);
 const banner = new Banner(overlay);
-const thumbButtons = new ThumbButtons(overlay, ctrl);
+// ⇧ Kö vid vänster tumme medan den hålls (ordrar med höger tumme läggs i kön).
+const queueHint = new QueueHint(touchLayer);
 const minimap = new Minimap(overlay, rig, ctrl, () => world);
 const pause = new Pause(overlay);
 const panel = createControlPanel(overlay, {
@@ -337,8 +338,17 @@ const owners = new Map<number, Owner>();
 const mapTaps = new Map<number, { x: number; y: number; t: number; moved: number }>();
 let lastPadTap = 0;
 
+/** Vänster tumme som vilar på skärmen, eller null. */
+const leftHold = () => (settings.leftHoldQueue ? (isDirect() ? direct.leftHold() : box.leftHold()) : null);
+/** Håll vänster tumme = kö. lifted = pekaren som just lyfts (den håller inte längre). */
+function syncQueue(lifted?: number): void {
+  const h = leftHold();
+  ctrl.queueHeld = !!h && h.id !== lifted && (ctrl.selection.size > 0 || !!ctrl.ghost);
+}
+
 touchLayer.addEventListener('pointerdown', (e) => {
   if (panel.isOpen()) return;
+  syncQueue();
   // Stridslabbet: ett finger ritar med verktyget. Ett andra finger avbryter draget och panorerar (som vanligt).
   if (stroke && owners.get(stroke.id) === 'edit') {
     if (!isDirect()) return;
@@ -392,8 +402,10 @@ touchLayer.addEventListener('pointerdown', (e) => {
   touchLayer.setPointerCapture(e.pointerId);
   owners.set(e.pointerId, zone);
   if (zone === 'joy') joystick.down(e);
-  else if (zone === 'pad') box.down(e);
-  else mapTaps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 });
+  else if (zone === 'pad') {
+    ctrl.queueUsed = false;
+    box.down(e);
+  } else mapTaps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 });
 });
 
 touchLayer.addEventListener('pointermove', (e) => {
@@ -407,8 +419,10 @@ touchLayer.addEventListener('pointermove', (e) => {
   if (o === 'direct') direct.move(e);
   else if (o === 'thumb') thumbPan.move(e);
   else if (o === 'joy') joystick.move(e);
-  else if (o === 'pad') box.move(e);
-  else if (o === 'map' || o === 'place') {
+  else if (o === 'pad') {
+    // Har vänster tumme hållits för köade ordrar blir det ingen box av den.
+    if (!ctrl.queueUsed) box.move(e);
+  } else if (o === 'map' || o === 'place') {
     const t = mapTaps.get(e.pointerId);
     if (t) t.moved = Math.max(t.moved, Math.hypot(e.clientX - t.x, e.clientY - t.y));
   }
@@ -417,6 +431,7 @@ touchLayer.addEventListener('pointermove', (e) => {
 const onPointerEnd = (e: PointerEvent) => {
   const o = owners.get(e.pointerId);
   owners.delete(e.pointerId);
+  syncQueue(e.pointerId);
   if (o === 'edit') {
     if (stroke && stroke.id === e.pointerId) {
       if (e.type === 'pointerup' && stroke.moved <= TAP_MAX_MOVE_PX * 1.5) labApply(e.clientX, e.clientY, true);
@@ -435,18 +450,22 @@ const onPointerEnd = (e: PointerEvent) => {
   } else if (o === 'joy') joystick.up(e);
   else if (o === 'pad') {
     const res = box.up(e);
-    const held = crossHold.release(e.pointerId);
-    if (!held && res.type === 'box') ctrl.selectRect(res.rect);
+    const held = crossHold.release(e.pointerId) || ctrl.queueUsed;
+    // En påbörjad byggnad ligger kvar även om vänster tumme drar.
+    if (!held && res.type === 'box' && !ctrl.ghost) ctrl.selectRect(res.rect);
     ctrl.setHover(null);
     if (!held && res.type === 'tap') {
       const now = e.timeStamp;
       ctrl.noteBoxTap(e.clientX, e.clientY, res.downAt, now);
+      // Vänster tumme avmarkerar. Fanns inget att avmarkera markerar trycket under korshåret.
+      if (ctrl.leftTap(e.clientX, e.clientY, now)) return;
       // Rakt på en egen enhet under tummen: markera den. Annars ytans vanliga tryck.
       if (ctrl.selectUnderThumb(e.clientX, e.clientY, now)) {
         lastPadTap = now;
         return;
       }
-      if (settings.padTapAction === 'smart') {
+      if (settings.leftTapDeselect) ctrl.selectAtCrosshair(now);
+      else if (settings.padTapAction === 'smart') {
         // Som joystickytan: order när något är markerat, annars markera under korshåret.
         ctrl.padTapSmart(now);
       } else if (settings.padTapAction === 'select') ctrl.selectAtCrosshair(now);
@@ -463,7 +482,7 @@ const onPointerEnd = (e: PointerEvent) => {
     const t = mapTaps.get(e.pointerId);
     mapTaps.delete(e.pointerId);
     if (t && e.type === 'pointerup' && t.moved <= TAP_MAX_MOVE_PX && (e.timeStamp - t.t) / 1000 <= tapMaxSeconds()) {
-      ctrl.directTap(e.clientX, e.clientY, e.timeStamp);
+      if (!leftThumbAt(t.x) || !ctrl.leftTap(e.clientX, e.clientY, e.timeStamp)) ctrl.directTap(e.clientX, e.clientY, e.timeStamp);
     }
   }
 };
@@ -647,7 +666,7 @@ function frame(): void {
     rig.followTo(follow.x, follow.z, tau <= 0 ? 1 : 1 - Math.exp(-dt / tau));
   }
   ctrl.setHover(directMode ? direct.draw() : box.draw());
-  if (crosshairScheme()) crossHold.frame(now, [box.holdCandidate(), crossPanScheme() ? thumbPan.holdCandidate() : null]);
+  if (crosshairScheme()) crossHold.frame(now, [settings.leftHoldQueue ? null : box.holdCandidate(), crossPanScheme() ? thumbPan.holdCandidate() : null]);
   actionBar.update();
   infoPanel.update(now);
   pause.update(world.mode !== 'battle');
@@ -658,7 +677,8 @@ function frame(): void {
   banner.consume(world);
   floating.consume(world, now);
   banner.update(now);
-  thumbButtons.update();
+  syncQueue();
+  queueHint.update(ctrl.queueHeld ? leftHold() : null, now);
   touchLayer.classList.toggle('villager-box', ctrl.villagerBox);
   minimap.update(now);
   floating.update(now);
@@ -694,7 +714,7 @@ function frame(): void {
   fog.update(dt, scene, now, true);
   unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureIds(), ctrl.inspectedId());
   rallyLines.sync(ctrl.shownStructureIds());
-  waypoints.sync(ctrl.selection, ctrl.queueHeld);
+  waypoints.sync(ctrl.selection, queueHint.visible);
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');
   renderer.render(scene, rig.camera);
   requestAnimationFrame(frame);

@@ -103,7 +103,7 @@ export const SETTINGS = [
   },
   { key: 'boxGain', section: 'Markering', label: 'Förstärkning', type: 'range', min: 1, max: 5, step: 0.1, default: 2.5, help: 'Hur många pixlar boxen växer per pixel tummen rör sig.' },
   { key: 'boxWorldAnchor', section: 'Markering', label: 'Lås boxens start i världen', type: 'toggle', default: true, help: 'Hörn-läget: startpunkten sitter fast på marken, så boxen växer när du flyttar kameran med höger tumme.' },
-  { key: 'doubleTapVillagerBox', section: 'Markering', label: 'Dubbeltryck + box = bara villagers', type: 'toggle', default: true, help: 'Med inget markerat: dubbeltryck och dra direkt en box. Den tar bara villagers, soldaterna i den lämnas i fred. Boxen blir gul och streckad. Är något markerat, avmarkera först (⊘). Hur snabbt det måste gå: Styrsystem → Dubbeltryck: max tid mellan trycken.' },
+  { key: 'doubleTapVillagerBox', section: 'Markering', label: 'Dubbeltryck + box = bara villagers', type: 'toggle', default: true, help: 'Med inget markerat: dubbeltryck och dra direkt en box. Den tar bara villagers, soldaterna i den lämnas i fred. Boxen blir gul och streckad. Är något markerat, avmarkera först (tryck med vänster tumme). Hur snabbt det måste gå: Styrsystem → Dubbeltryck: max tid mellan trycken.' },
   { key: 'boxSoldierPriority', section: 'Markering', label: 'Prioritera soldater', type: 'toggle', default: true, help: 'Om boxen innehåller både soldater och villagers väljs bara soldaterna.' },
   {
     key: 'padTapAction', section: 'Markering', label: 'Snabbt tryck på box-ytan', type: 'select', default: 'smart',
@@ -113,15 +113,13 @@ export const SETTINGS = [
       { value: 'deselect', label: 'Avmarkera' },
       { value: 'order', label: 'Ge order (dubbeltryck avmarkerar)' },
     ],
-    help: 'Korshårsläget. Standard: vänster tumme ger order (Gå, Anfall, Samla …) precis som ett tryck på joystickytan, så båda tummarna kan ge order; utan markering markerar trycket det under korshåret. Ett tryck rakt på en egen enhet markerar den alltid. "Markera": trycket markerar alltid det under korshåret.',
+    help: 'Gäller bara när Vänster tumme: tryck = avmarkera är av. Korshårsläget. Standard: vänster tumme ger order (Gå, Anfall, Samla …) precis som ett tryck på joystickytan, så båda tummarna kan ge order; utan markering markerar trycket det under korshåret. Ett tryck rakt på en egen enhet markerar den alltid. "Markera": trycket markerar alltid det under korshåret.',
   },
   { key: 'thumbTapSelect', section: 'Markering', label: 'Korshårsläget: tryck på enhet/byggnad markerar (båda tummarna)', type: 'toggle', default: true, help: 'Ett snabbt tryck rakt på en egen enhet eller byggnad markerar den, både på box-ytan och joystickytan (med villagers markerade gäller tryck på ofärdiga byggen och åkrar villagerna). Dubbeltryck markerar alla av samma sort på skärmen. Annars gäller ytornas vanliga tryck.' },
   { key: 'crosshairOnlySelect', section: 'Markering', label: 'Korshårsläget: markera bara med korshåret', type: 'toggle', default: true, help: 'Tryck på kartan eller med tummarna markerar aldrig en enhet eller byggnad som råkar ligga under fingret – bara korshåret markerar (tryck på box- eller joystickytan), och boxen markerar enheter. Trycket gäller i stället marken (order eller samlingsplats). Av = som förut.' },
-  { key: 'queueButton', section: 'Markering', label: 'Kö-knapp (⇧ som shift)', type: 'toggle', default: true, help: 'En liten ⇧ Kö-knapp vid vänster kant medan enheter är markerade. Tryck = kö på (lyser): ordrar och byggen läggs sist i kön, som med shift i AoE2. Tryck igen = av. Slås av när markeringen försvinner.' },
-  { key: 'queueButtonSize', section: 'Markering', label: 'Kö-knappens storlek', type: 'range', min: 30, max: 64, step: 2, default: 40, unit: 'px' },
-  { key: 'deselectButton', section: 'Markering', label: 'Stor avmarkera-knapp', type: 'toggle', default: true, help: 'En stor ⊘-knapp vid vänster kant medan något är markerat.' },
-  { key: 'deselectSize', section: 'Markering', label: 'Avmarkera-knappens storlek', type: 'range', min: 44, max: 96, step: 2, default: 64, unit: 'px' },
-  { key: 'deselectY', section: 'Markering', label: 'Avmarkera-knappens höjd', type: 'range', min: 0.15, max: 0.85, step: 0.01, default: 0.35, help: 'Andel av skärmens höjd, räknat uppifrån (mitten av knappen).' },
+  { key: 'leftTapDeselect', section: 'Markering', label: 'Vänster tumme: tryck = avmarkera', type: 'toggle', default: true, help: 'Ett snabbt tryck med vänster tumme (skärmens vänstra del, i korshårslägena box-ytan) avmarkerar i stället för att ge order. Spökbyggnaden eller stadshuspanelen stängs först. Är inget markerat markerar trycket som vanligt. Ordrar ges med höger tumme. Av = båda tummarna ger order, och ⊘ Avmarkera finns i åtgärdsfältet.' },
+  { key: 'leftHoldQueue', section: 'Markering', label: 'Håll vänster tumme = kö (som shift)', type: 'toggle', default: true, help: 'Håll vänster tumme stilla på skärmens vänstra del och tryck med höger: ordrar, byggen och placeringar läggs sist i kön, som shift i AoE2. "⇧ Kö" syns vid tummen. Drar höger tumme panoreras kartan som vanligt.' },
+  { key: 'leftThumbZone', section: 'Markering', label: 'Vänster tummes yta: bredd', type: 'range', min: 0.15, max: 0.5, step: 0.01, default: 0.35, help: 'Andel av skärmens bredd från vänster kant där ett tryck räknas som vänster tumme. I korshårslägena gäller box-ytans bredd.' },
   { key: 'padBoxMin', section: 'Markering', label: 'Box-ytan: minsta drag för en box', type: 'range', min: 6, max: 60, step: 2, default: 20, unit: 'px', help: 'Tummen måste dras minst så här långt för att det ska bli en box. Kortare = ett tryck (markera under korshåret).' },
 
   // --- Ordrar ---
@@ -140,7 +138,7 @@ export const SETTINGS = [
   },
   { key: 'holdAttack', section: 'Ordrar', label: 'Håll på marken = anfall-gå', type: 'toggle', default: true, help: 'Direkt-läget, när soldater är markerade. Håll fingret stilla tills animationen är klar. Håller du på en fiende blir det anfall.' },
   { key: 'holdAttackTime', section: 'Ordrar', label: 'Hålltid för anfall-gå', type: 'range', min: 0.25, max: 1, step: 0.05, default: 0.45, unit: 's', help: 'Drar du fingret innan dess blir det en box som vanligt. Gäller också håll på box-ytan i korshårslägena.' },
-  { key: 'crossHoldAttack', section: 'Ordrar', label: 'Håll på box-ytan = anfall-gå', type: 'toggle', default: true, help: 'Korshårslägena, när soldater är markerade: håll tummen stilla på box-ytan (eller i panoreringsytan i Korshår + panorera) tills animationen vid korshåret är klar = anfall-gå till korshåret. Står en fiende under korshåret blir det anfall. Ett snabbt tryck är som förut en vanlig Gå-order.' },
+  { key: 'crossHoldAttack', section: 'Ordrar', label: 'Håll på box-ytan = anfall-gå', type: 'toggle', default: true, help: 'Med Håll vänster tumme = kö på gäller det bara panoreringsytan; i Joystick med korshår finns i stället knappen Anfall-gå. Korshårslägena, när soldater är markerade: håll tummen stilla på box-ytan (eller i panoreringsytan i Korshår + panorera) tills animationen vid korshåret är klar = anfall-gå till korshåret. Står en fiende under korshåret blir det anfall. Ett snabbt tryck är som förut en vanlig Gå-order.' },
   {
     key: 'holdStyle', section: 'Ordrar', label: 'Animation för håll', type: 'select', default: 'lockon',
     help: 'Ritas runt eller ovanför fingret så att tummen inte skymmer den.',
@@ -172,7 +170,7 @@ export const SETTINGS = [
   { key: 'ghostSnapRadius', section: 'Byggande', label: 'Snäpp: sök inom', type: 'range', min: 1, max: 8, step: 1, default: 4, unit: 'rutor' },
   { key: 'farmSpread', section: 'Byggande', label: 'Åkrar i rad: en villager stannar per åker', type: 'toggle', default: true, help: 'Placerar du flera åkrar med flera villagers markerade bygger alla den första tillsammans. En stannar och odlar den, resten går vidare till nästa åker. Blir det villagers över står de lediga när alla åkrar är byggda.' },
   { key: 'autoBuildRadius', section: 'Byggande', label: 'Fortsätt bygga nästa ofärdiga bygge inom', type: 'range', min: 0, max: 20, step: 1, default: 10, unit: 'rutor', help: 'När en villager byggt klart en byggnad fortsätter den automatiskt på närmaste egna ofärdiga bygge inom så här många rutor (som i AoE2). 0 = av.' },
-  { key: 'leftThumbPlace', section: 'Byggande', label: 'Vänster tumme placerar vid korshåret', type: 'toggle', default: true, help: 'Korshårslägena: medan du placerar en byggnad placerar ett tryck var som helst på vänstra halvan byggnaden där korshåret är (som högra tummen). Trycket får vara långsamt och glida lite – det blir ingen box.' },
+  { key: 'leftThumbPlace', section: 'Byggande', label: 'Vänster tumme placerar vid korshåret', type: 'toggle', default: false, help: 'Av = vänster tumme avbryter placeringen (som avmarkera), höger tumme placerar. På: Korshårslägena: medan du placerar en byggnad placerar ett tryck var som helst på vänstra halvan byggnaden där korshåret är (som högra tummen). Trycket får vara långsamt och glida lite – det blir ingen box.' },
   { key: 'leftThumbPlaceMove', section: 'Byggande', label: 'Vänster tumme: får glida', type: 'range', min: 10, max: 80, step: 5, default: 40, unit: 'px', help: 'Glider tummen längre än så räknas det inte som ett tryck (ingen placering).' },
   { key: 'ghostRepeat', section: 'Byggande', label: 'Fortsätt placera samma byggnad', type: 'toggle', default: true, help: 'Spökbyggnaden ligger kvar efter placering tills du trycker ✕.' },
 
@@ -249,7 +247,7 @@ export const SETTINGS = [
     ],
     help: 'Nere till vänster: all produktion och alla byggval på samma ställe vid vänster kant. Knapparna ligger ovanpå box-ytan; dra boxen eller tryck ovanför dem.',
   },
-  { key: 'dropButton', section: 'Visning', label: 'Knappen Lämna (villagers)', type: 'toggle', default: true, help: '📥 Lämna: markerade villagers går till närmaste avlämning med det de bär och fortsätter sedan. Tryck på den när du byter resurs, före eller efter den nya ordern, så går inget förlorat.' },
+  { key: 'dropButton', section: 'Visning', label: 'Knappen Lämna (villagers)', type: 'toggle', default: true, help: '📥 Lämna: markerade villagers går till närmaste avlämning med det de bär och fortsätter sedan. Syns bara när någon av dem bär något. Tryck på den när du byter resurs, före eller efter den nya ordern, så går inget förlorat.' },
   { key: 'gridCols', section: 'Visning', label: 'Rutnät: kolumner', type: 'range', min: 3, max: 7, step: 1, default: 5 },
   { key: 'gridCell', section: 'Visning', label: 'Rutnät: rutstorlek', type: 'range', min: 40, max: 76, step: 2, default: 56, unit: 'px' },
   { key: 'compactButtons', section: 'Visning', label: 'Små knappar', type: 'toggle', default: true, help: 'Mindre knappar och ikoner i åtgärdsfältet, köraden och TC-kortet så att de täcker mindre av kartan. Av = de gamla stora knapparna.' },
@@ -347,7 +345,7 @@ const C = ['crosshair'];
 const J = ['crosshair', 'joystick'];
 const DEJ = ['direct', 'edge', 'joystick'];
 export const SETTING_SCHEMES: Partial<Record<SettingKey, string[]>> = {
-  directBoxGain: DEJ, thumbPanZone: DP, thumbPanGain: DP, panGain: D, panDirection: DP, panInertia: DP, glideMinSpeed: DP, glideStrength: DP, glideMaxSpeed: DP, panFriction: DP, panAnchorSlop: D,
+  directBoxGain: DEJ, leftThumbZone: DEJ, thumbPanZone: DP, thumbPanGain: DP, panGain: D, panDirection: DP, panInertia: DP, glideMinSpeed: DP, glideStrength: DP, glideMaxSpeed: DP, panFriction: DP, panAnchorSlop: D,
   ghostOffset: DEJ, edgeGhost: DEJ, holdAttack: DEJ, crossHoldAttack: [...C, ...P],
   edgeWidth: E, edgeDelay: E, edgeSpeed: E, edgeRamp: E, edgeDir: E, edgeCorner: E,
   camMode: J, camMaxSpeed: J, camCurve: J, camSmoothing: J,
@@ -369,12 +367,14 @@ const STORAGE_KEY = 'mobile-rts.settings.v1';
  * Sparade inställningar har ett versionsnummer. När ett standardvärde ändras med flit läggs
  * inställningen här, så att den återställs en gång hos den som har en äldre sparning.
  */
-const SETTINGS_VERSION = 3;
+const SETTINGS_VERSION = 4;
 const RESET_AT_VERSION: Record<number, string[]> = {
   // Vänster tumme ger order igen (box-ytans tryck).
   2: ['padTapAction'],
   // Stadshuset gör mer skada och skjuter upp till 10 pilar (som i AoE2).
   3: ['tcArrowsMax', 'tcArrowDamage'],
+  // Vänster tumme avmarkerar (också medan en byggnad placeras), höger tumme placerar.
+  4: ['leftThumbPlace'],
 };
 
 function defaults(): Settings {
@@ -391,6 +391,8 @@ function load(): Settings {
       const saved = JSON.parse(raw) as Record<string, unknown>;
       const ver = typeof saved._v === 'number' ? saved._v : 1;
       for (let v = ver + 1; v <= SETTINGS_VERSION; v++) for (const k of RESET_AT_VERSION[v] ?? []) delete saved[k];
+      // Den tidigare av/på-inställningen Omvänd panorering ersattes av riktningen.
+      if (saved.panInvert === true && saved.panDirection === undefined) saved.panDirection = 'camera';
       for (const d of SETTINGS) {
         const v = saved[d.key];
         if (v !== undefined && typeof v === typeof d.default) (s as Record<string, unknown>)[d.key] = v;
