@@ -91,11 +91,10 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - **Inställningar med version:** sparade inställningar har ett versionsnummer. När en standard ändras med flit (som box-ytans tryck ovan) nollställs just den inställningen hos gamla sparningar, så att ägaren får den nya standarden utan att allt annat nollställs.
 - **Enheter och byggnader markeras bara med korshåret** (ägarens önskan, gäller båda korshårslägena, ⚙ Markering → *Korshårsläget: markera bara med korshåret*, standard på): ett tryck på kartan eller med en tumme markerar aldrig en egen enhet eller byggnad som råkar ligga under fingret. Man markerar med korshåret (tryck på box- eller joystickytan) och enheter också med boxen. Trycket gäller i stället marken: order dit eller samlingsplats. Med inställningen på gäller punkterna nedan om tryck rakt på enheter och byggnader inte; landar tummen på något blir det ytans vanliga tryck (order till korshåret, eller markering under korshåret om inget är markerat).
 - **Tryck rakt på en egen enhet markerar den med båda tummarna** *(bara med inställningen ovan avstängd)* (korshårsläget, ⚙ Markering, standard på): ett snabbt tryck på box-ytan *eller* joystickytan som landar på en egen enhet (inom 30 px från tummen) markerar den, dubbeltryck = alla av sorten på skärmen. **Byggnader också** (ägarens önskan): landar trycket på en egen byggnad eller ett stadshus markeras den, som med direkta tryck. Med villagers markerade gäller tryck på ofärdiga byggen och åkrar fortfarande villagerna, och med en byggnad markerad är en åker en samlingsplats. Landar trycket inte på en egen enhet gäller ytans vanliga tryck (box-ytan: markera under korshåret, joystickytan: order).
-- **👨‍🌾 Bara villagers-knapp** (ägarens önskan: kunna springa undan med villagers medan soldaterna står kvar och slåss). En rund knapp (50 px) vid vänster kant under ⊘ och ⇧, synlig så länge man har villagers ute. Tre sätt, så att den fungerar oavsett när man kommer på att man vill ha villagers:
-  - **Håll inne och boxa** med andra tummen: boxen tar bara villagers. Knappen får släppas före boxen. Medan den hålls boxar fingret överallt, även i högra panoreringsytan och joystickytan. I korshårslägena är vänster tumme upptagen av knappen, så där **dras boxen direkt från knappen**.
-  - **Tryck före:** knappen lyser gult och nästa box tar bara villagers, sedan är den vanlig igen (träffar boxen ingen villager ligger läget kvar). Tryck igen = av.
-  - **Tryck efter:** valde soldatprioriteten bort villagers i boxen visar knappen hur många ("Byt till", siffra) i 6 s (inställning), och ett tryck byter till dem. Soldaternas order påverkas inte.
-  - Villager-boxen ritas gul och streckad. På/av, storlek, höjd och tid i ⚙ Markering.
+- **Dubbeltryck + box = bara villagers** (ägarens önskan: kunna springa undan med villagers medan soldaterna står kvar och slåss). Dubbeltryck och dra direkt en box, så tar den bara villagers. Andra trycket får själv bli draget (tryck, tryck-och-dra) eller följas av ett tredje finger ner. Boxen ritas gul och streckad, med en kort dubbelvibration. Gäller alla styrsystem; i korshårslägena görs gesten på box-ytan. I panoreringsytan till höger panorerar draget som vanligt.
+  - Trycken ger sin order direkt som vanligt (ingen fördröjning på vanliga tryck). Blir det en villager-box **tas ordern tillbaka**: soldaterna fortsätter med det de höll på med, köer och samlingsplatser återställs (kommandot `undoOrders`).
+  - Tiden mellan trycken är samma som för andra dubbeltryck (0,35 s, ⚙ Styrsystem), och boxen måste börja inom 50 px från trycket. På/av i ⚙ Markering.
+  - *Historik:* först en 👨‍🌾-knapp vid vänster kant (håll och boxa, tryck före eller efter boxen). Ägaren gillade den inte; borttagen.
 - **Stor ⊘ Avmarkera-knapp** vid vänster kant (64 px, rund) medan något är markerat. Reagerar direkt när tummen landar. Stänger spökbyggnaden eller TC-panelen först om de är öppna. Storlek och höjd i ⚙ Markering. Den lilla ⊘ i rutnätet finns kvar.
 - Alla knappar i åtgärdsfältet reagerar nu på tryck även om tummen glider upp till 28 px (iOS släppte annars trycket vid minsta rörelse, så de kändes som om de hade liten träffyta).
 - ~~Expanderande markeringscirkel~~ – **struken**.
@@ -623,7 +622,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 
 ## 10. Öppna frågor
 
-- ~~Soldatprioritet stänger ute villagers~~ – löst med 👨‍🌾 *Bara villagers*-knappen (se 2, Markering).
+- ~~Soldatprioritet stänger ute villagers~~ – löst med dubbeltryck + box (se 2, Markering).
 - Multiplayer som mål, eller singleplayer mot AI först? (En skriptad AI finns nu.)
 - Android eller iOS först?
 - Varningar som går att trycka på (minikartan är byggd).

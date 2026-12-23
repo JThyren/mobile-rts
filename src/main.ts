@@ -30,7 +30,6 @@ import { Hud } from './ui/hud';
 import { TcCards } from './ui/tcCards';
 import { Banner } from './ui/banner';
 import { ThumbButtons } from './ui/thumbButtons';
-import { VillagerBoxButton } from './ui/villagerBox';
 import { Minimap } from './ui/minimap';
 import { Waypoints } from './render/waypoints';
 import { FogOfWar } from './render/fogOfWar';
@@ -189,7 +188,7 @@ const joystick = new Joystick(touchLayer, (x, y, t) => {
   if (joystickScheme()) ctrl.directTap(x, y, t);
   else if (!ctrl.selectUnderThumb(x, y, t)) ctrl.executeContext();
 });
-const box = new BoxSelect(touchLayer, rig);
+const box = new BoxSelect(touchLayer, rig, (x, y, t) => ctrl.beginBox(x, y, t));
 // Korshår + panorera: höger tumme drar kartan; ett snabbt tryck gäller som joystickytans tryck.
 const thumbPan = new ThumbPan(
   rig,
@@ -215,8 +214,6 @@ const infoPanel = new InfoPanel(overlay, ctrl);
 const tcCards = new TcCards(overlay, ctrl);
 const banner = new Banner(overlay);
 const thumbButtons = new ThumbButtons(overlay, ctrl);
-// 👨‍🌾 Bara villagers: håll inne medan du boxar, eller tryck före eller efter en box.
-const villagerBox = new VillagerBoxButton(overlay, ctrl, box, () => world);
 const minimap = new Minimap(overlay, rig, ctrl, () => world);
 const pause = new Pause(overlay);
 const panel = createControlPanel(overlay, {
@@ -361,7 +358,7 @@ touchLayer.addEventListener('pointerdown', (e) => {
     stroke = { id: e.pointerId, ev: e, startX: e.clientX, startY: e.clientY, moved: 0, level: g ? heightAt(world.map, g.x, g.z) : 0, last: null, t: performance.now() };
     return;
   }
-  if (joystickScheme() && zoneAt(e.clientX, e.clientY) === 'joy' && !joystick.active && !ctrl.villagerBoxHeld) {
+  if (joystickScheme() && zoneAt(e.clientX, e.clientY) === 'joy' && !joystick.active) {
     // Fri box: joystickytan nere till höger styr kameran, resten av skärmen är direkt.
     touchLayer.setPointerCapture(e.pointerId);
     owners.set(e.pointerId, 'joy');
@@ -443,6 +440,7 @@ const onPointerEnd = (e: PointerEvent) => {
     ctrl.setHover(null);
     if (!held && res.type === 'tap') {
       const now = e.timeStamp;
+      ctrl.noteBoxTap(e.clientX, e.clientY, res.downAt, now);
       // Rakt på en egen enhet under tummen: markera den. Annars ytans vanliga tryck.
       if (ctrl.selectUnderThumb(e.clientX, e.clientY, now)) {
         lastPadTap = now;
@@ -661,7 +659,6 @@ function frame(): void {
   floating.consume(world, now);
   banner.update(now);
   thumbButtons.update();
-  villagerBox.update();
   touchLayer.classList.toggle('villager-box', ctrl.villagerBox);
   minimap.update(now);
   floating.update(now);

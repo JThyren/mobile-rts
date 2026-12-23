@@ -279,7 +279,15 @@ export interface Building {
 /** Riktningen för en port: längs x, längs z, längs (+x,+z) = d1 eller längs (+x,-z) = d2. */
 export type GateAxis = 'x' | 'z' | 'd1' | 'd2';
 
+/** Vad enheter och samlingsplatser höll på med vid ett tillfälle, för att kunna ta tillbaka en order (undoOrders). */
+export interface OrderSnapshot {
+  units: Pick<Unit, 'id' | 'order' | 'queue' | 'resume' | 'dropFirst' | 'savedWork' | 'chaseFrom' | 'autoScout' | 'scoutTarget'>[];
+  rallies: { producerId: number; rally: Rally | null; autoRally: ResourceKind | null }[];
+}
+
 export type Command =
+  /** Ta tillbaka det som beordrats sedan ögonblicksbilden: enheterna fortsätter med det de höll på med. */
+  | { type: 'undoOrders'; unitIds: number[]; snapshot: OrderSnapshot }
   // queue = lägg ordern sist i enheternas kö (håll-knappen, som shift i AoE2).
   | { type: 'move'; unitIds: number[]; x: number; z: number; attackMove: boolean; queue?: boolean }
   | { type: 'attack'; unitIds: number[]; targetId: number; queue?: boolean }
@@ -931,6 +939,20 @@ export class World {
 
   // ---------- Kommandon ----------
 
+  /** Minns vad enheterna gör just nu och spelarens samlingsplatser (för undoOrders). */
+  snapshotOrders(owner: number, unitIds: number[]): OrderSnapshot {
+    const units = unitIds.map((id) => this.unitById(id)).filter((u): u is Unit => !!u && u.owner === owner);
+    return structuredClone({
+      units: units.map(({ id, order, queue, resume, dropFirst, savedWork, chaseFrom, autoScout, scoutTarget }) => ({
+        id, order, queue, resume, dropFirst, savedWork, chaseFrom, autoScout, scoutTarget,
+      })),
+      rallies: [...this.townCenters(owner), ...this.buildings.filter((b) => b.owner === owner && TRAINS[b.kind])].map(({ id }) => {
+        const st = this.production.get(id);
+        return { producerId: id, rally: st?.rally ?? null, autoRally: st?.autoRally ?? null };
+      }),
+    });
+  }
+
   issue(cmd: Command): void {
     const units = cmd.unitIds
       .map((id) => this.unitById(id))
@@ -939,7 +961,7 @@ export class World {
       cmd.type === 'place' || cmd.type === 'placeWall' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' || cmd.type === 'lockGate' ||
       (cmd.type === 'backToWork' && cmd.shelterId !== undefined) ||
       cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade' ||
-      cmd.type === 'setAuto' || cmd.type === 'setAutoRally';
+      cmd.type === 'setAuto' || cmd.type === 'setAutoRally' || cmd.type === 'undoOrders';
     if (units.length === 0 && !unitless) return;
     // En vanlig order stänger av autospaningen (som i AoE2).
     if (cmd.type !== 'autoScout') for (const u of units) {
@@ -948,6 +970,20 @@ export class World {
     }
 
     switch (cmd.type) {
+      case 'undoOrders':
+        for (const saved of cmd.snapshot.units) {
+          const u = units.find((x) => x.id === saved.id);
+          if (!u) continue;
+          const { id: _, order, ...rest } = structuredClone(saved);
+          Object.assign(u, rest);
+          this.startOrder(u, order); // ny väg därifrån den står nu
+        }
+        for (const r of cmd.snapshot.rallies) {
+          const st = this.stateOf(r.producerId);
+          st.rally = r.rally;
+          st.autoRally = r.autoRally;
+        }
+        break;
       case 'autoScout':
         for (const u of units) {
           u.autoScout = cmd.on;
