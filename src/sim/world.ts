@@ -2209,6 +2209,9 @@ export class World {
       return;
     }
 
+    // Någon annan gav dödsstöten i samma tick: vänta tills djuret har blivit ett kadaver.
+    if (t && isAnimal(t.kind) && !t.carcass && t.hp <= 0) return;
+
     if (!t || !this.huntable(t)) {
       // Slut: nästa djur i närheten, annars lämna det som bärs.
       const next = this.nextHuntTarget(u.owner, t?.x ?? u.x, t?.z ?? u.z, RETASK_RADIUS, t?.kind, t?.id);
