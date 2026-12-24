@@ -480,7 +480,7 @@ export class Ai {
       for (const a of w.units) {
         if (a.kind !== 'sheep' && a.kind !== 'deer') continue;
         if (a.carcass ? a.food <= 1 : a.owner !== o || a.hp <= 0) continue;
-        if (!nearTc(a, 9)) continue;
+        if (!nearTc(a, 9) || w.animalRoom(a) <= 0) continue; // fullt: villagern skulle bara bli ledig igen
         const d = dist(a, v) - (a.carcass ? 6 : 0);
         if (d < bd) {
           bd = d;

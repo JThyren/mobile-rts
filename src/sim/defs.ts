@@ -744,6 +744,8 @@ export const GATHER_ORDER_PER_NODE = 2;
 export const GATHER_SPOTS_TREE = 8;
 export const GATHER_SPOTS_NODE = 8;
 export const GATHER_SPOTS_CARCASS = 7;
+/** Så länge letar en villager efter en ledig plats när det är fullt överallt, sedan blir den ledig (sekunder). */
+export const GATHER_WAIT = 2;
 
 export function canAfford(stock: Stock, cost: Cost): boolean {
   return RESOURCE_KINDS.every((k) => stock[k] >= (cost[k] ?? 0));
