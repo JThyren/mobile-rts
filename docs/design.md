@@ -196,7 +196,8 @@ Förr flyttades de som stod på platsen direkt ut när en byggnad placerades. Nu
 3. **Avlämning:** stadshuset tar allt · Kvarn = mat · Sågverk = trä · Gruvläger = guld och sten.
 4. **Fyndighet slut:** villagern väljer en likadan inom 7 rutor, men inte den som ligger närmast det gamla trädet (då kedjade de sig längs skogskanten bort från lägret och högg en lång gång in i skogen). I stället räknas poäng = avstånd till närmaste avlämning + 0,5 × gångavstånd + 2,5 per annan villager som redan samlar där, och lägst poäng vinner. Resultatet blir ett jämnt hygge närmast lägret där villagers sprider ut sig. Samma val används när en grupp får en samla-order (de två närmaste tar den tryckta fyndigheten, resten sprids ut) och när en byggare börjar samla efter att ha byggt en avlämning. I test med 5 villagers i 6 min: snittavståndet från fällda träd till lägret gick från 8,4 till 5,7 rutor, och trä från +910 till +1190. Finns ingen fyndighet lämnar villagern det den bär och blir ledig. Fällda träd blir stubbar och rutan blir fri. Berg och buskar krymper medan de töms.
    - **En villager per plats, i kontakt med resursen** (ägarens önskan: förr räckte de 0,8 rutor, så en andra rad kunde plocka över ryggen på den första och hur många som helst fick plats). Varje resurs har fasta platser runt sig: **två per fri sida** av ett träd, en buske, guld eller sten (högst 8, färre i en skogskant), **8 längs ett fällt träds stam**, **6 runt ett får eller en hjort**, **7 runt ett vildsvin**. Platsen väljs när villagern är 2,5 rutor bort (den som är närmast att gå till) och släpps när den går för att lämna.
-   - **Fullt:** villagern tar en likadan i närheten med plats (kadaver före levande får, så ett nytt får kan slaktas när det första är fullt), annars väntar den 2,5 rutor bort och tar första lediga plats. Hellre en med plats gäller också när en grupp sprids ut och för samlingsplatsen.
+   - **Fullt** (ägarens önskan): villagern letar först en ledig plats vid resursen, tar annars **en likadan inom 7 rutor med plats** (kadaver före levande får, så ett nytt får kan slaktas när det första är fullt). Finns ingen letar den 2 s till (⚙ Tempo → *Fullt runt resursen: letar så länge*) och **blir sedan ledig** (💤), eller går vidare till nästa order i kön. Förr väntade den på tur hur länge som helst. En villager som kommer tillbaka från avlämningen och har fått sin plats tagen gör likadant. Hellre en med plats gäller också när en grupp sprids ut och för samlingsplatsen.
+   - **Runt, inte igenom:** ligger den närmaste lediga platsen bakom någon tar villagern hellre en som går att nå rakt fram, annars går den i en båge utanför dem som arbetar (om det finns fri mark).
    - Den som går till eller från sin plats trycker inte undan dem som arbetar, och den som väntar får flytta på sig. Åt vilket håll ett träd faller bestäms i simuleringen (fritt håll, inte över dem som hugger), så att platserna följer stammen.
    - Inställningar (⚙ Tempo): högst antal villagers per träd (8), per bärbuske/guld/sten (8) och per dött djur (7).
 5. **Inringat träd** (mitt i skogen): villagern tar närmaste nåbara träd i stället.
@@ -363,6 +364,11 @@ Bärbuskarna tar slut, så åkrar är den hållbara maten.
 | Tränings- och forskningstakt | 0,75× | villager 12 → 16 s |
 
 Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
+
+### Appikonen (byggt – ägarens önskan)
+
+- **Riddaren till häst med lyft svärd framför borgen i solnedgång** (ägaren tyckte att den gamla, en platt ritad stuga, var för enkel). Bilden är renderad ur **spelets egna modeller** (pansarryttaren och imperietidens borg), med blankare stål och solnedgångsljus. Riddaren är stor och borgen en dämpad lila siluett, så att motivet går att läsa även i 60 punkter på hemskärmen.
+- Motivet ligger i `tools/icon/scene.ts` och bilderna (180, 192, 512) görs om med `node tools/icon/render.mjs`. Ändras modellerna mycket: kör om skriptet. **Byt filnamn när motivet ändras** (`index.html` och `manifest.webmanifest`), annars kan telefonen visa den gamla bilden ur sitt minne.
 
 ### Ljud (byggt – ägarens önskan)
 Allt som händer i spelet hörs: 100 ljud i 279 varianter. **Inga ljudfiler** – varje ljud räknas fram i kod när spelet startar, precis som modellerna. Musik och röster som svarar med ord ingår inte.
