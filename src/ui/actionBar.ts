@@ -4,6 +4,7 @@
 // Ekonomi/Militär öppnar byggmenyn (solfjäder eller rad) och hållning/samlingsplats en rad ovanför.
 
 import { settings, directScheme } from '../settings';
+import { cue, CueRank } from '../audio/cues';
 import {
   BUILDINGS_BY_CATEGORY, BUILDING_TYPES, RESOURCES, STANCES, STANCE_LIST, canAfford, missing,
   UNIT_TYPES, TECHS, TRAINS, RESEARCHES, TRADEABLES, TRADE_AMOUNT, AGE_INFO, AGE_UP_BUILDINGS, AGES, ageIndex, marketBuyPrice, marketSellPrice,
@@ -287,6 +288,7 @@ export class ActionBar {
   private setPage(page: Page | null): void {
     this.page = page;
     navigator.vibrate?.(6);
+    cue(page ? 'open' : 'close', CueRank.Menu);
   }
 
   /** Rutnätets sidor: byggnader (med växling Ekonomi ⇄ Militär), hållning, samlingsplats. Tillbaka sist. */

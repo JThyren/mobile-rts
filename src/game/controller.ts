@@ -11,10 +11,12 @@ import {
   BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine, wallLine, RESOURCE_KINDS, RELIC_ICON,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind, type Age,
-  solidPart,
+  solidPart, marketBuyPrice, TRADE_AMOUNT,
 } from '../sim/defs';
 import type { Building, Command, Producer, Relic, ResourceNode, Unit, World } from '../sim/world';
 import { notify } from './notices';
+import { cue, CueRank } from '../audio/cues';
+import { buildingSound, readySound } from '../audio/names';
 
 export const PLAYER = 0;
 
@@ -479,6 +481,11 @@ export class Controller {
     this.peekBuilding = null;
     this.newSelectionInfo();
     buzz(6);
+    // Den sort det finns flest av svarar.
+    const count = new Map<UnitKind, number>();
+    for (const u of units) count.set(u.kind, (count.get(u.kind) ?? 0) + 1);
+    const most = [...count].sort((a, b) => b[1] - a[1])[0];
+    if (most) cue(readySound(most[0]), CueRank.Select);
   }
 
   /** Ny markering: fienden släpps, och ett öppet blad följer med till det nya som är markerat. */
@@ -488,6 +495,7 @@ export class Controller {
   }
 
   deselect(): void {
+    if (this.selection.size > 0 || this.structure() || this.ghost) cue('close', CueRank.Menu);
     this.clearInspect();
     this.infoTopic = null;
     this.selection.clear();
@@ -540,6 +548,8 @@ export class Controller {
     this.buildingGroup = [];
     this.newSelectionInfo();
     buzz(6);
+    const p = this.world.producerById(id);
+    if (p) cue(p.done ? buildingSound(p.kind) : 'crew', CueRank.Select);
   }
 
   /** Markerar flera byggnader av samma sort på en gång (den första visas i panelen). */
@@ -684,7 +694,7 @@ export class Controller {
     const lock = this.world.unitLock(PLAYER, unit);
     if (lock) {
       notify(`${UNIT_TYPES[unit].name}: ${lock.toLowerCase()}`);
-      buzz([20, 40, 20]);
+      refuse();
       return;
     }
     let n = 0;
@@ -693,7 +703,7 @@ export class Controller {
       this.issue({ type: 'train', unitIds: [], owner: PLAYER, producerId: p.id, unit });
       n++;
     }
-    if (!n) buzz([20, 40, 20]);
+    if (!n) refuse();
   }
 
   research(tech: TechId): void {
@@ -702,11 +712,11 @@ export class Controller {
     const lock = this.world.techLock(PLAYER, tech);
     if (lock) {
       notify(`${TECHS[tech].name}: ${lock.toLowerCase()}`);
-      buzz([20, 40, 20]);
+      refuse();
       return;
     }
     if (!canAfford(this.stock(), TECHS[tech].cost)) {
-      buzz([20, 40, 20]);
+      refuse();
       return;
     }
     this.issue({ type: 'research', unitIds: [], owner: PLAYER, producerId: p.id, tech });
@@ -718,6 +728,11 @@ export class Controller {
   }
 
   trade(resource: Tradeable, action: 'buy' | 'sell'): void {
+    const stock = this.stock();
+    if (action === 'buy' ? stock.gold < marketBuyPrice(this.world.marketPrices[resource]) : stock[resource] < TRADE_AMOUNT) {
+      refuse();
+      return;
+    }
     this.issue({ type: 'trade', unitIds: [], owner: PLAYER, resource, action });
   }
 
@@ -1407,7 +1422,7 @@ export class Controller {
     const lock = this.world.buildingLock(PLAYER, kind);
     if (lock) {
       notify(`${BUILDING_TYPES[kind].name}: ${lock.toLowerCase()}`);
-      buzz([20, 40, 20]);
+      refuse();
       return;
     }
     this.ghost = { kind, tx: 0, tz: 0, valid: false, affordable: false, missingReq: null, unexplored: false, placed: 0, wallStart: null, tiles: [] };
@@ -1415,6 +1430,7 @@ export class Controller {
     // Börjar mitt på skärmen. I direkt-läget flyttas den sedan med fingret.
     this.rig.crosshairGroundPoint(this.hit);
     this.moveGhostTo(this.hit.x, this.hit.z);
+    cue('open', CueRank.Menu);
   }
 
   /** Direkt-läget: spökbyggnaden följer fingret. */
@@ -1425,6 +1441,7 @@ export class Controller {
 
   /** ✕ Avbryt: en mur som har en startruta backar ett steg (startrutan tas bort), annars stängs spökbyggnaden. */
   cancelGhost(): void {
+    if (this.ghost) cue('close', CueRank.Menu);
     if (this.ghost?.wallStart) {
       this.ghost.wallStart = null;
       this.refreshGhost();
@@ -1550,7 +1567,7 @@ export class Controller {
   private placeGhost(): void {
     const g = this.ghost;
     if (!g || !g.valid) {
-      buzz([20, 40, 20]);
+      refuse();
       return;
     }
     const villagers = this.selectedUnits().filter((u) => u.kind === 'villager').map((u) => u.id);
@@ -1561,6 +1578,7 @@ export class Controller {
         this.ping(g.tx + 0.5, g.tz + 0.5, 0xffe08a);
         this.lastTap = 'mur: start';
         buzz(8);
+        cue('rally', CueRank.Order);
         this.refreshGhost();
         return;
       }
@@ -1701,6 +1719,7 @@ export class Controller {
 
   private issue(cmd: Command): void {
     this.world.issue(cmd);
+    cue(orderSound(cmd), CueRank.Order);
     if (this.queueHeld) this.queueUsed = true;
     buzz(10);
   }
@@ -1921,6 +1940,28 @@ export class Controller {
     if (!vill) return { kind: 'hunt', icon: '⚔️', label: 'Anfall', targetId: t.id };
     if (t.kind === 'sheep') return { kind: 'hunt', icon: '🔪', label: 'Slakta', targetId: t.id };
     return { kind: 'hunt', icon: t.kind === 'boar' ? '🐗' : '🏹', label: 'Jaga', targetId: t.id };
+  }
+}
+
+/** Går inte: låst, för dyrt eller fel plats. */
+function refuse(): void {
+  buzz([20, 40, 20]);
+  cue('error', CueRank.Error);
+}
+
+/** Ljudet för en order som spelaren ger. */
+function orderSound(cmd: Command): string {
+  switch (cmd.type) {
+    case 'move': return cmd.attackMove ? 'orderAttack' : 'order';
+    case 'attack': return 'orderAttack';
+    case 'place': case 'placeWall': return 'place';
+    case 'train': case 'research': return 'queued';
+    case 'cancelQueue': case 'cancelBuilding': case 'deleteBuilding': return 'cancel';
+    case 'setRally': case 'setAutoRally': case 'setAuto': return 'rally';
+    case 'seekShelter': return 'townBell';
+    case 'lockGate': return 'lock';
+    case 'trade': return 'trade';
+    default: return 'order';
   }
 }
 

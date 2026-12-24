@@ -364,6 +364,24 @@ Bärbuskarna tar slut, så åkrar är den hållbara maten.
 
 Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 
+### Ljud (byggt – ägarens önskan)
+Allt som händer i spelet hörs: 100 ljud i 279 varianter. **Inga ljudfiler** – varje ljud räknas fram i kod när spelet startar, precis som modellerna. Musik och röster som svarar med ord ingår inte.
+
+- **Så låter vad:**
+  - *Arbete:* yxa i stående och fällt träd, hacka i guld och sten, hammare på byggen, hacka på åkern, bär, slakt. Hugget hörs när verktyget träffar i bilden. Trädet knakar, faller och slår i marken samtidigt som i animationen. Lämnat trä, mat, guld och sten låter olika.
+  - *Strid:* vapnet viner när slaget börjar och träffar när skadan landar. Ljudet beror på vem som slår och vem som träffas (svärd mot rustning, tyg, trä, spjut). Båge, armborst, kastspjut, ballista och katapult har egna skott och nedslag. Skott från samma byggnad på samma gång blir ett pilregn.
+  - *Fallna:* soldat, villager, ryttare, belägringsvapen, får, hjort och vildsvin.
+  - *Förflyttning:* steg, steg i rustning, hovar och knarrande hjul, i takt med benen.
+  - *Markering och ordrar:* varje sorts enhet och byggnad svarar med sitt eget ljud (stall = gnägg, smedja = städ, sågverk = såg, kloster = kör). Order, anfallsorder, samlingsplats, kö, avbryt och "går inte" låter olika. Ett tryck ger ett ljud: det viktigaste vinner (`src/audio/cues.ts`).
+  - *Varningar:* horn när man blir anfallen, fanfar vid ny epok, klar uppgradering, nytt stadshus, reliker, åker som tagit slut, fienden når en ny epok.
+  - *Omgivning:* fåglar i träden, gök, vind och löv, får och vildsvin. Fåglarna tystnar när det slåss i närheten.
+- **Bara det man ser hörs.** Fiender i krigsdimman är tysta. Ljud utanför bild tonar bort (⚙ Ljud → *Hörs utanför skärmen*, standard 6 rutor, 0 = bara i bild som i AoE2). Vänster och höger i bilden hörs åt rätt håll, och utzoomat låter allt lite svagare. Varningar hörs alltid.
+- **Inställningar** (⚙ Ljud): av/på, volym, och egen volym för strid, arbete, steg, knappar, varningar och omgivning. **Provlyssna** spelar varje ljud för sig med namn, så att det går att säga vilket som ska ändras.
+- **iPhone:** ljudet börjar vid första trycket (telefonens regel) och kommer tillbaka efter samtal eller appbyte. Ljudlösa läget på telefonen gäller, och spelarens egen musik fortsätter.
+- **Paus** tystar världen men inte knapparna.
+- **Teknik** (`src/audio/`): `dsp.ts` (byggstenar för syntes), `sounds/` (recepten – nytt ljud = en rad där), `worker.ts` (räknar fram ljuden vid sidan av spelet), `engine.ts` (uppspelning, högst 28 röster, viktiga ljud tar plats från oviktiga), `director.ts` (läser av världen varje bildruta). Simuleringen vet inget om ljud och är oförändrad. Uppmätt på datorn: cirka 25 MB minne, 0,5 ms per bildruta i en strid med 190 enheter, alla ljud klara inom 10 s från start (de vanligaste efter 4 s). Inte uppmätt på iPhone.
+- Ljuden är kontrollerade med mätningar och en automatisk ljudigenkännare, inte med öron. Ägarens omdöme gäller. Låter något konstgjort går det att byta just det ljudet mot en fri inspelning.
+
 ### Ikoner
 - **Genomgång av alla ikoner** (ägarens önskan): varje ikon ska föreställa det den står för, och två olika saker ska inte ha samma ikon (en uppgradering delar ikon med enheten den ger). Passar en vanlig emoji behålls den, annars ritas en egen SVG. Tecknen finns i `src/sim/icons.ts` (`ICON`), bilderna i `src/ui/icons.ts`. **Ny enhet, byggnad eller uppgradering: rita en ikon där om ingen emoji passar.**
   - Enheter: spjut, korsade pikar, armborst, kastspjut med sköld (elit: två), tunnhjälm (pansarryttare), munk i kåpa, katapult, ballista, halmdocka. Spejare 🐎, lätt ryttare 🏇.
