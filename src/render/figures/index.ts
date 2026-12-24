@@ -15,10 +15,11 @@ export function createFigure(kind: UnitKind, owner: number, teamHex: number | un
       return new Horseman(kind, owner, teamHex!, id);
     case 'villager': case 'swordsman': case 'longswordsman': case 'spearman': case 'pikeman':
     case 'archer': case 'crossbowman': case 'skirmisher': case 'eliteSkirmisher': case 'monk':
+    case 'drabant': case 'eliteDrabant': case 'petard':
       return new Human(kind, owner, teamHex!, id, relic);
     case 'sheep': case 'deer': case 'boar':
       return new Animal(kind, owner, teamHex, id, carcass);
-    case 'mangonel': case 'scorpion': case 'dummy':
+    case 'mangonel': case 'scorpion': case 'trebuchet': case 'dummy':
       return new Machine(kind, owner, teamHex!);
   }
 }

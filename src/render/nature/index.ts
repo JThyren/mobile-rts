@@ -140,7 +140,7 @@ export class NatureView {
     const { size } = map;
     this.at = new Int32Array(size * size).fill(-1);
     this.items = map.objects.map((o, id) => {
-      if (o.kind === 'townCenter') return null;
+      if (o.kind === 'townCenter' || o.kind === 'ruin') return null;
       // Trädens förskjutning kommer från simuleringen: villagers står längs den fällda stammen.
       const { x, z } = o.kind === 'tree' ? treeRoot(o) : { x: o.tx + 0.5 + (hash2(o.tx, o.tz, 11) - 0.5) * 0.2, z: o.tz + 0.5 + (hash2(o.tx, o.tz, 23) - 0.5) * 0.2 };
       const pick = (n: number) => Math.min(n - 1, Math.floor(hash2(o.tx, o.tz, 37) * n));

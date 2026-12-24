@@ -2,7 +2,7 @@
 // (samma tabeller som striden), här görs de bara till svenska.
 
 import {
-  RESOURCES, RESOURCE_KINDS, TECHS, UNIT_TYPES,
+  BUILDING_TYPES, RESOURCES, RESOURCE_KINDS, TECHS, TOWER_LEVELS, UNIT_TYPES,
   type Cost, type TechId, type UnitClass, type UnitKind,
 } from '../sim/defs';
 import type { StatChange, StatKey, TechEffects } from '../sim/unitInfo';
@@ -58,8 +58,21 @@ export function techTag(id: TechId, short = false): string {
   for (const r of RESOURCE_KINDS) if (t.gather?.[r]) out.push(`+${pct(t.gather[r]!)}${RESOURCES[r].icon}`);
   if (t.farmFood) out.push(`+${t.farmFood}${RESOURCES.food.icon}`);
   if (t.trainRate) out.push(`+${pct(t.trainRate)}⏱️`);
+  if (t.sight && !t.convertRange) out.push(`+${t.sight}👁️`);
+  if (t.convertRange) out.push(`+${t.convertRange}🎯`);
+  if (t.faithRate) out.push(`+${pct(t.faithRate)}🙏`);
+  if (t.resist) out.push(`+${t.resist}🙏`);
+  if (t.shelterHeal) out.push(`×${t.shelterHeal}❤️`);
+  if (t.buildingHp) out.push(`+${pct(t.buildingHp)}🏠`);
+  if (t.castleHp) out.push(`+${pct(t.castleHp)}🏰`);
+  if (t.towerAttack) out.push(`+${t.towerAttack[0]}–${t.towerAttack[2]}⚔️`);
+  if (t.footDamage) out.push(`+${t.footDamage}⚔️`);
+  if (t.buildRate) out.push(`+${pct(t.buildRate)}🔨`);
+  if (t.vsBuildings) out.push(`+${t.vsBuildings}🏠`);
+  if (t.siegeVsBuildings) out.push(`+${pct(t.siegeVsBuildings)}🏠`);
   if (short && t.hp) return out[0];
   if (short && t.carry) return out[out.length - 1];
+  if (short && t.siegeVsBuildings) return out[0];
   return out.join(' ');
 }
 
@@ -103,6 +116,13 @@ export function effectLines(e: TechEffects, tempo: { move: number; gather: numbe
     const parts = [e.arrows.attack ? `+${e.arrows.attack} skada` : '', e.arrows.range ? `+${e.arrows.range} räckvidd` : ''].filter(Boolean);
     out.push({ label: 'Torn och borg', text: `<b class="up">${parts.join(', ')}</b> på pilarna` });
   }
+  for (const s of e.structures) {
+    const same = s.from.meleeArmor === s.to.meleeArmor && s.from.pierceArmor === s.to.pierceArmor;
+    out.push({
+      label: `${BUILDING_TYPES[s.kind].icon} ${BUILDING_TYPES[s.kind].name}`,
+      text: `❤️${arrow(num(s.from.hp, 0), num(s.to.hp, 0))}${same ? '' : `<br>🛡️${arrow(`${s.from.meleeArmor}/${s.from.pierceArmor}`, `${s.to.meleeArmor}/${s.to.pierceArmor}`)}`}`,
+    });
+  }
   if (e.carry) out.push({ label: 'Villagern bär', text: arrow(num(e.carry.from), num(e.carry.to)) });
   for (const g of e.gather) {
     const f = 60 * tempo.gather;
@@ -115,5 +135,31 @@ export function effectLines(e: TechEffects, tempo: { move: number; gather: numbe
       text: e.train.units.map((u) => `${unitName(u.kind)} ${arrow(num(u.from / tempo.train, 0), `${num(u.to / tempo.train, 0)}\u00a0s`)}`).join('<br>'),
     });
   }
+  return out;
+}
+
+/** Uppgraderingens regler som inte är ett värde på en enhet eller byggnad (munkarnas tro, pilarnas sikte, tornens skada …). */
+export function ruleLines(id: TechId, now: { faith: number; convertRange: number; shelterHeal: number }): EffectLine[] {
+  const t = TECHS[id];
+  const out: EffectLine[] = [];
+  const up = (label: string, text: string) => out.push({ label, text: `<b class="up">${text}</b>` });
+  if (t.convertRange) up('Omvänder på längre håll', `+${t.convertRange} rutor`);
+  if (t.faithRate) out.push({ label: 'Tron är tillbaka efter', text: arrow(num(now.faith), `${num(now.faith / (1 + t.faithRate))}\u00a0s`) });
+  if (t.convertSiege) up('Munkar kan omvända', 'belägringsvapen och de flesta byggnader');
+  if (t.convertMonks) up('Munkar kan omvända', 'fiendens munkar');
+  if (t.oneRests) up('Flera munkar på samma mål', 'bara en behöver vila');
+  if (t.resist) up('Fienden måste be', `${t.resist} ${t.resist === 1 ? 'gång' : 'gånger'} till`);
+  if (t.martyrs) up('Dina enheter som omvänds', 'dör i stället för att byta sida');
+  if (t.shelterHeal) out.push({ label: 'Läkning i skydd', text: arrow(num(now.shelterHeal, 2), `${num(now.shelterHeal * t.shelterHeal, 2)}/s`) });
+  if (t.buildingBonusArmor) up('Mot belägringens bonusskada', `+${t.buildingBonusArmor} rustning`);
+  if (t.towerLevel) up('Pilar', `+${TOWER_LEVELS[t.towerLevel].damage - TOWER_LEVELS[t.towerLevel - 1].damage} skada`);
+  if (t.towerAttack) up('Torn / vakttorn / kastal', t.towerAttack.map((n) => `+${n}`).join(' / ') + ' skada');
+  if (t.footDamage) up('Fiender intill väggen', `+${t.footDamage} skada per pil`);
+  if (t.buildRate) up('Villagers bygger', `${pct(t.buildRate)} fortare`);
+  if (t.ballistics) up('Pilar och bultar', 'träffar också mål som rör sig');
+  if (t.siegeVsBuildings) up('Bonusskada mot byggnader', `+${pct(t.siegeVsBuildings)}`);
+  if (t.vsBuildings) up('Skada mot byggnader', `+${t.vsBuildings}`);
+  if (t.spies) up('Du ser', 'allt som fienden ser');
+  if (id === 'bombardTowerTech') up('Ny byggnad', `${BUILDING_TYPES.bombardTower.icon} ${BUILDING_TYPES.bombardTower.name}`);
   return out;
 }

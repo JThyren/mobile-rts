@@ -2,7 +2,7 @@
 // små rader för klara uppgraderingar och låsta knappar.
 
 import type { World } from '../sim/world';
-import { AGE_INFO, TECHS, RELIC_ICON, TOWN_CENTER_ICON } from '../sim/defs';
+import { AGE_INFO, BUILDING_TYPES, CONVERT_ICON, TECHS, RELIC_ICON, TOWN_CENTER_ICON } from '../sim/defs';
 import { notices, notify } from '../game/notices';
 import { settings } from '../settings';
 
@@ -33,6 +33,9 @@ export class Banner {
         notify(`Fienden har avancerat till ${AGE_INFO[e.age].name.toLowerCase()}`);
         continue;
       }
+      // En munk tog något från en.
+      if (e.type === 'converted' && e.from === PLAYER && e.building) notify(`${CONVERT_ICON} Fienden omvände: ${BUILDING_TYPES[e.building].name.toLowerCase()}`);
+      if (e.type === 'razed' && e.owner !== PLAYER && e.by === PLAYER && e.kind === 'townCenter') notify('💥 Fiendens stadshus är raserat!', true);
       if (e.owner !== PLAYER) continue;
       if (e.type === 'relicStored') {
         // Som i AoE2: varje relik i klostret ger guld hela tiden.
@@ -42,8 +45,13 @@ export class Banner {
         notify(`${TOWN_CENTER_ICON} Nytt stadshus klart – +${world.popTuning.townCenter} 👥, avlämning och skydd`);
       } else if (e.type === 'underAttack') {
         // Som i AoE2: säg till när något av ens eget blir anfallet (högst var 20:e sekund).
-        notify(e.villager ? '⚔️ Dina villagers blir anfallna!' : '⚔️ Du blir anfallen!');
+        notify(e.convert ? `${CONVERT_ICON} En munk försöker omvända dina enheter!` : e.building ? '🔥 Dina byggnader anfalls!' : e.villager ? '⚔️ Dina villagers blir anfallna!' : '⚔️ Du blir anfallen!');
         navigator.vibrate?.([40, 40, 40]);
+      } else if (e.type === 'razed' && e.by !== PLAYER) {
+        // Murar faller tätt i en belägring: de syns på kartan, det räcker.
+        const def = BUILDING_TYPES[e.kind];
+        if (e.kind === 'townCenter') notify('🔥 Ditt stadshus är förstört!', true);
+        else if (!def.wall && e.kind !== 'farm') notify(`🔥 Förstörd: ${def.name.toLowerCase()}`);
       } else if (e.type === 'ageUp') notify(`Du har avancerat till ${AGE_INFO[e.age].name.toLowerCase()}!`, true);
       else if (e.type === 'researched') {
         const up = TECHS[e.tech].upgrade;

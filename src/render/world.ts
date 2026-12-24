@@ -64,6 +64,13 @@ export function buildWorld(map: GameMap): WorldView {
       if (o.kind === 'townCenter') tcs.push({ tc: o, g: placeTc(o, ages[o.owner] ?? 'dark'), age: ages[o.owner] ?? 'dark', under: [0, 0] });
     }
     objectCount = map.objects.length;
+    // Förstörda stadshus försvinner.
+    for (let i = tcs.length - 1; i >= 0; i--) {
+      if (tcs[i].tc.kind === 'townCenter') continue;
+      root.remove(tcs[i].g.root);
+      tcs[i].g.dispose();
+      tcs.splice(i, 1);
+    }
     for (const t of tcs) {
       const age = ages[t.tc.owner] ?? 'dark';
       if (age === t.age) continue;

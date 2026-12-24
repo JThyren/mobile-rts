@@ -34,6 +34,8 @@ export interface FigureInput {
   carryKind: ResourceKind | null;
   /** Munk: bär en relik. */
   relic: boolean;
+  /** Blida: 0 = ihoppackad, 1 = uppställd. */
+  deploy: number;
 }
 
 /** En enhet som sköter sin egen modell, riktning och animation. */

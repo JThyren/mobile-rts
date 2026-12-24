@@ -10,18 +10,19 @@ export const BATTLE_MAP_SIZE = 48;
 /** Högsta höjden penseln kan bygga (kullarnas höjdbonus gäller redan vid låga skillnader). */
 export const BATTLE_MAX_HEIGHT = 4;
 
-/** Enheterna som går att ställa upp, i menyns ordning (fotfolk, skyttar, ryttare, belägring, villagers). */
+/** Enheterna som går att ställa upp, i menyns ordning (fotfolk, skyttar, ryttare, borgens, belägring, munkar, villagers). */
 export const BATTLE_UNITS: UnitKind[] = [
   'swordsman', 'longswordsman', 'spearman', 'pikeman',
   'archer', 'crossbowman', 'skirmisher', 'eliteSkirmisher',
   'scout', 'lightCavalry', 'knight',
-  'mangonel', 'scorpion',
-  'villager',
+  'drabant', 'eliteDrabant', 'petard',
+  'mangonel', 'scorpion', 'trebuchet',
+  'monk', 'villager',
 ];
 
 /** Byggnaderna i byggmenyn (murarna målas med fingret, resten placeras med ett tryck). */
 export const BATTLE_BUILDINGS: BuildingKind[] = [
-  'palisade', 'palisadeGate', 'stoneWall', 'gate', 'tower', 'castle', 'house', 'barracks', 'archery', 'stable', 'blacksmith', 'mill', 'siegeWorkshop',
+  'palisade', 'palisadeGate', 'stoneWall', 'gate', 'tower', 'castle', 'house', 'barracks', 'archery', 'stable', 'blacksmith', 'mill', 'siegeWorkshop', 'monastery', 'university', 'bombardTower',
 ];
 
 export interface BattleTeam {

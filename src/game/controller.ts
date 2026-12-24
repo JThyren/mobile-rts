@@ -8,7 +8,7 @@ import type { Rect } from '../input/zones';
 import { inRect } from '../input/zones';
 import { heightAt } from '../sim/testMap';
 import {
-  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine, wallLine, RESOURCE_KINDS, RELIC_ICON,
+  BUILDING_TYPES, UNIT_TYPES, RESOURCES, TECHS, TRAINS, TOWN_CENTER_ICON, FARM_FOOD, NODE_TYPES, canAfford, isMilitary, isAnimal, isScoutLine, wallLine, RESOURCE_KINDS, RELIC_ICON, CONVERT_ICON, canRaze,
   type BuildingKind, type UnitKind, type NodeKind, type Stock, type Stance, type TechId, type Tradeable, type ProducerKind,
   type ResourceKind, type Age,
   solidPart, marketBuyPrice, TRADE_AMOUNT,
@@ -31,7 +31,7 @@ export type InfoTopic =
   | { type: 'unit'; kind: UnitKind }
   | { type: 'building'; kind: ProducerKind };
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver' | 'aim';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver' | 'raze' | 'repair' | 'convert' | 'heal' | 'aim';
 
 /** Ikon och verb för att samla från en fyndighet. */
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
@@ -50,6 +50,8 @@ export interface ContextInfo {
   buildingId?: number;
   nodeId?: number;
   relicId?: number;
+  /** Varför det inte går (visas om man trycker ändå). */
+  why?: string;
 }
 
 export type SpecialOrder = 'retreat' | 'attackMove' | 'stop';
@@ -220,7 +222,7 @@ export class Controller {
     return this.inspectId;
   }
 
-  inspectedBuilding(): { kind: ProducerKind; owner: number } | undefined {
+  inspectedBuilding(): Producer | undefined {
     const p = this.inspectBuildingId !== null ? this.world.producerById(this.inspectBuildingId) : undefined;
     if (!p || p.owner === PLAYER) this.inspectBuildingId = null;
     return this.inspectBuildingId !== null ? p : undefined;
@@ -715,7 +717,7 @@ export class Controller {
       refuse();
       return;
     }
-    if (!canAfford(this.stock(), TECHS[tech].cost)) {
+    if (!canAfford(this.stock(), this.world.techCost(PLAYER, tech))) {
       refuse();
       return;
     }
@@ -866,7 +868,8 @@ export class Controller {
   private structureSummary(): string {
     const p = this.structure();
     if (!p) return '';
-    const { icon, name } = structureLabel(p.kind);
+    const { icon } = structureLabel(p.kind);
+    const name = this.world.structureName(PLAYER, p.kind);
     if (this.groupSelected()) {
       // Alla av sorten markerade: hur många, hur mycket som står i kö och vad nästa tryck gör.
       const ps = this.selectedProducers();
@@ -937,7 +940,9 @@ export class Controller {
     const cy = window.innerHeight / 2;
 
     const enemy = this.enemyNearScreen(cx, cy, settings.aimAssist);
-    if (enemy) return { kind: 'attack', icon: '⚔️', label: 'Anfall', targetId: enemy.id };
+    if (enemy) return this.attackContext(enemy, units);
+    const heal = this.healContext(cx, cy, settings.aimAssist, units);
+    if (heal) return heal;
     const hunt = this.huntContext(cx, cy, settings.aimAssist, units);
     if (hunt) return hunt;
     const relicCtx = this.relicContext(cx, cy, settings.aimAssist, units);
@@ -950,6 +955,8 @@ export class Controller {
     const topB = this.world.buildingAtTile(ct.tx, ct.tz);
     const deliver = this.deliverContext(topB, units);
     if (deliver) return deliver;
+    const structure = groundWork ? null : this.structureContext(ct, units);
+    if (structure) return structure;
     const b = groundWork ?? topB;
     if (b && b.owner === PLAYER && b.progress < 1 && hasVill) {
       return { kind: 'build', icon: '🔨', label: 'Bygg', buildingId: b.id };
@@ -973,6 +980,10 @@ export class Controller {
     const aiming = this.crosshairMode && !!this.aimContext(window.innerWidth / 2, window.innerHeight / 2);
     if (!this.ghost && !aiming && this.crosshairMode && this.selection.size === 0 && this.inspectAt(window.innerWidth / 2, window.innerHeight / 2, !this.rallyProducer())) return;
     const ctx = this.resolveContext();
+    if (ctx?.why) {
+      notify(ctx.why);
+      refuse();
+    }
     if (!ctx || ctx.disabled) return;
     if (ctx.kind === 'place') {
       this.placeGhost();
@@ -1102,13 +1113,14 @@ export class Controller {
     const b = this.world.buildingAtTile(tx, tz);
     if (b && b.owner === PLAYER) {
       if (b.kind === 'farm' && (units.length > 0 || this.rallyProducer())) return false;
-      if (b.progress < 1 && vill) return false;
+      if ((b.progress < 1 || this.world.damaged(b.id)) && vill) return false;
       this.selectBuilding(b.id);
       this.lastTap = `${prefix}markera ${BUILDING_TYPES[b.kind].name.toLowerCase()}`;
       return true;
     }
     const tc = this.world.townCenterHouseAt(tx, tz);
     if (tc && tc.owner === PLAYER) {
+      if (vill && this.world.damaged(tc.id)) return false;
       this.selectBuilding(tc.id);
       this.lastTap = `${prefix}markera stadshus`;
       return true;
@@ -1186,6 +1198,14 @@ export class Controller {
         return;
       }
     }
+    // Bara munkar markerade: tryck på en egen sårad enhet = hela den (i stället för att markera den).
+    const healCtx = this.healContext(sx, sy, 30, this.selectedUnits());
+    if (healCtx && ground) {
+      this.executeAt(healCtx, ground.x, ground.z);
+      this.lastUnitTap = null;
+      this.lastTap = 'hela';
+      return;
+    }
     // Korshårsläget: egna enheter och byggnader markeras bara med korshåret, inte med ett tryck på kartan (ägarens önskan).
     const own = this.onlyCrosshairSelect ? undefined : this.unitNearScreen(sx, sy, this.unitTapRadius(sx, sy, 30), (u) => u.owner === PLAYER && !u.carcass);
     if (own) {
@@ -1224,6 +1244,13 @@ export class Controller {
       this.lastTap = 'lämna relik';
       return;
     }
+    // Villagers markerade och en egen skadad byggnad (eller stadshuset): laga den i stället för att markera den.
+    const work = groundWork ? null : this.structureContext(tile, units0);
+    if (work?.kind === 'repair') {
+      this.executeAt(work, ground.x, ground.z);
+      this.lastTap = 'laga';
+      return;
+    }
     // Åkrar går att gå över: med enheter markerade gäller trycket enheterna (odla / gå dit), inte markering.
     // Åkrar går också att rallya till från en markerad byggnad.
     // Ligger en egen åker eller ett ofärdigt bygge direkt på marken under fingret med villagers markerade
@@ -1241,8 +1268,7 @@ export class Controller {
     // En fiende under det egna stadshusets tak: med enheter markerade är trycket ett anfall.
     const intruder = tc && units0.length > 0 ? this.enemyNearScreen(sx, sy, UNIT_UNDER_TC_TAP_PX) : undefined;
     if (tc && intruder && this.underTc(intruder, tc)) {
-      this.executeAt({ kind: 'attack', icon: '', label: '', targetId: intruder.id }, ground.x, ground.z);
-      this.lastTap = 'anfall';
+      this.tapOrder(this.attackContext(intruder, units0), ground);
       return;
     }
     if (pick && tc && tc.owner === PLAYER) {
@@ -1266,8 +1292,11 @@ export class Controller {
     }
     const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
     if (enemy) {
-      this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
-      this.lastTap = 'anfall';
+      this.tapOrder(this.attackContext(enemy, units0), ground);
+      return;
+    }
+    if (work) {
+      this.tapOrder(work, ground);
       return;
     }
     const units = this.selectedUnits();
@@ -1296,6 +1325,52 @@ export class Controller {
     this.lastTap = `${kind === 'move' ? 'gå' : 'anfall-gå'} (${this.selectedUnits().length} enheter)`;
   }
 
+  /** Ett tryck blev en order (eller en förklaring till varför den inte går). */
+  private tapOrder(ctx: ContextInfo, ground: { x: number; z: number }): void {
+    this.lastTap = ctx.label.toLowerCase();
+    if (ctx.disabled) {
+      if (ctx.why) notify(ctx.why);
+      refuse();
+      return;
+    }
+    this.executeAt(ctx, ground.x, ground.z);
+  }
+
+  /** Fienden under punkten: anfall, eller omvänd om bara munkar är markerade. */
+  private attackContext(enemy: Unit, units: Unit[]): ContextInfo {
+    if (!units.length || units.some((u) => u.kind !== 'monk')) return { kind: 'attack', icon: '⚔️', label: 'Anfall', targetId: enemy.id };
+    return this.convertContext(enemy.id);
+  }
+
+  private convertContext(targetId: number): ContextInfo {
+    const why = this.world.convertLock(PLAYER, targetId) ?? undefined;
+    return { kind: 'convert', icon: CONVERT_ICON, label: 'Omvänd', targetId, disabled: !!why, why };
+  }
+
+  /** Bara munkar (utan relik) markerade och en egen sårad enhet under punkten: hela den. */
+  private healContext(sx: number, sy: number, radius: number, units: Unit[]): ContextInfo | null {
+    const monks = units.filter((u) => u.kind === 'monk' && !this.world.carriedBy(u));
+    if (!monks.length || monks.length < units.length) return null;
+    const t = this.unitNearScreen(sx, sy, Math.max(radius, 1), (u) => monks.some((m) => this.world.canHeal(m, u)));
+    return t ? { kind: 'heal', icon: '💚', label: 'Hela', targetId: t.id } : null;
+  }
+
+  /** Byggnaden eller stadshuset på rutan: fiendens rivs (eller omvänds av munkar), den egna lagas av villagers. */
+  private structureContext(tile: { tx: number; tz: number }, units: Unit[]): ContextInfo | null {
+    if (!units.length) return null;
+    const p = this.world.buildingAtTile(tile.tx, tile.tz) ?? this.world.townCenterHouseAt(tile.tx, tile.tz);
+    if (!p || p.owner < 0) return null;
+    if (p.owner === PLAYER) {
+      const done = !('progress' in p) || p.progress >= 1;
+      if (!done || !this.world.damaged(p.id) || !units.some((u) => u.kind === 'villager')) return null;
+      return { kind: 'repair', icon: '🔧', label: 'Laga', buildingId: p.id };
+    }
+    if (units.every((u) => u.kind === 'monk')) return this.convertContext(p.id);
+    // Villagers river bara fiendens byggnader när bara villagers är markerade och inget annat finns att göra där.
+    if (!settings.structureDamage || !units.some((u) => canRaze(u.kind))) return null;
+    return { kind: 'raze', icon: '🔥', label: 'Riv', buildingId: p.id };
+  }
+
   /** Direkt-läget: kan ett långt tryck ge en order just nu (stridande enheter markerade, ingen byggplacering)? */
   canHoldOrder(): boolean {
     return !this.ghost && this.selectedUnits().some((u) => UNIT_TYPES[u.kind].aggro > 0);
@@ -1303,7 +1378,9 @@ export class Controller {
 
   /** Vad ett långt tryck här skulle bli: anfall på en fiende, annars anfall-gå. */
   holdKindAt(sx: number, sy: number): 'attack' | 'attackMove' {
-    return this.enemyNearScreen(sx, sy, settings.aimAssist) ? 'attack' : 'attackMove';
+    if (this.enemyNearScreen(sx, sy, settings.aimAssist)) return 'attack';
+    const tile = this.structureTileAt(sx, sy);
+    return tile && this.structureContext(tile, this.selectedUnits())?.kind === 'raze' ? 'attack' : 'attackMove';
   }
 
   /** Direkt-läget: långt tryck. Fiende = anfall, annars anfall-gå. Returnerar vilken order som gavs. */
@@ -1315,6 +1392,12 @@ export class Controller {
     const enemy = this.enemyNearScreen(sx, sy, settings.aimAssist);
     if (enemy) {
       this.executeAt({ kind: 'attack', icon: '', label: '', targetId: enemy.id }, ground.x, ground.z);
+      return 'attack';
+    }
+    const tile = this.structureTileAt(sx, sy);
+    const raze = tile ? this.structureContext(tile, this.selectedUnits()) : null;
+    if (raze?.kind === 'raze') {
+      this.executeAt(raze, ground.x, ground.z);
       return 'attack';
     }
     this.executeAt({ kind: 'attackMove', icon: '', label: '' }, ground.x, ground.z);
@@ -1733,7 +1816,10 @@ export class Controller {
   private executeAt(ctx: ContextInfo, x: number, z: number): void {
     const ids = this.selectedIds();
     // Anfallsmålet granskas (man ser vad man slåss mot), andra ordrar släpper den man tittade på.
-    if (ctx.kind !== 'attack' && ctx.kind !== 'hunt' && ctx.kind !== 'aim') this.clearInspect();
+    if (ctx.kind === 'raze') {
+      this.inspectId = null;
+      this.inspectBuildingId = ctx.buildingId ?? null;
+    } else if (ctx.kind !== 'attack' && ctx.kind !== 'hunt' && ctx.kind !== 'aim') this.clearInspect();
     else {
       this.inspectId = ctx.targetId ?? null;
       this.inspectBuildingId = null;
@@ -1751,9 +1837,31 @@ export class Controller {
         this.aimAt(this.world.unitById(ctx.targetId!));
         return;
       case 'attack':
-        this.issue({ type: 'attack', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
-        this.ping(x, z, 0xff5a4a);
+        this.attackOrConvert(ctx.targetId!, x, z);
         return;
+      case 'raze':
+        this.attackOrConvert(ctx.buildingId!, x, z);
+        return;
+      case 'convert':
+        this.issue({ type: 'convert', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
+        this.ping(x, z, 0xffe08a);
+        return;
+      case 'heal': {
+        this.issue({ type: 'heal', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
+        const t = this.world.unitById(ctx.targetId!);
+        this.ping(t ? t.x : x, t ? t.z : z, 0x7bd36b);
+        return;
+      }
+      case 'repair': {
+        // Villagers lagar, andra markerade går dit.
+        const units = this.selectedUnits();
+        const vill = units.filter((u) => u.kind === 'villager').map((u) => u.id);
+        const others = units.filter((u) => u.kind !== 'villager').map((u) => u.id);
+        this.issue({ type: 'build', unitIds: vill, buildingId: ctx.buildingId!, queue: this.queueHeld });
+        if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false, queue: this.queueHeld });
+        this.ping(x, z, 0x7bd36b);
+        return;
+      }
       case 'gather': {
         // Villagers samlar, andra markerade enheter går dit.
         const units = this.selectedUnits();
@@ -1813,6 +1921,16 @@ export class Controller {
         this.ping(x, z, ctx.kind === 'attackMove' ? 0xff7a5c : 0xbfe3ff);
         return;
     }
+  }
+
+  /** Soldaterna anfaller (enhet eller byggnad), munkarna i samma grupp omvänder målet om det går. */
+  private attackOrConvert(targetId: number, x: number, z: number): void {
+    const units = this.selectedUnits();
+    const fight = units.filter((u) => u.kind !== 'monk').map((u) => u.id);
+    const pray = units.filter((u) => u.kind === 'monk' && !this.world.carriedBy(u)).map((u) => u.id);
+    if (pray.length && !this.world.convertLock(PLAYER, targetId)) this.world.issue({ type: 'convert', unitIds: pray, targetId, queue: this.queueHeld });
+    if (fight.length) this.issue({ type: 'attack', unitIds: fight, targetId, queue: this.queueHeld });
+    this.ping(x, z, 0xff5a4a);
   }
 
   private issue(cmd: Command): void {
@@ -1907,6 +2025,8 @@ export class Controller {
       const y0 = heightAt(map, cx, cz);
       let x0 = Infinity, x1 = -Infinity, y0s = Infinity, y1s = -Infinity;
       for (const x of [tx, tx + size]) for (const z of [tz, tz + size]) for (const y of [y0 + from, y0 + top]) {
+        // Delvis bakom kameran: syns inte där man trycker (rutan runt den blir annars hur stor som helst).
+        if (!this.rig.inFront(x, y, z)) return;
         const p = this.rig.worldToScreen(x, y, z);
         x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
         y0s = Math.min(y0s, p.y); y1s = Math.max(y1s, p.y);
@@ -2056,6 +2176,7 @@ function orderSound(cmd: Command): string {
     case 'move': return cmd.attackMove ? 'orderAttack' : 'order';
     case 'attack': return 'orderAttack';
     case 'aim': return cmd.targetId === null ? 'order' : 'orderAttack';
+    case 'convert': case 'heal': return 'monk';
     case 'place': case 'placeWall': return 'place';
     case 'train': case 'research': return 'queued';
     case 'cancelQueue': case 'cancelBuilding': case 'deleteBuilding': return 'cancel';

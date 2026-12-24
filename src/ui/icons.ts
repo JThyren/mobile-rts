@@ -210,9 +210,93 @@ const BAR_SVG = svg(
   '0 0 32 24',
 );
 
+// ---- Borgen och akademin ----
+
+/** Skäggyxa på höjden, bladet åt höger. */
+const axeV = (edge = STEEL) =>
+  bar('M16 3 V30', WOOD, 2, 1.1) +
+  `<path d="M16.6 3.6 L21 2.6 Q28.6 7 26.4 17.2 Q22.4 14 20.6 11.2 L16.6 11Z" fill="${edge}" stroke="${STEEL_L}" stroke-width="1.1" stroke-linejoin="round"/>` +
+  `<path d="M22.6 4.8 Q26.6 8.6 25.4 14.6" fill="none" stroke="#fff" stroke-width="1" opacity="0.7"/>`;
+/** Stor rund sköld i fält, med buckla. */
+const bigShield = (cx: number, cy: number, r: number, boss: string) =>
+  `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#3f6fc4" stroke="${O}" stroke-width="1.5"/>` +
+  `<path d="M${cx} ${cy} V${f(cy - r + 0.9)} A${f(r - 0.9)} ${f(r - 0.9)} 0 0 1 ${f(cx + r - 0.9)} ${cy}Z M${cx} ${cy} V${f(cy + r - 0.9)} A${f(r - 0.9)} ${f(r - 0.9)} 0 0 1 ${f(cx - r + 0.9)} ${cy}Z" fill="#f3ead6"/>` +
+  `<circle cx="${cx}" cy="${cy}" r="${f(r - 1.2)}" fill="none" stroke="${boss === GOLD ? GOLD_D : STEEL_L}" stroke-width="1.1"/>` +
+  `<circle cx="${cx}" cy="${cy}" r="${f(r * 0.3)}" fill="${boss}" stroke="${O}" stroke-width="1"/>`;
+/** Murstenar i ett rektangulärt fält. */
+const bricks = (x: number, y: number, w: number, h: number, rows: number) => {
+  let d = '';
+  for (let i = 0; i < rows; i++) {
+    const [y0, y1] = [y + (h * i) / rows, y + (h * (i + 1)) / rows];
+    if (i) d += `M${f(x)} ${f(y0)} H${f(x + w)} `;
+    for (let j = 1; j < 3; j++) { const px = x + (w * (j - (i % 2) * 0.5)) / 2.5; d += `M${f(px)} ${f(y0)} V${f(y1)} `; }
+  }
+  return `<path d="${d}" stroke="${STONE_D}" stroke-width="0.8" fill="none"/>`;
+};
+
 // ---- Alla egna ikoner ----
 
 const DRAWN: Record<IconName, string> = {
+  university:
+    // Pelarhall med kupol och en uppslagen bok framför.
+    `<path d="M16 0.8 V4" stroke="${O}" stroke-width="1.2"/><path d="M9 10.5 Q9 3.8 16 3.8 Q23 3.8 23 10.5Z" fill="#6fa592" stroke="${O}" stroke-width="1.2"/>` +
+    `<path d="M12.6 10 Q12.4 5.6 16 4.2 M19.4 10 Q19.6 5.6 16 4.2" stroke="#3f6f60" stroke-width="0.8" fill="none"/>` +
+    `<rect x="3.6" y="10.4" width="24.8" height="3.4" fill="${STONE}" stroke="${O}" stroke-width="1.1"/>` +
+    `<rect x="5" y="13.8" width="22" height="12" fill="#4a3a2c"/>` +
+    `<g fill="#ded8cc" stroke="${O}" stroke-width="1"><rect x="4.6" y="13.8" width="3.4" height="12"/><rect x="24" y="13.8" width="3.4" height="12"/></g>` +
+    `<rect x="2.4" y="25.4" width="27.2" height="5" fill="${STONE}" stroke="${O}" stroke-width="1.1"/>` +
+    `<path d="M16 18.4 Q12.6 15.4 7.6 16.6 V27 Q12.6 25.8 16 28.6 Q19.4 25.8 24.4 27 V16.6 Q19.4 15.4 16 18.4Z" fill="#fbf5e6" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/>` +
+    `<path d="M16 18.4 V28.4 M9.8 19.4 Q12.4 19 14.2 20.2 M9.8 22.2 Q12.4 21.8 14.2 23 M22.2 19.4 Q19.6 19 17.8 20.2 M22.2 22.2 Q19.6 21.8 17.8 23" stroke="${WOOD_D}" stroke-width="0.9" fill="none"/>`,
+  cannonTower:
+    `<path d="M7 31 L8.6 12 H23.4 L25 31Z" fill="${STONE}" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/>` + bricks(9, 12.5, 14, 18, 4) +
+    `<path d="M7.9 20 H24.1 M7.4 27 H24.6" stroke="#4b4f54" stroke-width="1.7"/>` +
+    `<path d="M6 12 V6.6 H10 V8.8 H14 V6.6 H18 V8.8 H22 V6.6 H26 V12Z" fill="${STONE}" stroke="${O}" stroke-width="1.2" stroke-linejoin="round"/>` +
+    `<circle cx="16" cy="23.4" r="5.4" fill="#17130f" stroke="${O}" stroke-width="1"/><circle cx="16" cy="23.4" r="3.9" fill="#4b4f54" stroke="#8d98a3" stroke-width="1"/><circle cx="16" cy="23.4" r="2" fill="#0d0b09"/>` +
+    `<path d="M16 5.6 L17.2 2.8 L19.8 2.6 L18 0.6 L14.8 0.5 L12.4 2.4 L14.8 3Z" fill="#ff9a3c" stroke="#a83a12" stroke-width="0.8" stroke-linejoin="round"/>`,
+  drabant: rot(24, `<g transform="translate(5 -1)">${axeV()}</g>`) + bigShield(12, 19.5, 10.4, STEEL),
+  eliteDrabant:
+    rot(30, `<g transform="translate(3 -1.5)">${axeV(GOLD_L)}</g>`) + `<g transform="translate(32 0) scale(-1 1)">${rot(30, `<g transform="translate(3 -1.5)">${axeV(GOLD_L)}</g>`)}</g>` +
+    bigShield(16, 21, 9.4, GOLD) +
+    `<path d="M10.4 10.4 L9.4 3.4 L13 6.4 L16 1.6 L19 6.4 L22.6 3.4 L21.6 10.4Z" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="1.1" stroke-linejoin="round"/><circle cx="16" cy="8" r="1.1" fill="${RED}"/>`,
+  petard:
+    `<path d="M20 8.5 Q21 3.5 25.6 4.8" fill="none" stroke="${O}" stroke-width="2.6" stroke-linecap="round"/><path d="M20 8.5 Q21 3.5 25.6 4.8" fill="none" stroke="#e8d8b0" stroke-width="1.2" stroke-linecap="round"/>` +
+    `<path d="M26.4 0.6 L27.4 3.2 L30.6 2.8 L28.6 5.2 L30.4 8 L27.2 7.2 L25.4 9.6 L25 6.4 L22.4 4.8 L25.4 3.8Z" fill="#ffb13c" stroke="#c2410c" stroke-width="0.9" stroke-linejoin="round"/>` +
+    `<path d="M6.5 9 Q16 6 25.5 9 Q28.6 19 25.5 29 Q16 32 6.5 29 Q3.4 19 6.5 9Z" fill="${WOOD}" stroke="${O}" stroke-width="1.4"/>` +
+    `<ellipse cx="16" cy="9.2" rx="9.4" ry="2.5" fill="${WOOD_L}" stroke="${O}" stroke-width="1.1"/><circle cx="19.8" cy="9" r="1.2" fill="${O}"/>` +
+    `<path d="M11.4 11.4 Q9.8 20 11.4 30 M16 11.8 V30.6 M20.6 11.4 Q22.2 20 20.6 30" stroke="${WOOD_D}" stroke-width="0.9" fill="none"/>` +
+    `<path d="M5.2 14.4 Q16 17.4 26.8 14.4 M5.2 24 Q16 27 26.8 24" stroke="#3b3f44" stroke-width="2.2" fill="none"/>`,
+  trebuchet:
+    `<rect x="2" y="26" width="28" height="3.6" rx="0.8" fill="${WOOD}" stroke="${O}" stroke-width="1.2"/>` +
+    bar('M10 26.5 L17 9.5 L24 26.5', WOOD, 2, 1.1) + bar('M12.6 20.5 H21.4', WOOD_D, 1.5, 0.9) +
+    bar('M23.4 14.6 L4.6 2.8', WOOD_L, 2.2, 1.2) +
+    `<path d="M4.4 2.6 Q1.6 6.6 3 10.4" fill="none" stroke="${O}" stroke-width="1.2"/><circle cx="3.6" cy="12" r="2.7" fill="${STONE}" stroke="${O}" stroke-width="1.1"/>` +
+    `<path d="M20.4 14.8 H28.6 L27.6 22.6 H21.4Z" fill="${WOOD_D}" stroke="${O}" stroke-width="1.2" stroke-linejoin="round"/><path d="M21 17.4 H28" stroke="${STEEL_D}" stroke-width="1.3"/>` +
+    `<circle cx="17" cy="10.6" r="1.6" fill="${STEEL}" stroke="${O}" stroke-width="0.9"/>` + smallWheel(6.4, 29, 2.6) + smallWheel(25.6, 29, 2.6),
+  fortWall:
+    `<rect x="0.8" y="11" width="30.4" height="19.5" fill="${STONE}" stroke="${O}" stroke-width="1.4"/>` + bricks(1.4, 11.6, 29.2, 18.4, 4) +
+    `<g fill="${STONE}" stroke="${O}" stroke-width="1.2"><rect x="0.8" y="4.4" width="7" height="6.8"/><rect x="12.5" y="4.4" width="7" height="6.8"/><rect x="24.2" y="4.4" width="7" height="6.8"/></g>` +
+    `<path d="M1 15.6 H31 M1 25.4 H31" stroke="#3b3f44" stroke-width="2.6"/><g fill="#9aa3ab"><circle cx="5" cy="15.6" r="0.9"/><circle cx="16" cy="15.6" r="0.9"/><circle cx="27" cy="15.6" r="0.9"/><circle cx="5" cy="25.4" r="0.9"/><circle cx="16" cy="25.4" r="0.9"/><circle cx="27" cy="25.4" r="0.9"/></g>`,
+  keep:
+    `<path d="M16 0.6 V6" stroke="${O}" stroke-width="1.1"/><path d="M16.3 0.8 L23 2.6 L16.3 4.4Z" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.7"/>` +
+    `<rect x="7.4" y="11" width="17.2" height="20" fill="${STONE}" stroke="${O}" stroke-width="1.3"/>` + bricks(7.8, 11.4, 16.4, 19, 4) +
+    `<path d="M9.8 11 V6.4 H13 V8.4 H19 V6.4 H22.2 V11Z" fill="${STONE}" stroke="${O}" stroke-width="1.1" stroke-linejoin="round"/>` +
+    `<g stroke="${O}" stroke-width="1.1" stroke-linejoin="round"><path d="M3.4 8.6 H10.6 V17 L7 20 L3.4 17Z" fill="#cbc6bb"/><path d="M21.4 8.6 H28.6 V17 L25 20 L21.4 17Z" fill="#cbc6bb"/><path d="M2.6 8.8 L7 2.6 L11.4 8.8Z" fill="#3f6fc4"/><path d="M20.6 8.8 L25 2.6 L29.4 8.8Z" fill="#3f6fc4"/></g>` +
+    `<path d="M13 31 V25.6 Q16 22 19 25.6 V31Z" fill="${WOOD_D}" stroke="${O}" stroke-width="1"/><path d="M16 14 V19.4" stroke="${O}" stroke-width="1.7" stroke-linecap="round"/>`,
+  arrowslit:
+    `<rect x="1" y="1" width="30" height="30" rx="1.4" fill="${STONE}" stroke="${O}" stroke-width="1.4"/>` + bricks(1.8, 1.8, 28.4, 28.4, 5) +
+    `<path d="M16 5 V27 M11 15.6 H21" stroke="#d8d2c6" stroke-width="7.4" stroke-linecap="round"/><path d="M16 5 V27 M11 15.6 H21" stroke="#17130f" stroke-width="3.8" stroke-linecap="round"/>` +
+    bar('M15.6 16.6 L28 28.4', WOOD_L, 1.5, 0.9) + `<path d="M31 31 L24.8 29.4 L29.2 25Z" fill="${STEEL}" stroke="${STEEL_L}" stroke-width="0.9" stroke-linejoin="round"/>`,
+  hoardings:
+    `<rect x="6" y="16" width="20" height="15" fill="${STONE}" stroke="${O}" stroke-width="1.3"/>` + bricks(6.4, 16.4, 19.2, 14.4, 3) +
+    bar('M7 21 L3.6 16.6', WOOD_D, 1.5, 0.9) + bar('M25 21 L28.4 16.6', WOOD_D, 1.5, 0.9) +
+    `<rect x="2" y="8.4" width="28" height="8" fill="${WOOD}" stroke="${O}" stroke-width="1.3"/><path d="M6 8.6 V16.2 M10 8.6 V16.2 M14 8.6 V16.2 M18 8.6 V16.2 M22 8.6 V16.2 M26 8.6 V16.2" stroke="${WOOD_D}" stroke-width="0.8"/>` +
+    `<g fill="#17130f"><rect x="7.2" y="10.6" width="1.7" height="3.8"/><rect x="15.2" y="10.6" width="1.7" height="3.8"/><rect x="23.2" y="10.6" width="1.7" height="3.8"/></g>` +
+    `<path d="M0.8 8.8 L6 1.8 H26 L31.2 8.8Z" fill="${WOOD_L}" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/><path d="M4.4 5 H27.8 M9 2 L6 8.6 M16 2 V8.6 M23 2 L26 8.6" stroke="${WOOD}" stroke-width="0.9"/>`,
+  convert:
+    `<g stroke="${GOLD}" stroke-width="2" stroke-linecap="round"><path d="M16 0.9 V3 M7 4.4 L8.8 6.2 M25 4.4 L23.2 6.2 M3.4 12.4 H6 M28.6 12.4 H26 M7 20.4 L8.8 18.6 M25 20.4 L23.2 18.6"/></g>` +
+    bar('M16 16.5 V31', WOOD, 2, 1.1) +
+    `<circle cx="16" cy="12.4" r="6.6" fill="none" stroke="${O}" stroke-width="4.4"/><circle cx="16" cy="12.4" r="6.6" fill="none" stroke="${GOLD}" stroke-width="2.2"/>` +
+    `<path d="M16 6.4 V18.4 M10 12.4 H22" stroke="${O}" stroke-width="3.6"/><path d="M16 6.6 V18.2 M10.2 12.4 H21.8" stroke="${GOLD_L}" stroke-width="1.8"/>`,
   spear: rot(40, spearV('leaf')),
   pikes: rot(-40, spearV('pike', 9)) + rot(40, spearV('pike', 9)),
   crossbow:

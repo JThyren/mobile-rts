@@ -10,7 +10,7 @@ import { Mesher, chain, lerp, mix, smooth, type V3, type WeightFn, type Weights 
 import type { BoneDef } from './figure';
 
 export type HumanKind = Extract<UnitKind,
-  'villager' | 'swordsman' | 'longswordsman' | 'spearman' | 'pikeman' | 'archer' | 'crossbowman' | 'skirmisher' | 'eliteSkirmisher' | 'monk'>;
+  'villager' | 'swordsman' | 'longswordsman' | 'spearman' | 'pikeman' | 'archer' | 'crossbowman' | 'skirmisher' | 'eliteSkirmisher' | 'monk' | 'drabant' | 'eliteDrabant' | 'petard'>;
 
 // ---------- Skelett ----------
 
@@ -201,6 +201,30 @@ const pauldrons = (m: Mesher, c: THREE.Color, k = 1): void => {
   for (const [s, n] of [[-1, 'r'], [1, 'l']] as const) m.ball([s * 0.205, 1.43, -0.005], [0.09 * k, 0.075 * k, 0.095 * k], 9, c, () => [['chest', 0.5], [`${n}a1`, 0.5]]);
 };
 
+/** Skäggyxa: långt skaft och ett brett blad som drar ner mot handen. */
+function beardedAxe(m: Mesher, bone: string, len: number, edge: THREE.Color): void {
+  m.limb([[0, -0.2, 0, 0.018], [0, 0.3, 0, 0.017], [0, len, 0, 0.019]], 6, COLOR.woodDark, bone);
+  m.loft([[-0.05, 0.034, 0.05, 0.05], [0.03, 0.03, 0.05, 0.05], [0.12, 0.014, 0.12, 0.09], [0.2, 0.003, 0.2, 0.11]].map(([z, w, down, up]): V3[] => {
+    const y = len - 0.09;
+    return [[-w, y - down, z], [w, y - down, z], [w, y + up, z], [-w, y + up, z]];
+  }), () => COLOR.steel, () => [[bone, 1]]);
+  m.ball([0, len + 0.01, 0], [0.026, 0.02, 0.026], 6, edge, bone);
+}
+
+/** Pälskrage över axlarna. */
+const furCollar = (m: Mesher, c: THREE.Color): void => {
+  m.tube([ell(1.4, 0.0, 0.265, 0.185), ell(1.42, 0.0, 0.285, 0.2), ell(1.48, 0.0, 0.235, 0.17), ell(1.54, 0.005, 0.13, 0.12), ell(1.545, 0.005, 0.1, 0.09)], 13, (x, _y, z) => mix(c, COLOR.dark, 0.18 + 0.18 * Math.sin(x * 60 + z * 47)), mantleW);
+};
+
+/** Mantel på ryggen som följer med stegen. */
+const cape = (m: Mesher, c: THREE.Color): void => {
+  const row = (y: number, w: number, z: number): V3[] => {
+    const xs = [-1, -0.5, 0, 0.5, 1];
+    return [...xs.map((k): V3 => [k * w, y, z + 0.05 * k * k]), ...[...xs].reverse().map((k): V3 => [k * w, y, z + 0.03 + 0.05 * k * k])];
+  };
+  m.loft([row(1.46, 0.17, -0.16), row(1.3, 0.23, -0.21), row(1.0, 0.26, -0.24), row(0.7, 0.28, -0.27), row(0.42, 0.29, -0.31)], () => c, (_x, y) => chain(['hips', 'chest'], [[0.95, 1.25]], y));
+};
+
 /** Kastspjut, ritat runt greppet. */
 const javelin = (m: Mesher, bone: string): void => {
   m.limb([[0, -0.62, 0, 0.006], [0, -0.55, 0, 0.013], [0, 0, 0, 0.016], [0, 0.6, 0, 0.012]], 5, COLOR.wood, bone);
@@ -336,6 +360,54 @@ export function buildHuman(m: Mesher, kind: HumanKind, t: TeamColors, look: numb
       backJavelins(m, 4);
       at(m, GR, () => javelin(m, 'weapon'));
       return at(m, G, () => roundShield(m, 'off', 0.32, COLOR.linen, t.main));
+    case 'drabant':
+      // Ringbrynja, hjälm med glasögonskydd, stor rund sköld och skäggyxa.
+      buildBody(m, { ...base, torso: COLOR.mail, ...straight(COLOR.mail), hand: COLOR.leather, legs: COLOR.wool, hem: 0.6, skirt: t.main, trim: COLOR.linen, mantle: null, bulk: 1.08 });
+      buildHead(m, skin, hair, true);
+      furCollar(m, COLOR.brown);
+      cape(m, t.dark);
+      helmet(m, CONE, COLOR.steelDark, COLOR.steel);
+      nasal(m);
+      at(m, GR, () => beardedAxe(m, 'weapon', 0.74, COLOR.steelDark));
+      return at(m, G, () => {
+        roundShield(m, 'off', 0.42, t.main, COLOR.linen);
+        for (let i = 0; i < 4; i++) m.box([0, 0, 0.044], [0.05, 0.74, 0.012], COLOR.linen, 'off', [0, 0, (i * Math.PI) / 4]);
+        m.ball([0, 0, 0.055], [0.085, 0.085, 0.055], 8, COLOR.steel, 'off');
+      });
+    case 'eliteDrabant':
+      // Livdrabanten: förgylld hjälm med tagelplym, ljus päls och järnskodd sköld med guldbuckla.
+      buildBody(m, { ...base, torso: COLOR.steelDark, ...straight(COLOR.mail), hand: COLOR.leatherDark, legs: COLOR.mail, boots: COLOR.steelDark, hem: 0.52, skirt: t.main, trim: COLOR.gold, belt: COLOR.gold, mantle: null, bulk: 1.14 });
+      buildHead(m, skin, hair, true);
+      furCollar(m, COLOR.white);
+      cape(m, t.main);
+      coif(m);
+      helmet(m, CONE, COLOR.steel, COLOR.gold);
+      nasal(m);
+      m.limb([[0, 2.0, 0.02, 0.022], [0, 2.1, -0.03, 0.055], [0, 2.06, -0.17, 0.05], [0, 1.9, -0.27, 0.01]], 6, t.light, 'head', 0.6);
+      at(m, GR, () => beardedAxe(m, 'weapon', 0.86, COLOR.gold));
+      return at(m, G, () => {
+        roundShield(m, 'off', 0.46, t.main, COLOR.steel);
+        for (let i = 0; i < 4; i++) m.box([0, 0, 0.046], [0.035, 0.82, 0.012], COLOR.gold, 'off', [0, 0, (i * Math.PI) / 4]);
+        m.ball([0, 0, 0.06], [0.1, 0.1, 0.065], 8, COLOR.gold, 'off');
+      });
+    case 'petard': {
+      // Sprängaren: krutfat på ryggen med järnband och stubin, läderförkläde och en brinnande fackla.
+      buildBody(m, { ...base, ...straight(COLOR.linen), forearm: COLOR.leather, hand: COLOR.leatherDark, legs: COLOR.brown, hem: 0.6, mantle: t.light, bulk: 1.02 });
+      panel(m, 0.6, 0.66, 1.06, 0.7, 1, COLOR.leather);
+      buildHead(m, skin, hair, look === 1);
+      hood(m, t.main);
+      m.limb([[-0.24, 1.2, -0.33, 0.16], [-0.235, 1.2, -0.33, 0.19], [0, 1.2, -0.33, 0.225], [0.235, 1.2, -0.33, 0.19], [0.24, 1.2, -0.33, 0.16]], 11, (x) => mix(COLOR.wood, COLOR.woodDark, Math.abs(x) > 0.236 ? 0.7 : 0.15), 'chest');
+      for (const x of [-0.15, 0.15]) m.limb([[x - 0.02, 1.2, -0.33, 0.216], [x + 0.02, 1.2, -0.33, 0.216]], 11, COLOR.iron, 'chest');
+      for (const s of [-1, 1]) m.limb([[s * 0.13, 1.47, -0.14, 0.022], [s * 0.14, 1.4, 0.13, 0.022], [s * 0.13, 1.18, 0.15, 0.02], [s * 0.14, 1.08, -0.12, 0.02]], 5, COLOR.leatherDark, 'chest');
+      m.limb([[0.04, 1.42, -0.33, 0.014], [0.06, 1.52, -0.36, 0.014], [0.02, 1.58, -0.38, 0.01]], 5, COLOR.linen, 'chest');
+      m.ball([0.02, 1.6, -0.385], [0.03, 0.03, 0.03], 6, new THREE.Color(0xffb347), 'chest');
+      return at(m, GR, () => {
+        m.limb([[0, -0.18, 0, 0.018], [0, 0.4, 0, 0.022]], 6, COLOR.woodDark, 'weapon');
+        m.limb([[0, 0.36, 0, 0.03], [0, 0.44, 0, 0.045], [0, 0.5, 0, 0.04]], 7, COLOR.dark, 'weapon');
+        m.limb([[0, 0.46, 0, 0.05], [0, 0.54, 0, 0.062], [0.01, 0.64, 0, 0.035], [0, 0.76, 0, 0.003]], 7, new THREE.Color(0xff8a2e), 'weapon');
+        m.limb([[0, 0.5, 0.01, 0.03], [0, 0.56, 0.02, 0.038], [0, 0.66, 0.02, 0.003]], 6, new THREE.Color(0xffe08a), 'weapon');
+      });
+    }
     case 'monk': {
       const robe = new THREE.Color(0x7a5232);
       const dark = robe.clone().multiplyScalar(0.8);

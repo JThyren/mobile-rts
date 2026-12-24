@@ -100,29 +100,32 @@ function run(k: Mason, L: number, h: number, T: number, stone: THREE.Color, quoi
   for (const x of merlons) for (const s of [-1, 1]) B.merlon(k, x, h + 0.05, s * (T / 2 - 0.02), 0.16, 0.15, 0.1, stone, quoin);
 }
 
-function stoneWall({ k, t, look: at, mask }: Draft): void {
+function stoneWall({ k, t, look: at, mask, variant }: Draft): void {
   const look = LOOKS[Math.max(2, at.a)];
   let dirs = DIRS.filter(([bit]) => mask & bit).map(([, x, z]) => [x, z]);
   const alone = !dirs.length;
   if (alone) dirs = [[1, 0], [-1, 0]];
   k.phase = 'wall';
-  const [h, T] = [0.92, 0.42];
+  // Befäst mur: högre, tjockare och med järnband.
+  const fort = variant === 1;
+  const [h, T] = fort ? [1.04, 0.52] : [0.92, 0.42];
+  const bands = (L: number): void => { if (fort) for (const v of [0.34, 0.72]) k.box(L / 2, v, 0, L, 0.05, T + 0.05, k.tint(P.iron, 0.05), { bottom: true }); };
   const straight = dirs.length === 2 && dirs[0][0] === -dirs[1][0] && dirs[0][1] === -dirs[1][1];
   if (straight) {
     const [dx, dz] = dirs[0];
     const L = Math.hypot(dx, dz);
     const n = L > 1.2 ? 4 : 3;
-    k.at(-dx / 2, 0, -dz / 2, Math.atan2(-dz, dx), () => run(k, L, h, T, look.stone, look.quoin, Array.from({ length: n }, (_, i) => (L * (i + 0.5)) / n)));
+    k.at(-dx / 2, 0, -dz / 2, Math.atan2(-dz, dx), () => { run(k, L, h, T, look.stone, look.quoin, Array.from({ length: n }, (_, i) => (L * (i + 0.5)) / n)); bands(L); });
     return;
   }
   for (const [dx, dz] of dirs) {
     const L = Math.hypot(dx, dz) * 0.5;
-    k.at(0, 0, 0, Math.atan2(-dz, dx), () => run(k, L, h, T, look.stone, look.quoin, L > 0.6 ? [0.4, 0.62] : [0.41]));
+    k.at(0, 0, 0, Math.atan2(-dz, dx), () => { run(k, L, h, T, look.stone, look.quoin, L > 0.6 ? [0.4, 0.62] : [0.41]); bands(L); });
   }
   // Pelare i ändar och hörn med ett litet tak i lagfärg.
   const ry = dirs.every(([dx, dz]) => dx !== 0 && dz !== 0) ? Math.PI / 4 : 0;
   k.at(0, 0, 0, ry, () => {
-    const w = 0.56;
+    const w = fort ? 0.64 : 0.56;
     k.box(0, -0.5, 0, w + 0.1, 0.62, w + 0.1, k.tint(look.quoin, 0.05), { taper: 0.94 });
     B.room(k, look, { x: 0, z: 0, y: 0, w, d: w, h: 1.22, wall: 'stone', foot: 0, row: 0.17 });
     k.box(0, 1.2, 0, w + 0.1, 0.07, w + 0.1, k.tint(look.quoin, 0.05), { bottom: true });
@@ -188,7 +191,7 @@ function palisadeGate(d: Draft): void {
 
 /** Stenport: två smala torn med spetsiga tak i lagfärg och ett valv med tinnar över öppningen. */
 function stoneGate(d: Draft): void {
-  const { k, t, mask } = d;
+  const { k, t, mask, variant } = d;
   const look = LOOKS[Math.max(2, d.look.a)];
   const diag = mask >= 2;
   const inner = diag ? 0.41 : 0.25;
@@ -197,6 +200,7 @@ function stoneGate(d: Draft): void {
   for (const s of [-1, 1]) {
     k.box(s * px, -0.5, 0, tw + 0.08, 0.62, td + 0.08, k.tint(look.quoin, 0.05), { taper: 0.95 });
     B.room(k, look, { x: s * px, z: 0, y: 0, w: tw, d: td, h: 1.5, wall: 'stone', foot: 0, row: 0.165, quoin: false, sides: [{ deco: () => B.slit(k, tw / 2, 0.92, 0.26) }, {}, { deco: () => B.slit(k, tw / 2, 0.92, 0.26) }, {}] });
+    if (variant === 1) for (const v of [0.4, 0.78, 1.28]) k.box(s * px, v, 0, tw + 0.04, 0.05, td + 0.04, k.tint(P.iron, 0.05), { bottom: true });
     k.box(s * px, 1.48, 0, tw + 0.09, 0.07, td + 0.09, k.tint(look.quoin, 0.05), { bottom: true });
     k.at(s * px, 1.53, 0, 0, () => B.hipRoof(k, tw, td, 0.48, { color: t.roof, kind: 'tile', over: 0.05, r: 0, row: 0.13, col: 0.13, rafters: false }));
     k.during('roof', () => k.ball(s * px, 2.1, 0, 0.035, P.gold, 6));

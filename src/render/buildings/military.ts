@@ -18,6 +18,7 @@ export function drawMilitary(kind: BuildingKind, d: Draft): boolean {
     case 'stable': stable(d); return true;
     case 'siegeWorkshop': siegeWorkshop(d); return true;
     case 'tower': tower(d); return true;
+    case 'bombardTower': cannonTower(d); return true;
     case 'castle': castle(d); return true;
     default: return false;
   }
@@ -462,8 +463,9 @@ function siegeWorkshop({ k, t, look, extras, owner, scaffolds }: Draft): void {
 /**
  * Torn (1×1). Feodaltiden: stenfot, plankad kropp och utkragat krön med tak i lagfärg. Borgtiden: stentorn med
  * tinnar, fanor och ett lågt tak. Imperietiden: ljus huggen sten med spira. Samma höjd i alla epoker.
+ * variant = nivån: vakttornet får strävpelare och ett band av järn, kastalen är bredare med hängande hörntureller.
  */
-function tower({ k, t, look, scaffolds }: Draft): void {
+function tower({ k, t, look, variant, scaffolds }: Draft): void {
   const a = look.a;
   const y = YARD;
   B.yard(k, 0.98, 0.98, a >= 2);
@@ -488,7 +490,7 @@ function tower({ k, t, look, scaffolds }: Draft): void {
     scaffolds.push([0, 0, w1, w1, y + h2]);
     return;
   }
-  const w = 0.68;
+  const w = variant === 2 ? 0.8 : 0.68;
   const h = 1.9; // taktoppen hamnar på samma höjd som trätornets
   const dr: Hole = { x: w / 2, y: 0.02, w: 0.27, h: 0.54, arch: true };
   const face = (front: boolean) => ({
@@ -503,6 +505,20 @@ function tower({ k, t, look, scaffolds }: Draft): void {
   B.room(k, look, { x: 0, z: 0, y, w, d: w, h, foot: 0, sides: [face(true), face(false), face(false), face(false)] });
   parapet(k, look, 0, y + h, 0, w, 0.09, 4);
   scaffolds.push([0, 0, w, w, y + h]);
+  if (variant >= 1) {
+    // Strävpelare i hörnen och järnband runt kroppen.
+    for (const s of [-1, 1]) for (const q of [-1, 1]) for (let i = 0; i < 6; i++) k.box(s * (w / 2 + 0.01), y + i * 0.17, q * (w / 2 + 0.01), 0.19 - i * 0.012, 0.166, 0.19 - i * 0.012, k.tint(look.quoin, 0.08));
+    for (const v of [1.14, 1.56]) k.box(0, y + v, 0, w + 0.045, 0.055, w + 0.045, k.tint(P.iron, 0.05), { bottom: true });
+  }
+  if (variant === 2) {
+    // Hängande tureller i krönets hörn.
+    for (const s of [-1, 1]) for (const q of [-1, 1]) k.at(s * (w / 2 + 0.03), y + h - 0.34, q * (w / 2 + 0.03), 0, () => {
+      k.lathe([[0.02, -0.2], [0.13, 0]], 9, k.tint(look.quoin, 0.05));
+      B.roundWall(k, 0.13, 0.13, 0.62, look.stone, { row: 0.155, len: 0.16 });
+      k.lathe([[0.13, 0.58], [0.165, 0.62]], 9, look.quoin, { cap: P.timber });
+      k.at(0, 0.61, 0, 0, () => B.coneRoof(k, 0.18, 0.34, { color: t.roof, row: 0.11, col: 0.12 }));
+    });
+  }
   if (a === 2) {
     k.box(0, y + h + 0.04, 0, 0.46, 0.2, 0.46, k.tint(P.plank, 0.05));
     k.at(0, y + h + 0.22, 0, 0, () => B.hipRoof(k, 0.46, 0.46, 0.56, { color: t.roof, kind: 'tile', over: 0.07, row: 0.13, col: 0.13, rafters: false }));
@@ -516,11 +532,53 @@ function tower({ k, t, look, scaffolds }: Draft): void {
 }
 
 /**
+ * Kanontorn (1×1): lågt, brett och runt av tjock sten med järnband, skottportar med kanonmynningar åt alla håll,
+ * och ett tak på stolpar över den stora kanonen högst upp.
+ */
+function cannonTower({ k, t, look: at, scaffolds }: Draft): void {
+  const look = B.LOOKS[Math.max(2, at.a)];
+  const y = YARD;
+  B.yard(k, 0.98, 0.98, true);
+  const [r0, r1, h] = [0.43, 0.36, 1.46];
+  k.lathe([[r0 + 0.06, -0.5], [r0 + 0.05, 0.05], [r0, 0.2]], 16, k.tint(look.quoin, 0.04));
+  k.at(0, y, 0, 0, () => {
+    B.roundWall(k, r0, r1, h, look.stone, { row: 0.165, len: 0.24 });
+    for (const v of [0.36, 1.02]) { const r = r0 + ((r1 - r0) * v) / h + 0.012; k.at(0, v, 0, 0, () => k.lathe([[r, 0], [r + 0.012, 0.01], [r + 0.012, 0.055], [r, 0.065]], 16, P.iron)); }
+    // Skottportar: mörk öppning med kanonens mynning.
+    for (let i = 0; i < 4; i++) k.at(0, 0, 0, (i * Math.PI) / 2, () => {
+      const r = r0 + ((r1 - r0) * 0.72) / h;
+      k.box(0, 0.58, r - 0.02, 0.27, 0.27, 0.07, k.tint(look.quoin, 0.05), { bottom: true });
+      k.box(0, 0.62, r - 0.012, 0.18, 0.18, 0.07, P.dark, { bottom: true });
+      k.during('prop', () => { k.rod([0, 0.71, r - 0.1], [0, 0.71, r + 0.17], 0.052, 9, mul(P.iron, 0.85), { cap: P.dark }); k.rod([0, 0.71, r + 0.12], [0, 0.71, r + 0.175], 0.066, 9, P.iron, { cap: P.dark }); });
+    });
+    // Dörr till vänster om porten mot kameran.
+    k.at(Math.sin(0.78) * (r0 - 0.01), 0, Math.cos(0.78) * (r0 - 0.01), 0.78, () => B.doorIn(k, { x: 0, y: 0.02, w: 0.2, h: 0.38, arch: true }, { stone: look.quoin, fill: look.stone, step: false }));
+    k.lathe([[r1, h - 0.14], [r1 + 0.1, h], [r1 + 0.1, h + 0.1]], 16, k.tint(look.quoin, 0.04), { cap: mul(P.pave, 0.9) });
+    for (let i = 0; i < 9; i++) { const an = ((i + 0.5) / 9) * 6.2832; B.merlon(k, Math.sin(an) * (r1 + 0.04), h + 0.1, Math.cos(an) * (r1 + 0.04), 0.17, 0.15, 0.1, look.stone, look.quoin, an); }
+  });
+  scaffolds.push([0, 0, r0 * 2, r0 * 2, y + h]);
+  const top = y + h + 0.1;
+  // Stora kanonen på en vridbar lavett under ett tak på stolpar.
+  k.during('prop', () => {
+    k.at(0, top, 0, 0.5, () => {
+      for (const s of [-1, 1]) k.box(s * 0.075, 0, -0.02, 0.04, 0.16, 0.34, k.tint(P.timber));
+      k.rod([0, 0.17, -0.2], [0, 0.23, 0.46], 0.082, 10, P.iron, { r2: 0.066, cap: P.dark });
+      k.rod([0, 0.222, 0.4], [0, 0.231, 0.48], 0.085, 10, mul(P.iron, 1.15), { cap: P.dark });
+      k.ball(0, 0.17, -0.22, 0.07, P.iron, 7);
+    });
+    for (const [a, b] of [[0.2, 0], [0.24, 0.07], [0.16, 0.06]]) k.ball(-a, top + 0.04, -0.16 + b, 0.042, P.dark, 6);
+  });
+  for (const s of [-1, 1]) for (const q of [-1, 1]) k.beam([s * 0.25, top - 0.02, q * 0.25], [s * 0.25, top + 0.52, q * 0.25], 0.055, 0.055, k.tint(P.timber));
+  k.at(0, top + 0.5, 0, 0, () => B.hipRoof(k, 0.56, 0.56, 0.42, { color: t.roof, kind: 'tile', over: 0.1, row: 0.13, col: 0.13, rafters: false }));
+  B.flag(k, 0, top + 0.94, 0, t, { pole: 0.42, w: 0.36, h: 0.2, gold: true });
+}
+
+/**
  * Borg (4×4): ringmur med gångbana och tinnar, fyra runda hörntorn, porthus med fällgaller och vindbrygga mot
  * kameran, och ett högt kärntorn med hörntureller, fanor och tak i lagfärg. Imperietiden: ljus sten, spetsiga
  * tak på hörntornen och guld.
  */
-function castle({ k, t, look: at, scaffolds }: Draft): void {
+function castle({ k, t, look: at, variant, scaffolds }: Draft): void {
   const look = B.LOOKS[Math.max(2, at.a)];
   const imp = look.a === 3;
   const y = YARD + 0.03;
@@ -619,6 +677,19 @@ function castle({ k, t, look: at, scaffolds }: Draft): void {
     k.at(0, 0.91, 0, 0, () => B.coneRoof(k, 0.235, 0.46, { color: t.roof, row: 0.12, col: 0.13 }));
     k.during('roof', () => k.ball(0, 1.38, 0, 0.032, P.gold, 6));
   });
+  if (variant === 1) {
+    // Skyttegångar: utkragade gångar av plank med springor och tak, runt kärntornet och på ringmuren.
+    const gallery = (gx: number, gy: number, gz: number, ry: number, L: number): void => k.at(gx, gy, gz, ry, () => {
+      for (let i = 0; i <= Math.round(L / 0.4); i++) k.beam([-L / 2 + (i * L) / Math.round(L / 0.4), -0.2, -0.02], [-L / 2 + (i * L) / Math.round(L / 0.4), 0, 0.2], 0.05, 0.05, P.timber);
+      k.box(0, 0, 0.11, L, 0.04, 0.26, P.plank, { bottom: true });
+      k.at(-L / 2, 0.04, 0.23, 0, () => B.plankWall(k, L, 0.27, P.plank, Array.from({ length: Math.max(1, Math.round(L / 0.36)) }, (_, i, a = Math.max(1, Math.round(L / 0.36))) => ({ x: (L * (i + 0.5)) / a, y: 0.1, w: 0.07, h: 0.13 })), { board: 0.1 }));
+      k.at(0, 0, 0, 0, () => B.leanTo(k, L + 0.06, -0.04, 0.5, 0.32, 0.31, { color: P.plank, kind: 'shingle' }));
+    });
+    gallery(0, y + kh - 0.02, kz + kd / 2 + 0.08, 0, kw - 0.34);
+    gallery(kw / 2 + 0.08, y + kh - 0.02, kz, Math.PI / 2, kd - 0.34);
+    gallery(-kw / 2 - 0.08, y + kh - 0.02, kz, -Math.PI / 2, kd - 0.34);
+    for (const s of [-1, 1]) gallery(s * (R + T / 2 + 0.05), y + wh + 0.02, 0, s * (Math.PI / 2), 1.5);
+  }
   B.flag(k, 0, y + kh + 1.08, kz, t, { pole: 0.8, w: 0.7, h: 0.4, gold: true });
   scaffolds.push([0, kz, kw, kd, y + kh], [0, 0, 3.5, 3.5, y + wh]);
   // Borggården: brunn, tunnor och ett vapenställ.

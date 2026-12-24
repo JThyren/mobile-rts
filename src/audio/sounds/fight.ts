@@ -1,7 +1,8 @@
 // Strid: slag, skott, träffar, nedslag och fallna.
 
 import { hit, hump, line, type Kit, type Sig } from '../dsp';
-import { crumbs, impact, metal, stone, throat, thud, whoosh, wood, woodModes, type SoundSpec, type Throat } from './parts';
+import { bell, crumbs, impact, metal, seq, stone, throat, thud, whoosh, wood, woodModes, type SoundSpec, type Throat } from './parts';
+import { choir } from './places';
 
 const MAN: Throat = {
   sec: 0.56, pitch: 208, curve: [0.76, 1.03, 1.1, 0.52], rate: 7.1, fm: 0.003, am: 0.09, from: 0.28,
@@ -144,6 +145,58 @@ export const FIGHT: Record<string, SoundSpec> = {
       for (let i = 0; i < 5; i++) k.add(a, stone(k, k.r(0.9, 1.7)), k.r(0.12, 0.6), k.r(0.12, 0.35));
       return k.add(a, crumbs(k, 1, 55, 1300, (t) => (1 - t) ** 1.8), 0.06, 0.42);
     },
+  },
+  trebuchet: {
+    label: 'Blidan skjuter', group: 'fight', variants: 2, gain: -3, gap: 0.2, max: 2, bend: 0.04,
+    make: (k) => {
+      const a = k.empty(1.9);
+      // Sprinten slås ut, motvikten faller, armen viner och hela bocken gungar efteråt.
+      k.add(a, metal(k, 0.25, 900, 0.14, 0.6), 0, 0.3);
+      k.add(a, k.creak(0.34, line([[0, 34], [0.34, 120]]), woodModes(0.9, 0.7), line([[0, 0.4], [0.34, 1]])), 0.02, 0.9);
+      k.add(a, whoosh(k, 0.95, 160, 760, 1, 0.42, 2.2), 0.12, 1.1);
+      k.add(a, thud(k, 52, 0.4, 700, 0.01), 0.34, 1.3);
+      k.add(a, wood(k, 1.8, 1.3, 0.6), 0.36, 0.9);
+      for (let i = 0; i < 3; i++) k.add(a, k.creak(0.36, line([[0, 48], [0.36, 26]]), woodModes(0.95, 0.7), hump(0, 0.36, 0.4)), 0.62 + i * 0.4, 0.4 - i * 0.12);
+      return a;
+    },
+  },
+  cannon: {
+    label: 'Kanontornet skjuter', group: 'fight', variants: 3, gain: 0, gap: 0.12, max: 2, bend: 0.05,
+    make: (k) => {
+      const a = k.empty(1.6);
+      k.add(a, k.puff(0.05, 900, 9000, hit(0.0004, 0.02)), 0, 1);
+      k.add(a, thud(k, 46, 0.55, 1500, 0.002), 0, 1.7);
+      k.add(a, k.puff(1.3, 60, line([[0, 5200], [0.1, 1500], [1.3, 260]]), hit(0.002, 0.42)), 0.005, 1.2);
+      return k.add(a, metal(k, 0.5, 420, 0.3, 0.5), 0.01, 0.2);
+    },
+  },
+  blast: {
+    label: 'Krutfatet exploderar', group: 'fight', variants: 2, gain: 1, gap: 0.12, max: 2, bend: 0.05,
+    make: (k) => {
+      const a = k.empty(2.1);
+      k.add(a, k.puff(0.06, 700, 8000, hit(0.0004, 0.03)), 0, 1);
+      k.add(a, thud(k, 38, 0.8, 1300, 0.002), 0, 1.9);
+      k.add(a, k.puff(1.7, 45, line([[0, 4800], [0.16, 1300], [1.7, 180]]), hit(0.003, 0.6)), 0.005, 1.5);
+      for (let i = 0; i < 6; i++) k.add(a, wood(k, k.r(0.4, 1.1), 1), k.r(0.15, 0.9), k.r(0.12, 0.4));
+      return k.add(a, crumbs(k, 1.4, 60, 1200, (t) => (1 - t / 1.4) ** 1.6), 0.2, 0.4);
+    },
+  },
+  hitStone: {
+    label: 'Vapen mot mur', group: 'fight', variants: 4, gain: -11, gap: 0.05, max: 4, bend: 0.1,
+    make: (k) => {
+      const a = k.empty(0.4);
+      k.add(a, metal(k, 0.25, k.r(1500, 2300), 0.09, 0.7), 0, 0.5);
+      k.add(a, stone(k, k.r(0.8, 1.2)), 0, 0.9);
+      return k.add(a, crumbs(k, 0.3, 12, 2200, (t) => 1 - t / 0.32), 0.03, 0.35);
+    },
+  },
+  chant: {
+    label: 'Munken ber', group: 'fight', variants: 2, gain: -8, gap: 1.2, max: 2, bend: 0.01,
+    make: (k, v) => k.room(choir(k, 2.6, v ? [146.8, 220, 261.6] : [130.8, 196, 246.9], 0.35), 1.2, 0.4),
+  },
+  heal: {
+    label: 'Munken helar', group: 'fight', variants: 3, gain: -19, gap: 0.9, max: 1, bend: 0.03,
+    make: (k, v) => k.room(seq(k, 1, [[0, 0.7, bell(k, 0.8, [784, 880, 988][v % 3], 0.8, 0.4)], [0.12, 0.6, bell(k, 0.8, [1175, 1319, 1175][v % 3], 0.8, 0.4)]]), 0.8, 0.3),
   },
   deathMan: {
     label: 'Soldat faller', group: 'fight', variants: 5, gain: -10, gap: 0.09, max: 3, bend: 0.06,

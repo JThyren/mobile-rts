@@ -2,7 +2,7 @@
 
 import type { CameraRig } from '../render/cameraRig';
 import type { World } from '../sim/world';
-import { RESOURCES, FARM_RESEED_COST, RELIC_ICON, TOWN_CENTER_ICON } from '../sim/defs';
+import { BUILDING_TYPES, CONVERT_ICON, RESOURCES, FARM_RESEED_COST, RELIC_ICON, TOWN_CENTER_ICON, UNIT_TYPES } from '../sim/defs';
 import { settings } from '../settings';
 import { heightAt } from '../sim/testMap';
 
@@ -26,7 +26,10 @@ export class FloatingText {
   consume(world: World, now: number): void {
     for (const e of world.events) {
       // Epoker och uppgraderingar visas av Banner (läser listan före denna).
-      if (e.type === 'depleted' || e.type === 'felled' || e.type === 'ageUp' || e.type === 'researched' || e.owner !== PLAYER) continue;
+      if (e.type === 'depleted' || e.type === 'felled' || e.type === 'ageUp' || e.type === 'researched' || e.type === 'chant' || e.type === 'blast' || e.type === 'cannon') continue;
+      // Det som hände någon annans byggnader visas när spelaren låg bakom eller blev av med något till en munk.
+      const mine = e.owner === PLAYER || (e.type === 'razed' && e.by === PLAYER) || (e.type === 'converted' && e.from === PLAYER);
+      if (!mine) continue;
       const el = document.createElement('div');
       el.className = 'floater';
       if (e.type === 'dropoff') el.textContent = `+${Math.round(e.amount)} ${RESOURCES[e.kind].icon}`;
@@ -46,7 +49,19 @@ export class FloatingText {
         el.textContent = `${RELIC_ICON} Reliken tappades`;
         el.classList.add('warn');
       } else if (e.type === 'underAttack') {
-        el.textContent = '⚔️ Anfall!';
+        el.textContent = e.convert ? `${CONVERT_ICON} En munk omvänder!` : e.building ? '🔥 Byggnaden anfalls!' : '⚔️ Anfall!';
+        el.classList.add('warn');
+      } else if (e.type === 'razed') {
+        // Rev man den själv (Riv) behövs ingen text.
+        if (e.by === e.owner) continue;
+        el.textContent = e.owner === PLAYER ? `🔥 ${BUILDING_TYPES[e.kind].name} förstörd` : `💥 ${BUILDING_TYPES[e.kind].name} raserad!`;
+        if (e.owner === PLAYER) el.classList.add('warn');
+      } else if (e.type === 'converted') {
+        const what = e.unit ? UNIT_TYPES[e.unit].name : e.building ? BUILDING_TYPES[e.building].name : '';
+        el.textContent = e.died ? `${what} dog hellre` : e.owner === PLAYER ? `${CONVERT_ICON} ${what} omvänd!` : `${CONVERT_ICON} ${what} omvändes`;
+        if (e.owner !== PLAYER) el.classList.add('warn');
+      } else if (e.type === 'repairStopped') {
+        el.textContent = 'Lagningen stannade: resurserna är slut';
         el.classList.add('warn');
       } else {
         // Auto-samlingsplatsen hittade ingen säker fyndighet: villagern står kvar vid stadshuset.

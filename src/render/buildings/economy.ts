@@ -1,4 +1,4 @@
-// Ekonomibyggnaderna: hus, kvarn, sågverk, gruvläger, marknad. Framsidan vetter mot kameran (+z).
+// Ekonomibyggnaderna: hus, kvarn, sågverk, gruvläger, marknad, smedja, kloster och akademi. Framsidan vetter mot kameran (+z).
 
 import * as THREE from 'three';
 import type { BuildingKind } from '../../sim/defs';
@@ -16,6 +16,7 @@ export function drawEconomy(kind: BuildingKind, d: Draft): boolean {
     case 'market': market(d); return true;
     case 'blacksmith': blacksmith(d); return true;
     case 'monastery': monastery(d); return true;
+    case 'university': university(d); return true;
     default: return false;
   }
 }
@@ -632,3 +633,115 @@ function monastery({ k, t, look, scaffolds }: Draft): void {
 
 /** Klocktornets spets (för reliksymbolen ovanför). */
 export const MONASTERY_SPIRE: V3 = [-0.72, YARD + 1.72 + 0.03 + 0.06 + 0.86, 0.5];
+
+/**
+ * Akademi (4×4): stenhall med höga bågfönster och en valvgång framför, ett runt observatorium med ärgad kopparkupol
+ * och kikare till höger, en biblioteksflygel till vänster och en gård med solur, böcker och en modell av himlen.
+ */
+function university({ k, t, look, scaffolds }: Draft): void {
+  const y = YARD;
+  const stone = look.a >= 2 ? look.stone : P.stone;
+  const copper = new THREE.Color(0x6fa592);
+  B.yard(k, 3.92, 3.92, true);
+  // --- Hallen: nocken längs x, höga fönster ---
+  const [hx, hz, hw, hd, hh] = [-0.4, -1.0, 2.7, 1.45, 1.55];
+  const pane = blend(P.glass, P.amber, 0.45);
+  const tall: Hole[] = [0.42, 0.88, 1.82, 2.28].map((v) => ({ x: v, y: 0.95, w: 0.2, h: 0.44, arch: true }));
+  const back: Hole[] = [0.4, 1.02, 1.68, 2.3].map((v) => ({ x: v, y: 0.45, w: 0.22, h: 0.7, arch: true }));
+  const gothic = (o: Hole) => B.windowIn(k, o, { pane, stone: look.quoin, fill: stone });
+  const door: Hole = { x: hw / 2, y: 0.02, w: 0.48, h: 0.74, arch: true };
+  const gable: Hole = { x: hd / 2, y: 0.5, w: 0.3, h: 0.7, arch: true };
+  B.room(k, look, {
+    x: hx, z: hz, y, w: hw, d: hd, h: hh, wall: 'stone', stone,
+    sides: [
+      { holes: [door, ...tall], deco: () => { B.doorIn(k, door, { stone: look.quoin, fill: stone, double: true }); tall.forEach(gothic); } },
+      { holes: [gable], deco: () => gothic(gable) }, { holes: back, deco: () => back.forEach(gothic) }, { holes: [gable], deco: () => gothic(gable) },
+    ],
+  });
+  k.box(hx, y + hh - 0.05, hz, hw + 0.1, 0.07, hd + 0.1, look.quoin, { bottom: true });
+  k.at(hx, y + hh + 0.02, hz, 0, () => B.gableRoof(k, hw, hd, 0.86, { color: t.roof, kind: 'tile', over: 0.1, gable: { kind: 'stone', color: stone }, trim: look.quoin }));
+  scaffolds.push([hx, hz, hw, hd, y + hh]);
+  // --- Valvgången: pelare med bågar och ett lågt tak mot hallen ---
+  const front = hz + hd / 2;
+  const [cz, ch] = [front + 0.52, 0.72];
+  const cols = 6;
+  for (let i = 0; i < cols; i++) {
+    const cx = hx - hw / 2 + 0.12 + (i * (hw - 0.24)) / (cols - 1);
+    k.box(cx, y, cz, 0.16, 0.07, 0.16, k.tint(look.quoin, 0.05));
+    k.at(cx, y + 0.07, cz, 0, () => k.lathe([[0.05, 0], [0.046, ch - 0.16], [0.075, ch - 0.09], [0.075, ch - 0.07]], 9, k.tint(stone, 0.05)));
+    if (i === cols - 1) continue;
+    const step = (hw - 0.24) / (cols - 1);
+    // Valvbågen mellan två pelare.
+    k.during('frame', () => {
+      const n = 6;
+      for (let j = 0; j < n; j++) {
+        const [a0, a1] = [(j / n) * Math.PI, ((j + 1) / n) * Math.PI];
+        const p = (a: number): V3 => [cx + step / 2 - Math.cos(a) * (step / 2 - 0.03), y + ch - 0.04 + Math.sin(a) * 0.15, cz];
+        k.beam(p(a0), p(a1), 0.07, 0.13, k.tint(look.quoin, 0.06));
+      }
+    });
+  }
+  k.box(hx, y + ch + 0.13, cz, hw, 0.09, 0.15, k.tint(stone, 0.04), { bottom: true });
+  k.at(hx, y, 0, 0, () => B.leanTo(k, hw, front, 0.94 + 0.32, cz + 0.1, ch + 0.24, { color: t.roof, kind: 'tile' }));
+  k.at(0, 0, cz + 0.1, 0, () => { for (const s of [-1, 1]) B.banner(k, hx + s * 0.8, y + ch + 0.16, 0.22, 0.42, t, true); });
+  // --- Observatoriet: runt torn, balustrad och kupol med springa och kikare ---
+  const [ox, oz, or, oh] = [1.28, -0.35, 0.56, 1.95];
+  k.at(ox, y, oz, 0, () => {
+    k.lathe([[or + 0.1, -0.5], [or + 0.07, 0.03], [or + 0.02, 0.14]], 18, k.tint(look.quoin, 0.04));
+    B.roundWall(k, or, or - 0.03, oh, stone, { row: 0.16, len: 0.24 });
+    for (const [an, h] of [[0, 0.5], [0, 1.25], [1.2, 0.85], [-1.2, 1.25], [2.3, 1.25], [-2.3, 0.6]]) k.at(Math.sin(an) * (or - 0.012), h, Math.cos(an) * (or - 0.012), an, () => B.windowIn(k, { x: 0, y: 0, w: 0.17, h: 0.4, arch: true }, { pane, stone: look.quoin, fill: stone }));
+    k.lathe([[or - 0.03, oh - 0.1], [or + 0.1, oh], [or + 0.1, oh + 0.07]], 18, k.tint(look.quoin, 0.04), { cap: mul(P.pave, 0.95) });
+    for (let i = 0; i < 16; i++) { const an = (i / 16) * 6.2832; k.box(Math.sin(an) * (or + 0.05), oh + 0.07, Math.cos(an) * (or + 0.05), 0.045, 0.15, 0.045, k.tint(stone, 0.06), { ry: an }); }
+    k.at(0, oh + 0.22, 0, 0, () => k.lathe([[or + 0.02, 0], [or + 0.09, 0.01], [or + 0.09, 0.045], [or + 0.02, 0.05]], 18, look.quoin));
+    // Trumman och kupolen.
+    k.during('roof', () => {
+      k.at(0, oh + 0.07, 0, 0, () => k.lathe([[or - 0.12, 0], [or - 0.12, 0.26]], 16, k.tint(stone, 0.04)));
+      const dome: [number, number][] = Array.from({ length: 7 }, (_, i) => { const a = (i / 6) * (Math.PI / 2); return [Math.cos(a) * (or - 0.09), 0.33 + Math.sin(a) * (or + 0.02)]; });
+      k.at(0, oh, 0, 0, () => k.lathe(dome, 16, (i, r) => mul(copper, 0.9 + 0.12 * ((i + r) % 2))));
+      // Springan med kikaren.
+      const p = (a: number, r: number): V3 => [0, oh + 0.33 + Math.sin(a) * r, Math.cos(a) * r];
+      for (let i = 0; i < 5; i++) k.beam(p(0.12 + i * 0.27, or - 0.06), p(0.12 + (i + 1) * 0.27, or - 0.06), 0.17, 0.02, P.dark, [1, 0, 0]);
+      k.rod(p(0.75, 0.2), p(0.75, or + 0.38), 0.062, 9, P.gold, { r2: 0.085, cap: P.glass });
+      k.rod(p(0.75, or + 0.3), p(0.75, or + 0.42), 0.095, 9, mul(P.gold, 0.8), { cap: P.glass });
+      k.ball(0, oh + 0.33 + or + 0.05, 0, 0.055, P.gold, 7);
+    });
+  });
+  scaffolds.push([ox, oz, or * 2, or * 2, y + oh]);
+  // --- Biblioteksflygeln till vänster, med gaveln mot kameran ---
+  const [bx, bz, bw, bd, bh] = [-1.32, 0.72, 0.92, 1.5, 0.98];
+  const bwin: Hole = { x: bw / 2, y: 0.36, w: 0.36, h: 0.5, arch: true };
+  const bside: Hole[] = [0.4, 1.1].map((v) => ({ x: v, y: 0.34, w: 0.22, h: 0.46, arch: true }));
+  B.room(k, look, { x: bx, z: bz, y, w: bw, d: bd, h: bh, wall: 'stone', stone, sides: [{ holes: [bwin], deco: () => gothic(bwin) }, { holes: bside, deco: () => bside.forEach(gothic) }, {}, { holes: bside, deco: () => bside.forEach(gothic) }] });
+  k.at(bx, y + bh, bz, -Math.PI / 2, () => B.gableRoof(k, bd, bw, 0.62, { color: t.roof, kind: 'tile', gable: { kind: 'stone', color: stone }, trim: look.quoin }));
+  // En uppslagen bok i relief på gaveln.
+  k.during('prop', () => k.at(bx, y + bh + 0.17, bz + bd / 2 + 0.03, 0, () => { for (const s of [-1, 1]) k.in(new THREE.Matrix4().makeRotationY(s * -0.35).setPosition(s * 0.075, 0, 0.01), () => k.box(0, 0, 0, 0.15, 0.19, 0.03, P.white, { bottom: true })); k.box(0, -0.01, 0.005, 0.03, 0.21, 0.03, t.main, { bottom: true }); }));
+  scaffolds.push([bx, bz, bw, bd, y + bh]);
+  B.flag(k, hx - hw / 2 + 0.12, y + hh + 0.88, hz, t, { pole: 0.72, w: 0.52, h: 0.3, gold: true });
+  // --- Gården: himmelsglob, solur, läsbord med böcker och rullar, buskar ---
+  k.during('prop', () => {
+    k.at(0.5, y, 1.02, 0, () => {
+      k.lathe([[0.3, 0], [0.3, 0.06], [0.2, 0.07], [0.2, 0.13], [0.09, 0.15], [0.075, 0.42], [0.13, 0.46], [0.13, 0.5]], 12, k.tint(look.quoin, 0.05), { cap: look.quoin });
+      const c: V3 = [0, 0.78, 0];
+      for (const [ax, az] of [[0, 0], [Math.PI / 2, 0], [Math.PI / 2 - 0.41, 0.3], [0, Math.PI / 2]]) k.in(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ax, 0, az)).setPosition(...c), () => {
+        const n = 18;
+        for (let i = 0; i < n; i++) { const [p, q] = [(i / n) * 6.2832, ((i + 1) / n) * 6.2832]; k.beam([Math.cos(p) * 0.27, Math.sin(p) * 0.27, 0], [Math.cos(q) * 0.27, Math.sin(q) * 0.27, 0], 0.022, 0.034, P.gold); }
+      });
+      k.ball(...c, 0.085, t.main, 9);
+      k.rod([c[0] - 0.1, c[1] - 0.3, 0], [c[0] + 0.1, c[1] + 0.3, 0], 0.01, 5, P.gold);
+    });
+    // Läsbord.
+    k.at(-0.35, y, 1.3, 0.2, () => {
+      for (const s of [-1, 1]) for (const q of [-1, 1]) k.box(s * 0.24, 0, q * 0.1, 0.04, 0.26, 0.04, P.timber);
+      k.box(0, 0.26, 0, 0.62, 0.035, 0.32, k.tint(P.plank), { bottom: true });
+      for (const [px, pz, c, h] of [[-0.2, 0.02, t.main, 0.05], [-0.19, 0.03, P.red, 0.1], [-0.21, 0.01, P.gold, 0.14]] as const) k.box(px, 0.25 + h, pz, 0.15, 0.04, 0.19, c, { bottom: true, ry: h * 3 });
+      for (const s of [-1, 1]) k.box(0.06 + s * 0.055, 0.3, 0, 0.11, 0.02, 0.16, P.white, { ry: 0 });
+      k.rod([0.22, 0.32, -0.08], [0.24, 0.32, 0.1], 0.022, 7, P.sack);
+      k.rod([0.27, 0.32, -0.1], [0.18, 0.32, 0.06], 0.02, 7, P.white);
+      k.box(0, 0.11, 0.3, 0.5, 0.03, 0.12, k.tint(P.plank), { bottom: true });
+      for (const s of [-1, 1]) k.box(s * 0.2, 0, 0.3, 0.035, 0.11, 0.1, P.timber);
+    });
+    // Solur på en låg sten.
+    k.at(1.55, y, 0.95, 0, () => { k.lathe([[0.13, 0], [0.1, 0.24], [0.15, 0.28], [0.15, 0.31]], 10, k.tint(stone, 0.05), { cap: P.white }); k.beam([0, 0.31, -0.08], [0, 0.42, 0.06], 0.012, 0.03, P.gold, [1, 0, 0]); });
+  });
+  for (const [px, pz, c] of [[-0.62, 1.72, undefined], [0.02, 1.75, P.red], [1.05, 1.68, P.white], [1.72, 1.55, undefined], [1.75, 0.45, P.red]] as const) B.bush(k, px, y, pz, 0.13, c);
+}

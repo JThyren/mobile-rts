@@ -8,6 +8,8 @@ export type UnitKind =
   | 'longswordsman' | 'pikeman' | 'crossbowman' | 'eliteSkirmisher' | 'lightCavalry'
   // Klostret (borgtiden): munken hämtar reliker till klostret (som i AoE2).
   | 'monk'
+  // Borgen: spelets egen unika enhet (drabant), sprängaren och blidan (imperietiden).
+  | 'drabant' | 'eliteDrabant' | 'petard' | 'trebuchet'
   // Belägringsverkstaden (borgtiden): katapult (sten med områdesskada) och ballista (bult som går igenom leden).
   | 'mangonel' | 'scorpion'
   // Djur (som i AoE2): får (går att ta och flytta), hjortar (flyr, spejaren kan driva dem), vildsvin (slår tillbaka).
@@ -62,25 +64,38 @@ export interface UnitDef {
   age: Age;
   /** Djur: mat i kadavret när djuret är dödat. */
   food?: number;
+  /** Extra skada mot alla byggnader. Belägring och villagers dämpas av byggnadernas bonusrustning (murarskrå, byggmästare). */
+  vsBuildings?: number;
+  /** Extra skada mot murar och portar, och mot borgar (sprängaren). */
+  vsWalls?: number;
+  vsCastle?: number;
+  /** Blida: måste ställas upp innan den skjuter och packas ihop innan den rör sig (sekunder, se siegeTuning.pack). */
+  deploys?: boolean;
+  /** Blida: rustning när den är uppställd (pilar biter inte på den, som i AoE2). */
+  deployedArmor?: { melee: number; pierce: number };
+  /** Sprängare: spränger sig själv intill målet och skadar allt fientligt inom radien (rutor). */
+  explodes?: number;
+  /** Stenens träffsäkerhet mot byggnader och mot enheter (0–1, saknas = träffar alltid där den siktar). */
+  accuracy?: { building: number; unit: number };
 }
 
 export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   villager: {
     name: 'Villager', plural: 'villagers', icon: '🧑‍🌾', class: 'villager', hp: 25, speed: 2.3, radius: 0.26,
-    damage: 3, attackType: 'melee', range: 0.25, cooldown: 1.5, armor: { melee: 0, pierce: 0 },
+    damage: 3, attackType: 'melee', range: 0.25, cooldown: 1.5, armor: { melee: 0, pierce: 0 }, vsBuildings: 3,
     aggro: 0, sight: 4, cost: { food: 50 }, trainTime: 12, age: 'dark',
   },
   // Svärdslinjen: grundmodellen finns i mörka tiden och feodaltiden. Senare ett steg i borgtiden och två i sista epoken.
   swordsman: {
     name: 'Svärdsman', plural: 'svärdsmän', icon: '🗡️', class: 'infantry', hp: 50, speed: 2.4, radius: 0.3,
-    damage: 6, attackType: 'melee', range: 0.3, cooldown: 1.3, armor: { melee: 0, pierce: 1 },
+    damage: 6, attackType: 'melee', range: 0.3, cooldown: 1.3, armor: { melee: 0, pierce: 1 }, vsBuildings: 2,
     aggro: 6, sight: 6, cost: { food: 50, gold: 20 }, trainTime: 14, age: 'dark',
   },
   // Spjutlinjen: billig och svag, men stor bonus mot ryttare.
   spearman: {
     name: 'Spjutbärare', plural: 'spjutbärare', icon: ICON.spear, class: 'infantry', hp: 45, speed: 2.5, radius: 0.3,
     damage: 3, attackType: 'melee', range: 0.45, cooldown: 1.5, armor: { melee: 0, pierce: 0 },
-    bonus: { cavalry: 14 }, aggro: 6, sight: 6, cost: { food: 35, wood: 25 }, trainTime: 12, age: 'feudal',
+    vsBuildings: 1, bonus: { cavalry: 14 }, aggro: 6, sight: 6, cost: { food: 35, wood: 25 }, trainTime: 12, age: 'feudal',
   },
   // Skyttelinjen: skjuter på avstånd, klen i närstrid.
   archer: {
@@ -110,13 +125,13 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   // --- Borgtidens linjeuppgraderingar (forskas i produktionsbyggnaden, som i AoE2). Samma kostnad som grundmodellen. ---
   longswordsman: {
     name: 'Långsvärdsman', plural: 'långsvärdsmän', icon: '⚔️', class: 'infantry', hp: 60, speed: 2.4, radius: 0.31,
-    damage: 9, attackType: 'melee', range: 0.35, cooldown: 1.3, armor: { melee: 1, pierce: 1 },
+    damage: 9, attackType: 'melee', range: 0.35, cooldown: 1.3, armor: { melee: 1, pierce: 1 }, vsBuildings: 3,
     aggro: 6, sight: 6, cost: { food: 50, gold: 20 }, trainTime: 14, age: 'castle',
   },
   pikeman: {
     name: 'Pikenerare', plural: 'pikenerare', icon: ICON.pikes, class: 'infantry', hp: 55, speed: 2.5, radius: 0.3,
     damage: 4, attackType: 'melee', range: 0.55, cooldown: 1.5, armor: { melee: 0, pierce: 0 },
-    bonus: { cavalry: 22 }, aggro: 6, sight: 6, cost: { food: 35, wood: 25 }, trainTime: 12, age: 'castle',
+    vsBuildings: 1, bonus: { cavalry: 22 }, aggro: 6, sight: 6, cost: { food: 35, wood: 25 }, trainTime: 12, age: 'castle',
   },
   crossbowman: {
     name: 'Armborstskytt', plural: 'armborstskyttar', icon: ICON.crossbow, class: 'archer', hp: 35, speed: 2.3, radius: 0.28,
@@ -133,26 +148,53 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 7, attackType: 'melee', range: 0.3, cooldown: 2, armor: { melee: 0, pierce: 2 },
     aggro: 6, sight: 10, cost: { food: 80 }, trainTime: 15, age: 'castle',
   },
-  // Munken (som i AoE2 DE): 100 guld, 30 hälsa, långsam, slåss inte. Bär reliker till klostret.
-  // Omvändelse och helande kommer senare.
+  // Munken (som i AoE2 DE): 100 guld, 30 hälsa, långsam, slåss inte. Omvänder fiender på avstånd (CONVERT_*),
+  // helar egna (HEAL_*) och bär reliker till klostret. Ser lite längre än den når.
   monk: {
     name: 'Munk', plural: 'munkar', icon: ICON.monk, class: 'monk', hp: 30, speed: 2.0, radius: 0.27,
     damage: 0, attackType: 'melee', range: 0, cooldown: 1, armor: { melee: 0, pierce: 0 },
-    aggro: 0, sight: 8, cost: { gold: 100 }, trainTime: 25, age: 'castle',
+    aggro: 0, sight: 11, cost: { gold: 100 }, trainTime: 25, age: 'castle',
   },
   // --- Belägringsverkstaden (borgtiden). Kostnader som i AoE2 DE, tider halva, fart ~3× (0,6 → 1,8). ---
   // Katapult (AoE2:s mangonel): tung sten i en båge som landar där målet stod och skadar alla runt om.
   // Når 7 men kan inte skjuta på fiender närmare än 3. Tål pilar (6), men dör snabbt i närstrid.
   mangonel: {
     name: 'Katapult', plural: 'katapulter', icon: ICON.mangonel, class: 'siege', hp: 50, speed: 1.8, radius: 0.45,
-    damage: 40, attackType: 'melee', range: 7, minRange: 3, splash: 1, cooldown: 6, armor: { melee: 0, pierce: 6 },
+    damage: 40, attackType: 'melee', range: 7, minRange: 3, splash: 1, vsBuildings: 35, cooldown: 6, armor: { melee: 0, pierce: 6 },
     projectileSpeed: 7, aggro: 8, sight: 9, cost: { wood: 160, gold: 135 }, trainTime: 23, age: 'castle',
   },
   // Ballista (AoE2:s scorpion): stor armborst på hjul. Bulten går igenom leden och skadar alla fiender på vägen.
   scorpion: {
     name: 'Ballista', plural: 'ballistor', icon: ICON.scorpion, class: 'siege', hp: 40, speed: 1.9, radius: 0.4,
-    damage: 11, attackType: 'pierce', range: 7, minRange: 2, passThrough: true, cooldown: 3.6, armor: { melee: 0, pierce: 7 },
+    damage: 11, attackType: 'pierce', range: 7, minRange: 2, passThrough: true, vsBuildings: 3, cooldown: 3.6, armor: { melee: 0, pierce: 7 },
     projectileSpeed: 14, aggro: 8, sight: 9, cost: { wood: 75, gold: 75 }, trainTime: 15, age: 'castle',
+  },
+  // --- Borgen ---
+  // Drabanten: spelets egen unika enhet. Snabbt fotfolk med stor sköld som pilar knappt biter på, bra mot skyttar
+  // och bra på att riva (värdena följer AoE2 DE:s snabba, sköldbärande nordiska fotfolk).
+  drabant: {
+    name: 'Drabant', plural: 'drabanter', icon: ICON.drabant, class: 'infantry', hp: 60, speed: 2.8, radius: 0.31,
+    damage: 10, attackType: 'melee', range: 0.3, cooldown: 1.3, armor: { melee: 0, pierce: 6 }, vsBuildings: 2,
+    bonus: { archer: 6 }, aggro: 6, sight: 6, cost: { food: 75, gold: 35 }, trainTime: 8, age: 'castle',
+  },
+  eliteDrabant: {
+    name: 'Livdrabant', plural: 'livdrabanter', icon: ICON.eliteDrabant, class: 'infantry', hp: 70, speed: 2.8, radius: 0.32,
+    damage: 12, attackType: 'melee', range: 0.3, cooldown: 1.3, armor: { melee: 0, pierce: 8 }, vsBuildings: 3,
+    bonus: { archer: 10 }, aggro: 6, sight: 7, cost: { food: 75, gold: 35 }, trainTime: 8, age: 'imperial',
+  },
+  // Sprängaren (AoE2:s petard): krutfat på ryggen, spränger sig intill en mur, byggnad eller belägringsvapen.
+  petard: {
+    name: 'Sprängare', plural: 'sprängare', icon: ICON.petard, class: 'siege', hp: 50, speed: 2.2, radius: 0.29,
+    damage: 25, attackType: 'melee', range: 0.3, cooldown: 1, armor: { melee: 0, pierce: 2 },
+    vsBuildings: 500, vsWalls: 900, vsCastle: 100, explodes: 0.5,
+    bonus: { siege: 60 }, aggro: 0, sight: 5, cost: { food: 65, gold: 20 }, trainTime: 13, age: 'castle',
+  },
+  // Blidan (AoE2:s trebuchet): når 16 rutor och river allt, men måste ställas upp först och är nästan hjälplös själv.
+  trebuchet: {
+    name: 'Blida', plural: 'blidor', icon: ICON.trebuchet, class: 'siege', hp: 150, speed: 2.0, radius: 0.5,
+    damage: 200, attackType: 'pierce', range: 16, minRange: 4, splash: 0.5, vsBuildings: 250, cooldown: 10,
+    armor: { melee: 2, pierce: 8 }, deployedArmor: { melee: 1, pierce: 150 }, deploys: true, accuracy: { building: 0.8, unit: 0.15 },
+    projectileSpeed: 9, aggro: 0, sight: 19, cost: { wood: 200, gold: 200 }, trainTime: 25, age: 'imperial',
   },
   // --- Djur. Ägs av ingen (GAIA) tills en spelare hittar fåren. Räknas inte i befolkningen. ---
   // Får: långsamma, ägs av den som hittar dem och kan flyttas hem till stadshuset (som i AoE2).
@@ -234,6 +276,7 @@ export const TRAINS: Partial<Record<ProducerKind, UnitKind[]>> = {
   stable: ['scout', 'knight'],
   monastery: ['monk'],
   siegeWorkshop: ['mangonel', 'scorpion'],
+  castle: ['drabant', 'petard', 'trebuchet'],
 };
 
 /** Högst så många saker i en byggnads kö. */
@@ -263,13 +306,13 @@ export const AGE_INFO: Record<Age, { name: string; numeral: string }> = {
 /**
  * Byggnader som räknas för att avancera från en epok (som i AoE2: två valfria färdiga byggnader
  * från listan, samma sort räknas två gånger). Hus och åkrar räknas inte.
- * Av borgtidens byggnader finns kloster, belägringsverkstad och borg (universitet kommer senare).
+ * Borgtiden: kloster, akademi, belägringsverkstad och borg.
  * Borgen räcker ensam för imperietiden (AGE_UP_WEIGHT), som i AoE2.
  */
 export const AGE_UP_BUILDINGS: Record<Age, BuildingKind[]> = {
   dark: ['barracks', 'mill', 'lumber', 'mine'],
   feudal: ['market', 'archery', 'stable', 'blacksmith'],
-  castle: ['monastery', 'siegeWorkshop', 'castle'],
+  castle: ['monastery', 'university', 'siegeWorkshop', 'castle'],
   imperial: [],
 };
 export const AGE_UP_BUILDINGS_NEEDED = 2;
@@ -297,7 +340,13 @@ export type TechId =
   // Linjeuppgraderingar i produktionsbyggnaderna (borgtiden)
   | 'longswordsmanUp' | 'pikemanUp' | 'crossbowmanUp' | 'eliteSkirmisherUp' | 'lightCavalryUp'
   // Borgen (imperietiden)
-  | 'conscription';
+  | 'conscription' | 'eliteDrabantUp' | 'hoardings' | 'sappers' | 'spies'
+  // Klostret
+  | 'fervor' | 'sanctity' | 'redemption' | 'atonement' | 'herbalMedicine' | 'heresy' | 'devotion' | 'faith'
+  | 'illumination' | 'blockPrinting' | 'theocracy'
+  // Akademin
+  | 'masonry' | 'architecture' | 'fortifiedWall' | 'ballistics' | 'guardTower' | 'keep' | 'bombardTowerTech'
+  | 'arrowslits' | 'murderHoles' | 'treadmillCrane' | 'chemistry' | 'siegeEngineers';
 
 export interface TechDef {
   name: string;
@@ -332,6 +381,51 @@ export interface TechDef {
   meleeArmor?: number;
   pierceArmor?: number;
   range?: number;
+  /** Bara enheter som skjuter (räckvidd minst 1). */
+  rangedOnly?: boolean;
+  /** Extra synvidd. */
+  sight?: number;
+  // --- Munkar och omvändelse (se CONVERT_*) ---
+  /** Omvändelsens räckvidd. */
+  convertRange?: number;
+  /** Tron kommer tillbaka så här mycket fortare, andel. */
+  faithRate?: number;
+  /** Munkarna kan omvända belägringsvapen och de flesta byggnader / andra munkar. */
+  convertSiege?: boolean;
+  convertMonks?: boolean;
+  /** Bara en munk behöver vila när flera omvänt samma mål. */
+  oneRests?: boolean;
+  /** De egna enheterna står emot så här många böner till, både minst och mest. */
+  resist?: number;
+  /** Egna enheter som blir omvända dör i stället för att byta sida. */
+  martyrs?: boolean;
+  /** Enheter i skydd läker så här många gånger fortare. */
+  shelterHeal?: number;
+  // --- Byggnader ---
+  /** Alla byggnader utom murar, portar och åkrar: hälsa (andel), rustning mot allt, och mot belägringens bonusskada. */
+  buildingHp?: number;
+  buildingArmor?: number;
+  buildingBonusArmor?: number;
+  /** Stenmurar och stenportar blir befästa. */
+  fortWall?: boolean;
+  /** Tornens nivå (1 = vakttorn, 2 = kastal): mer hälsa, rustning och skada. */
+  towerLevel?: number;
+  /** Extra skada för torn per nivå (torn, vakttorn, kastal). */
+  towerAttack?: [number, number, number];
+  /** Torn och borgar skadar fiender intill väggen så här mycket mer per pil. */
+  footDamage?: number;
+  /** Borgens hälsa, andel. */
+  castleHp?: number;
+  /** Villagers bygger fortare, andel. */
+  buildRate?: number;
+  /** Skyttar, ballistor, torn, borgar och stadshus träffar mål som rör sig. */
+  ballistics?: boolean;
+  /** Belägringens bonusskada mot byggnader, andel (sprängaren får det dubbla). */
+  siegeVsBuildings?: number;
+  /** Extra skada mot byggnader för klasserna i `classes`. */
+  vsBuildings?: number;
+  /** Spelaren ser allt som fienden ser. Kostar SPIES_GOLD_PER_VILLAGER per fiendevillager. */
+  spies?: boolean;
   /** Linjeuppgradering: alla enheter av typen `from` blir `to` (ny modell, nytt namn, nya värden), och byggnaden tränar `to`. */
   upgrade?: { from: UnitKind; to: UnitKind };
 }
@@ -341,7 +435,7 @@ export const TECHS: Record<TechId, TechDef> = {
   // Epoker (stadshuset). Blockerar stadshusets kö medan de forskas, som i AoE2.
   feudalAge: { name: 'Feodaltiden', icon: ICON.feudal, help: 'Avancera till feodaltiden. Kräver 2 byggnader från mörka tiden (kasern, kvarn, sågverk, gruvläger).', cost: { food: 500 }, time: 65, advance: 'feudal' },
   castleAge: { name: 'Borgtiden', icon: ICON.castle, help: 'Avancera till borgtiden. Kräver 2 byggnader från feodaltiden (skyttebana, stall, smedja, marknad).', cost: { food: 800, gold: 200 }, time: 80, age: 'feudal', advance: 'castle' },
-  imperialAge: { name: 'Imperietiden', icon: ICON.imperial, help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kloster, belägringsverkstad) eller en borg.', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
+  imperialAge: { name: 'Imperietiden', icon: ICON.imperial, help: 'Avancera till imperietiden. Kräver 2 byggnader från borgtiden (kloster, akademi, belägringsverkstad) eller en borg.', cost: { food: 1000, gold: 800 }, time: 95, age: 'castle', advance: 'imperial' },
   // Stadshuset
   loom: { name: 'Vävstol', icon: '🧵', help: 'Villagers: +15 hälsa och +1/+2 rustning', cost: { gold: 50 }, time: 13, classes: ['villager'], hp: 15, meleeArmor: 1, pierceArmor: 2 },
   wheelbarrow: { name: 'Skottkärra', icon: ICON.wheelbarrow, help: 'Villagers går 10 % fortare och bär 25 % mer', cost: { food: 175, wood: 50 }, time: 38, age: 'feudal', classes: ['villager'], speed: 0.1, carry: 0.25 },
@@ -377,7 +471,39 @@ export const TECHS: Record<TechId, TechDef> = {
   lightCavalryUp: { name: 'Lätt ryttare', icon: '🏇', help: 'Spejare blir lätta ryttare: 60 hälsa, 7 skada, synvidd 10. Gäller också de som redan finns.', cost: { food: 150, gold: 50 }, time: 23, age: 'castle', upgrade: { from: 'scout', to: 'lightCavalry' } },
   // Borgen (imperietiden, som i AoE2: Conscription).
   conscription: { name: 'Värnplikt', icon: '📯', help: 'Kasern, skyttebana och stall tränar 33 % fortare', cost: { food: 150, gold: 150 }, time: 30, age: 'imperial', trainRate: 0.33 },
+  eliteDrabantUp: { name: 'Livdrabant', icon: ICON.eliteDrabant, help: 'Drabanter blir livdrabanter: 70 hälsa, 12 skada, 0/8 rustning, +10 mot skyttar. Gäller också de som redan finns.', cost: { food: 1200, gold: 550 }, time: 20, age: 'imperial', upgrade: { from: 'drabant', to: 'eliteDrabant' } },
+  hoardings: { name: 'Skyttegångar', icon: ICON.hoardings, help: 'Borgar får 21 % mer hälsa', cost: { food: 400, wood: 400 }, time: 38, age: 'imperial', castleHp: 0.21 },
+  sappers: { name: 'Undergrävning', icon: '⛏️', help: 'Villagers gör +15 skada mot byggnader', cost: { food: 400, wood: 200 }, time: 5, age: 'imperial', classes: ['villager'], vsBuildings: 15 },
+  spies: { name: 'Kunskapare', icon: '🕵️', help: 'Du ser allt som fienden ser. Kostar 200 guld per fiendevillager.', cost: { gold: 200 }, time: 1, age: 'imperial', spies: true },
+  // Klostret (som i AoE2 DE, egna namn).
+  fervor: { name: 'Pilgrimssteg', icon: '👣', help: 'Munkar går 15 % fortare', cost: { gold: 140 }, time: 25, age: 'castle', classes: ['monk'], speed: 0.15 },
+  sanctity: { name: 'Välsignelse', icon: '✨', help: 'Munkar: +15 hälsa', cost: { gold: 175 }, time: 30, age: 'castle', classes: ['monk'], hp: 15 },
+  redemption: { name: 'Benådning', icon: '🕊️', help: 'Munkar kan omvända belägringsvapen och de flesta byggnader. Inte stadshus, borgar, kloster, murar, portar och åkrar.', cost: { gold: 475 }, time: 25, age: 'castle', convertSiege: true },
+  atonement: { name: 'Botgöring', icon: '📿', help: 'Munkar kan omvända fiendens munkar', cost: { gold: 325 }, time: 20, age: 'castle', convertMonks: true },
+  herbalMedicine: { name: 'Örtagård', icon: '🌿', help: 'Enheter i skydd läker sex gånger så fort', cost: { gold: 200 }, time: 18, age: 'castle', shelterHeal: 6 },
+  heresy: { name: 'Martyrskap', icon: '☠️', help: 'Dina enheter dör i stället för att byta sida när de omvänds', cost: { gold: 1000 }, time: 30, age: 'castle', martyrs: true },
+  devotion: { name: 'Fromhet', icon: '🙏', help: 'Dina enheter är svårare att omvända: en bön till', cost: { food: 100, gold: 200 }, time: 20, age: 'castle', resist: 1 },
+  faith: { name: 'Orubblig tro', icon: '🛐', help: 'Dina enheter är mycket svårare att omvända: fyra böner till', cost: { food: 550, gold: 750 }, time: 30, age: 'imperial', requiresTech: 'devotion', resist: 4 },
+  illumination: { name: 'Handskrifter', icon: '📜', help: 'Munkarnas tro kommer tillbaka nästan dubbelt så fort', cost: { gold: 120 }, time: 33, age: 'imperial', faithRate: 0.875 },
+  blockPrinting: { name: 'Boktryck', icon: '📖', help: 'Munkar omvänder på 3 rutor längre håll', cost: { gold: 200 }, time: 28, age: 'imperial', classes: ['monk'], sight: 3, convertRange: 3 },
+  theocracy: { name: 'Klosterorden', icon: '🔔', help: 'När flera munkar omvänder samma fiende behöver bara en av dem vila', cost: { gold: 200 }, time: 38, age: 'imperial', oneRests: true },
+  // Akademin (AoE2 DE:s universitet, egna namn). Det som bara gäller skepp finns inte här.
+  masonry: { name: 'Murarskrå', icon: '🧱', help: 'Byggnader: +10 % hälsa, +1/+1 rustning och +3 mot belägring. Inte murar, portar och åkrar.', cost: { food: 150, wood: 175 }, time: 25, age: 'castle', buildingHp: 0.1, buildingArmor: 1, buildingBonusArmor: 3 },
+  architecture: { name: 'Byggmästare', icon: '📐', help: 'Byggnader: +10 % hälsa, +1/+1 rustning och +3 mot belägring. Inte murar, portar och åkrar.', cost: { food: 300, wood: 200 }, time: 35, age: 'imperial', requiresTech: 'masonry', buildingHp: 0.1, buildingArmor: 1, buildingBonusArmor: 3 },
+  fortifiedWall: { name: 'Befäst mur', icon: ICON.fortWall, help: 'Stenmurar: 3000 hälsa och 12/12 rustning. Stenportar: 4000 hälsa.', cost: { food: 200, wood: 100 }, time: 25, age: 'castle', fortWall: true },
+  ballistics: { name: 'Siktlära', icon: '🎯', help: 'Skyttar, ballistor, torn, borgar och stadshus träffar också mål som rör sig', cost: { wood: 300, gold: 175 }, time: 30, age: 'castle', ballistics: true },
+  guardTower: { name: 'Vakttorn', icon: ICON.tower, help: 'Torn blir vakttorn: 1500 hälsa, 2/8 rustning och +2 skada', cost: { food: 100, wood: 250 }, time: 15, age: 'castle', towerLevel: 1 },
+  keep: { name: 'Kastal', icon: ICON.keep, help: 'Vakttorn blir kastaler: 2250 hälsa, 3/9 rustning och +1 skada', cost: { food: 500, wood: 350 }, time: 38, age: 'imperial', requiresTech: 'guardTower', towerLevel: 2 },
+  bombardTowerTech: { name: 'Kanontorn', icon: ICON.cannonTower, help: 'Villagers kan bygga kanontorn', cost: { food: 800, wood: 400 }, time: 30, age: 'imperial', requiresTech: 'chemistry' },
+  arrowslits: { name: 'Skottgluggar', icon: ICON.arrowslit, help: 'Torn +1, vakttorn +2 och kastaler +3 skada', cost: { food: 250, wood: 250 }, time: 13, age: 'imperial', towerAttack: [1, 2, 3] },
+  murderHoles: { name: 'Hett beck', icon: '♨️', help: 'Torn och borgar gör +4 skada per pil mot fiender som står intill väggen', cost: { food: 200, stone: 100 }, time: 18, age: 'castle', footDamage: 4 },
+  treadmillCrane: { name: 'Trampkran', icon: '🏗️', help: 'Villagers bygger 20 % fortare', cost: { wood: 200, stone: 50 }, time: 10, age: 'castle', buildRate: 0.2 },
+  chemistry: { name: 'Krutlära', icon: '⚗️', help: '+1 skada för skyttar, torn, borgar och belägringsvapen som skjuter. Krävs för kanontorn.', cost: { food: 300, gold: 200 }, time: 50, age: 'imperial', classes: ['archer', 'siege'], attack: 1, rangedOnly: true },
+  siegeEngineers: { name: 'Krigsingenjörer', icon: '🛠️', help: 'Belägringsvapen: +1 räckvidd och 20 % mer bonusskada mot byggnader (sprängare 40 %)', cost: { food: 500, wood: 600 }, time: 23, age: 'imperial', classes: ['siege'], range: 1, siegeVsBuildings: 0.2 },
 };
+
+/** Kunskapare: pris per fiendevillager (som i AoE2 DE), minst SPIES_GOLD_PER_VILLAGER. */
+export const SPIES_GOLD_PER_VILLAGER = 200;
 
 /** Typen som spelaren tränar och har i stället för `kind`, med linjeuppgraderingarna. */
 export function upgradedKind(kind: UnitKind, techs: ReadonlySet<TechId>): UnitKind {
@@ -415,7 +541,9 @@ export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
   barracks: ['longswordsmanUp', 'pikemanUp'],
   archery: ['crossbowmanUp', 'eliteSkirmisherUp'],
   stable: ['lightCavalryUp'],
-  castle: ['conscription'],
+  monastery: ['fervor', 'sanctity', 'redemption', 'atonement', 'herbalMedicine', 'devotion', 'heresy', 'faith', 'illumination', 'blockPrinting', 'theocracy'],
+  university: ['ballistics', 'masonry', 'guardTower', 'murderHoles', 'fortifiedWall', 'treadmillCrane', 'chemistry', 'siegeEngineers', 'architecture', 'keep', 'arrowslits', 'bombardTowerTech'],
+  castle: ['eliteDrabantUp', 'conscription', 'hoardings', 'sappers', 'spies'],
 };
 
 /** Byggnader som tränar fortare med värnplikt (som i AoE2). */
@@ -431,16 +559,19 @@ export interface UnitStats {
   hp: number;
   /** Gånghastighet (rutor/s, före tempot). */
   speed: number;
+  /** Synvidd i rutor. */
+  sight: number;
 }
 
 export function unitStats(kind: UnitKind, techs: ReadonlySet<TechId>): UnitStats {
   const d = UNIT_TYPES[kind];
-  const s: UnitStats = { damage: d.damage, meleeArmor: d.armor.melee, pierceArmor: d.armor.pierce, range: d.range, hp: d.hp, speed: d.speed };
+  const s: UnitStats = { damage: d.damage, meleeArmor: d.armor.melee, pierceArmor: d.armor.pierce, range: d.range, hp: d.hp, speed: d.speed, sight: d.sight };
   let speed = 0;
   for (const id of techs) {
     const t = TECHS[id];
-    if (!t.classes?.includes(d.class)) continue;
+    if (!t.classes?.includes(d.class) || (t.rangedOnly && d.range < 1)) continue;
     s.hp += t.hp ?? 0;
+    s.sight += t.sight ?? 0;
     speed += t.speed ?? 0;
     if (t.attack && !(t.meleeOnly && d.attackType !== 'melee')) s.damage += t.attack;
     s.meleeArmor += t.meleeArmor ?? 0;
@@ -459,6 +590,175 @@ export function hitDamage(attacker: UnitKind, attack: number, target: UnitKind, 
   const ad = UNIT_TYPES[attacker];
   const armor = ad.attackType === 'melee' ? targetStats.meleeArmor : targetStats.pierceArmor;
   return Math.max(1, attack - armor) + (ad.bonus?.[UNIT_TYPES[target].class] ?? 0);
+}
+
+// ---------- Byggnadernas hälsa ----------
+
+/** En byggnads hälsa och rustning med ägarens epok och uppgraderingar. */
+export interface StructureStats {
+  hp: number;
+  meleeArmor: number;
+  pierceArmor: number;
+  /** Drar av från belägringens och villagers bonusskada mot byggnader. */
+  bonusArmor: number;
+}
+
+type PerAge = [number, number, number, number];
+const flat = (n: number): PerAge => [n, n, n, n];
+/** Vanliga byggnader: rustningen växer med epoken. */
+const MELEE: PerAge = [0, 1, 2, 3];
+const PIERCE: PerAge = [7, 8, 9, 10];
+
+/** Hälsa och rustning per epok (mörk, feodal, borg, imperie). Siffrorna är AoE2 DE:s. */
+const DURABILITY: Record<BuildingKind, { hp: PerAge; melee: PerAge; pierce: PerAge }> = {
+  house: { hp: [550, 750, 900, 900], melee: [-2, -1, 1, 3], pierce: PIERCE },
+  mill: { hp: [600, 800, 1000, 1000], melee: MELEE, pierce: PIERCE },
+  lumber: { hp: [600, 800, 1000, 1000], melee: MELEE, pierce: PIERCE },
+  mine: { hp: [600, 800, 1000, 1000], melee: MELEE, pierce: PIERCE },
+  farm: { hp: flat(480), melee: flat(0), pierce: flat(0) },
+  market: { hp: [1800, 1800, 2100, 2100], melee: MELEE, pierce: PIERCE },
+  barracks: { hp: [1200, 1500, 1800, 2100], melee: MELEE, pierce: PIERCE },
+  archery: { hp: [1500, 1500, 1800, 2100], melee: MELEE, pierce: PIERCE },
+  stable: { hp: [1500, 1500, 1800, 2100], melee: MELEE, pierce: PIERCE },
+  blacksmith: { hp: [1800, 1800, 2100, 2100], melee: MELEE, pierce: PIERCE },
+  monastery: { hp: flat(2100), melee: MELEE, pierce: PIERCE },
+  university: { hp: flat(2100), melee: MELEE, pierce: PIERCE },
+  siegeWorkshop: { hp: [1500, 1500, 1800, 2100], melee: MELEE, pierce: PIERCE },
+  townCenter: { hp: flat(2400), melee: [3, 4, 5, 6], pierce: [5, 6, 7, 8] },
+  castle: { hp: flat(4800), melee: flat(8), pierce: flat(11) },
+  tower: { hp: [850, 850, 1020, 1020], melee: flat(1), pierce: flat(7) },
+  bombardTower: { hp: flat(2220), melee: flat(3), pierce: flat(9) },
+  palisade: { hp: [150, 250, 250, 250], melee: flat(2), pierce: flat(5) },
+  palisadeGate: { hp: [240, 400, 400, 400], melee: flat(2), pierce: flat(4) },
+  stoneWall: { hp: [1080, 1080, 1800, 1800], melee: flat(8), pierce: flat(10) },
+  gate: { hp: [1650, 1650, 2750, 2750], melee: flat(6), pierce: flat(6) },
+};
+/** Tornets nivåer: torn (se DURABILITY), vakttorn och kastal. damage = extra skada jämfört med tornet. */
+export const TOWER_LEVELS = [
+  { name: 'Torn', hp: 0, melee: 1, pierce: 7, damage: 0 },
+  { name: 'Vakttorn', hp: 1500, melee: 2, pierce: 8, damage: 2 },
+  { name: 'Kastal', hp: 2250, melee: 3, pierce: 9, damage: 3 },
+];
+/** Befäst mur och befäst port. */
+const FORT_WALL = { hp: 3000, armor: 12 };
+const FORT_GATE = { hp: 4000, armor: 6 };
+
+/** Tornens nivå (0 = torn, 1 = vakttorn, 2 = kastal). */
+export function towerLevel(techs: ReadonlySet<TechId>): number {
+  let n = 0;
+  for (const id of techs) n = Math.max(n, TECHS[id].towerLevel ?? 0);
+  return n;
+}
+
+/** Murar, portar och åkrar får inte murarskråets och byggmästarnas bonus (som i AoE2). */
+const isWallKind = (kind: BuildingKind): boolean => !!(BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate);
+
+export function structureStats(kind: BuildingKind, age: Age, techs: ReadonlySet<TechId>): StructureStats {
+  const d = DURABILITY[kind];
+  const a = ageIndex(age);
+  const s: StructureStats = { hp: d.hp[a], meleeArmor: d.melee[a], pierceArmor: d.pierce[a], bonusArmor: 0 };
+  if (kind === 'tower') {
+    const l = towerLevel(techs);
+    if (l > 0) Object.assign(s, { hp: TOWER_LEVELS[l].hp, meleeArmor: TOWER_LEVELS[l].melee, pierceArmor: TOWER_LEVELS[l].pierce });
+  }
+  let hp = 1;
+  for (const id of techs) {
+    const t = TECHS[id];
+    if (t.fortWall && (kind === 'stoneWall' || kind === 'gate')) {
+      const f = kind === 'gate' ? FORT_GATE : FORT_WALL;
+      s.hp = f.hp;
+      s.meleeArmor = s.pierceArmor = f.armor;
+    }
+    if (kind === 'castle') hp += t.castleHp ?? 0;
+    if (isWallKind(kind) || kind === 'farm') continue;
+    hp += t.buildingHp ?? 0;
+    s.meleeArmor += t.buildingArmor ?? 0;
+    s.pierceArmor += t.buildingArmor ?? 0;
+    s.bonusArmor += t.buildingBonusArmor ?? 0;
+  }
+  s.hp = Math.round(s.hp * hp);
+  return s;
+}
+
+/** Bonusskada mot en sorts byggnad, med anfallarens uppgraderingar (före byggnadens bonusrustning). */
+export function buildingBonus(attacker: UnitKind, techs: ReadonlySet<TechId>, target: BuildingKind): number {
+  const d = UNIT_TYPES[attacker];
+  let n = d.vsBuildings ?? 0;
+  if (isWallKind(target)) n += d.vsWalls ?? 0;
+  if (target === 'castle') n += d.vsCastle ?? 0;
+  let siege = 1;
+  for (const id of techs) {
+    const t = TECHS[id];
+    if (!t.classes?.includes(d.class)) continue;
+    n += t.vsBuildings ?? 0;
+    if (d.class === 'siege') siege += (t.siegeVsBuildings ?? 0) * (d.explodes ? 2 : 1);
+  }
+  return n * siege;
+}
+
+/** Skada per träff mot en byggnad, före stridstempot: som mot enheter, men bonusen dämpas av murarskrå och byggmästare. */
+export function structureDamage(attacker: UnitKind, attack: number, techs: ReadonlySet<TechId>, target: BuildingKind, s: StructureStats): number {
+  const d = UNIT_TYPES[attacker];
+  const armor = d.attackType === 'melee' ? s.meleeArmor : s.pierceArmor;
+  const resisted = d.class === 'siege' || d.class === 'villager' ? s.bonusArmor : 0;
+  return Math.max(1, Math.max(0, attack - armor) + Math.max(0, buildingBonus(attacker, techs, target) - resisted));
+}
+
+/** Kan enheten skada byggnader (allt som gör skada, utom djur)? */
+export const canRaze = (kind: UnitKind): boolean => UNIT_TYPES[kind].damage > 0 && !isAnimal(kind);
+
+/** Laga (som i AoE2 DE): hälsa per sekund för den första villagern (var och en till ger hälften), och priset som andel av byggnadens. */
+export const REPAIR_HP_PER_SECOND = 12.5;
+export const REPAIR_COST = 0.5;
+/** Priset för att laga hela byggnaden från noll. Stadshuset kostar ingen sten men dubbelt så mycket trä (AoE2 DE). */
+export function repairPrice(kind: BuildingKind): Cost {
+  const c = BUILDING_TYPES[kind].cost;
+  if (kind === 'townCenter') return { wood: (c.wood ?? 0) * 2 };
+  return Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v * REPAIR_COST])) as Cost;
+}
+/** Efter en riven byggnad fortsätter enheterna på nästa inom så här många rutor. */
+export const RAZE_NEXT_RADIUS = 8;
+
+// ---------- Munkar: omvändelse och helande (som i AoE2 DE) ----------
+
+/** Omvändelsens räckvidd (kant till kant). Byggnader och blidor måste munken stå intill. */
+export const CONVERT_RANGE = 9;
+/**
+ * En bön tar så här lång tid. AoE2 DE: 1,25 s. Här går enheterna 2,5–3 gånger så fort, så bönen är halva tiden –
+ * annars hinner allt fram till munken. De första bönerna gör ingenting, sedan har varje bön en chans, och
+ * efter den sista lyckas det alltid.
+ */
+export const CONVERT_PRAYER_SECONDS = 0.6;
+export const CONVERT_MIN = 5;
+export const CONVERT_MAX = 9;
+export const CONVERT_CHANCE = 0.38;
+/** Spejarlinjen står emot bättre, och byggnader mycket bättre. chance = chansen per bön. */
+export const CONVERT_SCOUT = { min: 8, max: 10, chance: 0.19 };
+export const CONVERT_BUILDING = { min: 15, max: 25, chance: 0.13 };
+/** Så lång tid tar det för tron att komma tillbaka efter en omvändelse (AoE2 DE: 62 s, här halva som allt annat). */
+export const FAITH_SECONDS = 31;
+/** Helande: räckvidd och hälsa per sekund för den första munken (var och en till på samma enhet ger hälften). */
+export const HEAL_RANGE = 4;
+export const HEAL_PER_SECOND = 2.5;
+/** En ledig munk går till en skadad egen enhet inom så här många rutor. */
+export const HEAL_SEEK_RADIUS = 7;
+/** Hälsa per sekund i skydd: stadshus och torn, och dubbelt i borgen (AoE2 DE: 0,1 och 0,2, här dubbelt som ekonomin). */
+export const SHELTER_HEAL = 0.2;
+export const SHELTER_HEAL_CASTLE = 0.4;
+
+/** Byggnader som inte går att omvända ens med benådning (som i AoE2). */
+const HOLY_GROUND: ReadonlySet<BuildingKind> = new Set<BuildingKind>(['townCenter', 'castle', 'monastery', 'farm']);
+export const convertibleBuilding = (kind: BuildingKind): boolean => !HOLY_GROUND.has(kind) && !isWallKind(kind);
+
+/** Summan av ett tal i spelarens uppgraderingar, och om någon av dem har en egenskap. */
+export function techSum(techs: ReadonlySet<TechId>, f: (t: TechDef) => number | undefined): number {
+  let n = 0;
+  for (const id of techs) n += f(TECHS[id]) ?? 0;
+  return n;
+}
+export function techHas(techs: ReadonlySet<TechId>, f: (t: TechDef) => boolean | undefined): boolean {
+  for (const id of techs) if (f(TECHS[id])) return true;
+  return false;
 }
 
 // ---------- Marknaden ----------
@@ -504,6 +804,10 @@ export type BuildingCategory = 'eco' | 'mil';
 export type BuildingKind =
   | 'house' | 'mill' | 'farm' | 'lumber' | 'mine' | 'market'
   | 'barracks' | 'archery' | 'stable' | 'blacksmith' | 'tower' | 'palisade' | 'stoneWall' | 'monastery'
+  /** Akademi (borgtiden, AoE2:s universitet): uppgraderingar för byggnader, torn, skyttar och belägring. */
+  | 'university'
+  /** Kanontorn (imperietiden, kräver uppgraderingen). */
+  | 'bombardTower'
   /** Belägringsverkstad (borgtiden): katapult och ballista. */
   | 'siegeWorkshop'
   /** Borg (borgtiden): starkaste försvaret, plats för 20 i skydd, +20 befolkning. */
@@ -531,6 +835,8 @@ export interface BuildingDef {
   sight?: number;
   /** Byggnad som måste finnas (färdig) innan den här kan placeras. */
   requires?: BuildingKind;
+  /** Uppgradering som måste vara klar innan den här kan placeras. */
+  requiresTech?: TechId;
   /** Enheter kan gå över den (åkrar): blockerar inte rutnätet. */
   walkable?: boolean;
   /** Bara så här många rutor (en kvadrat i bakre vänstra hörnet) stoppar enheter. Resten går att gå under/över, men inte bygga på (stadshuset, som i AoE2). */
@@ -580,6 +886,16 @@ export const CASTLE_ARROW_DAMAGE = 11;
 export const CASTLE_ARROW_RANGE = 8;
 export const CASTLE_ARROW_RELOAD = 2;
 
+/**
+ * Kanontornets kula (AoE2 DE:s bombard tower): 120 skada (rustning mot närstrid), räckvidd 8, var 6 s. Kulan landar
+ * där målet stod och skadar bara det som är precis intill.
+ */
+export const CANNON_DAMAGE = 120;
+export const CANNON_RANGE = 8;
+export const CANNON_RELOAD = 6;
+export const CANNON_SPLASH = 0.5;
+export const CANNON_SPEED = 11;
+
 export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Kostnader som i AoE2.
   house: { name: 'Hus', category: 'eco', size: 2, buildTime: 8, icon: '🏠', cost: { wood: 25 } },
@@ -598,10 +914,14 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Fler stadshus i borgtiden, som i AoE2 DE (275 trä + 100 sten; byggtid ~1/3 av AoE2:s 150 s).
   townCenter: { name: 'Stadshus', category: 'eco', size: 4, solid: 2, buildTime: 50, icon: ICON.townCenter, cost: { wood: 275, stone: 100 }, age: 'castle', dropoff: ['food', 'wood', 'gold', 'stone'] },
   monastery: { name: 'Kloster', category: 'eco', size: 3, buildTime: 13, icon: '⛪', cost: { wood: 175 }, age: 'castle' },
+  // Akademin (AoE2 DE:s universitet): 200 trä, 4×4 rutor. Byggtid ~1/3 av AoE2:s 60 s.
+  university: { name: 'Akademi', category: 'eco', size: 4, buildTime: 20, icon: ICON.university, cost: { wood: 200 }, age: 'castle' },
   // Belägringsverkstad som i AoE2 DE: 200 trä, borgtiden, kräver smedja, 4×4 rutor. Byggtid ~1/3 av AoE2:s 40 s.
   siegeWorkshop: { name: 'Belägringsverkstad', category: 'mil', size: 4, buildTime: 13, icon: ICON.siegeWorkshop, cost: { wood: 200 }, age: 'castle', requires: 'blacksmith' },
   // Borgen som i AoE2 DE: 650 sten, 4×4 rutor, plats för 20, synvidd 11. Byggtid ~1/3 av AoE2:s 200 s.
   castle: { name: 'Borg', category: 'mil', size: 4, buildTime: 67, icon: '🏰', garrison: 20, cost: { stone: 650 }, sight: 11, age: 'castle' },
+  // Kanontornet (AoE2 DE:s bombard tower): 125 sten och 100 guld, kräver uppgraderingen i akademin.
+  bombardTower: { name: 'Kanontorn', category: 'mil', size: 1, buildTime: 27, icon: ICON.cannonTower, garrison: 5, cost: { stone: 125, gold: 100 }, sight: 10, age: 'imperial', requiresTech: 'bombardTowerTech' },
   // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel
   // som för de andra byggnaderna. Stenmuren kommer i borgtiden (ägarens val; i AoE2 redan i feodaltiden).
   palisade: { name: 'Palissad', category: 'mil', size: 1, buildTime: 2, icon: '🚧', cost: { wood: 3 }, sight: 2, wall: true },
@@ -613,6 +933,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
 
 // ---------- Reliker (som i AoE2) ----------
 export const RELIC_ICON = ICON.relic;
+export const CONVERT_ICON = ICON.convert;
 /** Antal reliker på matchkartan (som AoE2 för två spelare). */
 export const RELIC_COUNT = 5;
 /**
@@ -655,9 +976,9 @@ export function wallLine(ax: number, az: number, bx: number, bz: number): { tx: 
 }
 
 export const BUILDINGS_BY_CATEGORY: Record<BuildingCategory, BuildingKind[]> = {
-  // Som AoE2 DE: smedja och kloster ligger i ekonomimenyn.
-  eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'blacksmith', 'market', 'monastery', 'townCenter'],
-  mil: ['barracks', 'archery', 'stable', 'siegeWorkshop', 'castle', 'tower', 'palisade', 'palisadeGate', 'stoneWall', 'gate'],
+  // Som AoE2 DE: smedja, kloster och akademi ligger i ekonomimenyn.
+  eco: ['house', 'mill', 'farm', 'lumber', 'mine', 'blacksmith', 'market', 'monastery', 'university', 'townCenter'],
+  mil: ['barracks', 'archery', 'stable', 'siegeWorkshop', 'castle', 'tower', 'bombardTower', 'palisade', 'palisadeGate', 'stoneWall', 'gate'],
 };
 
 // ---------- Resurser ----------

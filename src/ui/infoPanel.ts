@@ -7,14 +7,14 @@
 
 import { settings } from '../settings';
 import {
-  AGE_UP_BUILDINGS, BUILDING_SIGHT, BUILDING_TYPES, CARRY_CAPACITY, GATHER_RATE, RELIC_ICON, RESEARCHES, RESOURCES, RESOURCE_KINDS, TECHS,
-  TOWN_CENTER_GARRISON, TOWN_CENTER_SIGHT, TRAINS, UNIT_TYPES, isAnimal, unitStats,
-  type BuildingKind, type ProducerKind, type TechId, type UnitKind,
+  AGE_UP_BUILDINGS, BUILDING_SIGHT, BUILDING_TYPES, CARRY_CAPACITY, CONVERT_ICON, GATHER_RATE, HEAL_RANGE, RELIC_ICON, RESEARCHES, RESOURCES, RESOURCE_KINDS, TECHS,
+  TOWN_CENTER_GARRISON, TOWN_CENTER_SIGHT, TRAINS, UNIT_TYPES, buildingBonus, isAnimal, repairPrice, structureStats, unitStats,
+  type BuildingKind, type Cost, type ProducerKind, type TechId, type UnitKind,
 } from '../sim/defs';
 import { ageName, bonusAgainst, duel, kindsOfClass, techEffects, techsFor } from '../sim/unitInfo';
 import type { Unit, World } from '../sim/world';
 import { PLAYER, type Controller, type InfoTopic } from '../game/controller';
-import { CLASS_NAME, costText, effectLines, num, techTag, unitName } from './infoText';
+import { CLASS_NAME, costText, effectLines, num, ruleLines, techTag, unitName } from './infoText';
 
 const NO_TECHS: ReadonlySet<TechId> = new Set<TechId>();
 /** Så ofta (ms) texterna räknas om. */
@@ -155,13 +155,13 @@ export class InfoPanel {
     } else {
       const p = this.ctrl.structure();
       const b = this.ctrl.building();
-      if (p && (!b || b.progress >= 1)) html += this.buildingBar(p.kind, PLAYER, 'selection');
+      if (p && (!b || b.progress >= 1)) html += this.buildingBar(p.kind, PLAYER, 'selection', p.id);
     }
     const foe = this.ctrl.inspected();
     if (foe) html += this.unitBar(foe.kind, foe.owner, foe, 'enemy', '');
     else {
       const fb = this.ctrl.inspectedBuilding();
-      if (fb) html += this.buildingBar(fb.kind, fb.owner, 'enemy');
+      if (fb) html += this.buildingBar(fb.kind, fb.owner, 'enemy', fb.id);
     }
     return html;
   }
@@ -208,14 +208,17 @@ export class InfoPanel {
     return all.length ? `${all.filter((t) => have.has(t)).length}/${all.length}` : '';
   }
 
-  private buildingBar(kind: ProducerKind, owner: number, act: string): string {
+  private buildingBar(kind: ProducerKind, owner: number, act: string, id: number): string {
     const d = BUILDING_TYPES[kind];
     const a = this.world.arrowInfo(owner, kind);
-    const parts: string[] = [];
+    const h = this.world.structureHp(id);
+    const st = this.world.structureStats(owner, kind);
+    const parts: string[] = [`❤️${num(Math.ceil(h.hp), 0)}${h.hp < h.max ? `/${num(h.max, 0)}` : ''}`, `🛡️${st.meleeArmor}/${st.pierceArmor}`];
     if (a) parts.push(`⚔️${plus(a.damage, a.damage + a.upDamage)}`, `🎯${plus(a.range, a.range + a.upRange)}`);
-    const what = owner !== PLAYER ? '' : RESEARCHES[kind]?.length ? 'Uppgraderingar' : TRAINS[kind]?.length ? 'Enheter' : 'Info';
+    // Byggnader som skjuter har redan fyra värden: då får inte ordet plats på en liten telefon.
+    const what = owner !== PLAYER || a ? '' : RESEARCHES[kind]?.length ? 'Uppgraderingar' : TRAINS[kind]?.length ? 'Enheter' : 'Info';
     if (what) parts.push(what);
-    return `<div class="info-bar ${teamClass(owner)}"><button class="info-main" data-act="${act}"><span>${d.icon}${owner === PLAYER ? '' : ` ${d.name}`}</span>${parts.map((p) => `<span>${p}</span>`).join('')}<i>ℹ</i></button></div>`;
+    return `<div class="info-bar ${teamClass(owner)}"><button class="info-main" data-act="${act}"><span>${d.icon}${owner === PLAYER ? '' : ` ${this.world.structureName(owner, kind)}`}</span>${parts.map((p) => `<span>${p}</span>`).join('')}<i>ℹ</i></button></div>`;
   }
 
   // ---------- Infobladet ----------
@@ -232,13 +235,13 @@ export class InfoPanel {
         const cur = this.current();
         if (cur) return this.unitSheet(cur.kind, PLAYER, cur.units.length === 1 ? cur.units[0] : undefined, true);
         const p = this.ctrl.structure();
-        return p ? this.buildingSheet(p.kind, PLAYER) : '';
+        return p ? this.buildingSheet(p.kind, PLAYER, p.id) : '';
       }
       case 'enemy': {
         const foe = this.ctrl.inspected();
         if (foe) return this.unitSheet(foe.kind, foe.owner, foe);
         const b = this.ctrl.inspectedBuilding();
-        return b ? this.buildingSheet(b.kind, b.owner) : '';
+        return b ? this.buildingSheet(b.kind, b.owner, b.id) : '';
       }
     }
   }
@@ -275,7 +278,16 @@ export class InfoPanel {
       stats += row('⏱️ Anfaller var', `${num(d.cooldown)} s`);
     }
     if (s.speed > 0) stats += row('🏃 Fart, rutor/s', plusSum(b.speed * w.tuning.move, s.speed * w.tuning.move, 2));
-    stats += row('👁️ Synvidd', num(d.sight));
+    stats += row('👁️ Synvidd', plusSum(b.sight, s.sight));
+    if (kind === 'monk' && owner >= 0) {
+      const range = w.convertRange(owner);
+      stats += row(`${CONVERT_ICON} Omvänder inom`, `${plusSum(w.monkTuning.range, range)} rutor`);
+      stats += row('🙏 Tron tillbaka efter', `${num(w.faithSeconds(owner))} s`);
+      if (unit) stats += row('🙏 Tro just nu', unit.faith >= 1 ? 'full' : `${Math.floor(unit.faith * 100)} %`);
+      stats += row('💚 Helar', `${num(w.monkTuning.heal)}/s inom ${HEAL_RANGE} rutor`);
+    }
+    const raze = d.vsBuildings || d.vsWalls ? this.razeText(kind, Math.max(0, owner)) : '';
+    if (raze) stats += row('🏠 Mot byggnader', raze);
     if (d.food) stats += row(`${RESOURCES.food.icon} Mat`, String(Math.ceil(unit?.carcass ? unit.food : d.food)));
     if (kind === 'villager' && owner >= 0) {
       const load = costText(this.ctrl.carriedBy(unit ? [unit] : own ? this.current()?.units ?? [] : []));
@@ -289,7 +301,14 @@ export class InfoPanel {
     body += `<div class="info-grid">${stats}</div>`;
     if (d.splash) body += `<p>Stenen skadar alla inom ${num(w.siegeTuning.splash)} ${w.siegeTuning.splash === 1 ? 'ruta' : 'rutor'}${w.siegeTuning.friendlyFire ? ', även egna' : ''}. Hälften i kanten.</p>`;
     if (d.passThrough) body += '<p>Bulten går igenom leden och skadar alla fiender på vägen.</p>';
-    if (kind === 'monk') body += `<p>Slåss inte. Hämtar reliker ${RELIC_ICON} till klostret, som ger guld.</p>`;
+    if (kind === 'monk') {
+      body += `<p>Slåss inte. Tryck på en fiende = omvänd: efter några böner byter den sida. Sedan måste munken vila tills tron är tillbaka (guldstapeln). Tryck på en egen sårad enhet = hela den, och lediga munkar helar sårade i närheten själva.</p>`;
+      body += `<p>Hämtar reliker ${RELIC_ICON} till klostret, som ger guld.</p>`;
+    }
+    if (d.deploys) body += `<p>Måste ställas upp innan den skjuter (${num(w.siegeTuning.pack)} s) och packas ihop innan den kan åka vidare. Uppställd biter pilar nästan inte alls, men svärd och ryttare desto mer. Träffar sällan enheter – gjord för byggnader.</p>`;
+    if (d.explodes) body += '<p>Spränger sig själv mot byggnader och murar. Klarar en stenport på två, men nästan inget mot en borg.</p>';
+    const loose = !d.deploys && !d.splash && !d.passThrough && b.range >= 1 && d.class !== 'monk';
+    if (loose && w.arrowsMiss) body += w.techs[owner]?.has('ballistics') ? '<p>Siktlära: pilarna träffar också mål som rör sig.</p>' : `<p>Pilarna siktar där målet står och missar ofta den som rör sig, tills ${TECHS.ballistics.name.toLowerCase()} är klar i akademin.</p>`;
 
     if (!isAnimal(kind) && kind !== 'dummy') {
       body += this.duelBody(kind, owner);
@@ -347,13 +366,23 @@ export class InfoPanel {
     return UNIT_TYPES[kind].trainTime / (this.world.tuning.train * (at ? this.world.trainMult(PLAYER, at) : 1));
   }
 
+  /** Skada per slag mot ett hus och en stenmur (före byggnadens rustning), för vapen som är bra mot byggnader. */
+  private razeText(kind: UnitKind, owner: number): string {
+    const [b, s] = [unitStats(kind, NO_TECHS), this.world.stats(owner, kind)];
+    const techs = this.world.techs[owner] ?? NO_TECHS;
+    const now = s.damage + buildingBonus(kind, techs, 'house');
+    return plusSum(b.damage + buildingBonus(kind, NO_TECHS, 'house'), now, 0);
+  }
+
   /** Vad en uppgradering gör, för spelaren just nu. full = eget blad (annars en del av byggnadens blad). */
   private techBody(id: TechId, full: boolean): string {
     const w = this.world;
     const t = TECHS[id];
     const have = w.techs[PLAYER];
-    const e = techEffects(id, have);
-    let html = effectLines(e, w.tuning).map((l) => `<div class="info-row"><span>${l.label}</span><span>${l.text}</span></div>`).join('');
+    const e = techEffects(id, have, w.age[PLAYER]);
+    const heal = w.shelterHeal * (have.has('herbalMedicine') && id !== 'herbalMedicine' ? TECHS.herbalMedicine.shelterHeal ?? 1 : 1);
+    const rules = ruleLines(id, { faith: w.monkTuning.faith, convertRange: w.monkTuning.range, shelterHeal: heal });
+    let html = [...effectLines(e, w.tuning), ...rules].map((l) => `<div class="info-row"><span>${l.label}</span><span>${l.text}</span></div>`).join('');
     if (e.unlocks) {
       const list = (names: string[]): string => names.join(', ');
       if (e.unlocks.buildings.length) html += row('Byggnader', list(e.unlocks.buildings.map((b) => `${BUILDING_TYPES[b].icon} ${BUILDING_TYPES[b].name}`)));
@@ -363,21 +392,29 @@ export class InfoPanel {
       html += row('Kräver', `två av: ${AGE_UP_BUILDINGS[prev].map((b) => BUILDING_TYPES[b].name.toLowerCase()).join(', ')}${prev === 'castle' ? ' (borgen räcker ensam)' : ''}`);
     }
     if (!full) return html;
-    html += section('Kostnad', row(costText(t.cost), have.has(id) ? '✓ klar' : `${num(t.time / w.tuning.train, 0)} s`));
+    html += section('Kostnad', row(costText(w.techCost(PLAYER, id)), have.has(id) ? '✓ klar' : `${num(t.time / w.tuning.train, 0)} s`));
     const needs = [t.age ? ageName(t.age) : '', t.requiresTech ? TECHS[t.requiresTech].name : ''].filter(Boolean);
     if (needs.length && !t.advance) html += row('Kräver', needs.join(' och '));
     return html;
   }
 
-  private buildingSheet(kind: ProducerKind, owner: number): string {
+  private buildingSheet(kind: ProducerKind, owner: number, id?: number): string {
     const w = this.world;
     const d = BUILDING_TYPES[kind as BuildingKind];
     const have = w.techs[owner] ?? NO_TECHS;
     let body = '';
+    const name = w.structureName(owner, kind);
+    // Hälsa och rustning: grundvärdet i epoken + uppgraderingarna.
+    const st = w.structureStats(owner, kind);
+    const base = structureStats(kind, w.age[owner] ?? 'dark', NO_TECHS);
+    const h = id !== undefined ? w.structureHp(id) : undefined;
+    body += section('Hälsa', row('❤️ Hälsa', `${h && h.hp < h.max ? `${num(Math.ceil(h.hp), 0)} av ` : ''}${plusSum(base.hp, st.hp, 0)}`) +
+      row('🛡️ Mot närstrid / pilar', `${plus(base.meleeArmor, st.meleeArmor)} / ${plus(base.pierceArmor, st.pierceArmor)}`) +
+      (owner === PLAYER && h && h.hp < h.max ? row('🔧 Laga', `${costText(repairCost(kind, 1 - h.hp / h.max)) || '–'} – markera villagers och tryck på byggnaden`) : ''));
     const a = w.arrowInfo(owner, kind);
     if (a) {
-      body += section('Pilar', row('⚔️ Skada per pil', plusSum(a.damage, a.damage + a.upDamage)) + row('🎯 Räckvidd', plusSum(a.range, a.range + a.upRange)) +
-        row('🏹 Pilar per salva', `${a.base ? `${a.base} + ` : ''}en per villager inne, högst ${a.max}`) + row('⏱️ Skjuter var', `${num(a.reload)} s`) + (owner === PLAYER ? row('👆 Välj mål', 'markera och tryck på en fiende, ett vildsvin eller en hjort') : ''));
+      body += section(kind === 'bombardTower' ? 'Kanon' : 'Pilar', row(kind === 'bombardTower' ? '⚔️ Skada per skott' : '⚔️ Skada per pil', plusSum(a.damage, a.damage + a.upDamage)) + row('🎯 Räckvidd', plusSum(a.range, a.range + a.upRange)) +
+        (kind === 'bombardTower' ? row('💣 Kula', 'träffar alla runt nedslaget') : row('🏹 Pilar per salva', `${a.base ? `${a.base} + ` : ''}en per villager inne, högst ${a.max}`)) + row('⏱️ Skjuter var', `${num(a.reload)} s`) + (owner === PLAYER ? row('👆 Välj mål', 'markera och tryck på en fiende, ett vildsvin eller en hjort') : ''));
     }
     let facts = '';
     const pop = kind === 'house' ? w.popTuning.house : kind === 'townCenter' ? w.popTuning.townCenter : kind === 'castle' ? w.popTuning.castle : 0;
@@ -394,7 +431,7 @@ export class InfoPanel {
     const facts2 = section('Byggnaden', facts);
 
     // Fiendens byggnader: bara det man ser utifrån.
-    if (owner !== PLAYER) return this.frame(owner, `${d.icon} ${d.name}`, 'Fiendens byggnad', body + facts2);
+    if (owner !== PLAYER) return this.frame(owner, `${d.icon} ${name}`, 'Fiendens byggnad', body + facts2);
 
     const units = (TRAINS[kind] ?? []).map((k) => w.trainKind(owner, k)).map((k) =>
       `<div class="info-block info-link" data-act="unit:${k}"><div class="info-row"><span><b>${unitName(k)}</b></span><span>${costText(UNIT_TYPES[k].cost)} ›</span></div><div class="info-parts">❤️${plus(UNIT_TYPES[k].hp, w.stats(owner, k).hp)} ${this.fightParts(k, owner).join(' ')}</div></div>`).join('');
@@ -404,15 +441,20 @@ export class InfoPanel {
     const techs = (RESEARCHES[kind] ?? []).filter((id) => !TECHS[id].advance || TECHS[id].advance === next);
     body += section('Uppgraderingar', [...techs.filter((t) => !have.has(t)), ...techs.filter((t) => have.has(t))].map((id) => {
       const t = TECHS[id];
-      const state = have.has(id) ? '✓ klar' : `${w.hasAge(PLAYER, t.age) ? '' : `🔒 ${ageName(t.age)} · `}${costText(t.cost)}`;
+      const state = have.has(id) ? '✓ klar' : `${w.hasAge(PLAYER, t.age) ? '' : `🔒 ${ageName(t.age)} · `}${costText(w.techCost(PLAYER, id))}`;
       return `<div class="info-block${have.has(id) ? ' done' : ''}"><div class="info-row"><span><b>${t.icon} ${t.name}</b></span><span>${state}</span></div>${this.techBody(id, false)}</div>`;
     }).join(''));
     body += facts2;
-    const needs = [d.age ? ageName(d.age) : '', d.requires ? BUILDING_TYPES[d.requires].name : ''].filter(Boolean).join(' och ');
+    const needs = [d.age ? ageName(d.age) : '', d.requires ? BUILDING_TYPES[d.requires].name : '', d.requiresTech ? `uppgraderingen ${TECHS[d.requiresTech].name.toLowerCase()}` : ''].filter(Boolean).join(' och ');
     body += section('Bygga', row(costText(d.cost) + (d.wall ? ' per ruta' : ''), `${num(d.buildTime / w.tuning.build, 0)} s med en villager`) + (needs ? row('Kräver', needs) : ''));
-    return this.frame(owner, `${d.icon} ${d.name}`, '', body);
+    return this.frame(owner, `${d.icon} ${name}`, '', body);
   }
 }
 
 /** Fiendens rad och blad har lagets färg i kanten, vilt är brunt. */
 const teamClass = (owner: number): string => (owner === PLAYER ? 'mine' : owner < 0 ? 'wild' : 'foe');
+
+/** Vad en lagning kostar när andelen `hurt` av hälsan är borta. */
+function repairCost(kind: BuildingKind, hurt: number): Cost {
+  return Object.fromEntries(Object.entries(repairPrice(kind)).map(([k, v]) => [k, Math.ceil(v * hurt)])) as Cost;
+}

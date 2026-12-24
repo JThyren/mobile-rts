@@ -7,6 +7,7 @@ import { World, TICK_SECONDS, type RevealMode } from './sim/world';
 import { Ai, type AiLevel } from './sim/ai';
 import { buildWorld, type WorldView } from './render/world';
 import { buildingModelTop } from './render/buildings';
+import { StructureFx } from './render/structureFx';
 import { UnitsView } from './render/unitsView';
 import { RallyLines } from './render/rallyLines';
 import { CameraRig } from './render/cameraRig';
@@ -113,12 +114,15 @@ let worldView: WorldView = buildWorld(world.map);
 scene.add(worldView.root);
 const unitsView = new UnitsView(world);
 scene.add(unitsView.root);
+const structureFx = new StructureFx(world);
+scene.add(structureFx.root);
 const rallyLines = new RallyLines(world);
 scene.add(rallyLines.root);
 const waypoints = new Waypoints(world);
 scene.add(waypoints.root);
 const fog = new FogOfWar(world);
 unitsView.sees = (x, z) => fog.sees(x, z);
+structureFx.sees = unitsView.sees;
 // Ljuden räknas fram vid sidan av när spelet har kommit igång.
 window.setTimeout(() => audio.load(), 300);
 // Alla knappar tickar till. Ger knappen en order eller öppnar något hörs det ljudet i stället.
@@ -160,6 +164,7 @@ function rebuildWorld(fresh = true, keepCamera = false): void {
   worldView.grid.visible = settings.showGrid;
   scene.add(worldView.root);
   unitsView.setWorld(world);
+  structureFx.setWorld(world);
   rallyLines.setWorld(world);
   waypoints.setWorld(world);
   ctrl.setWorld(world);
@@ -619,6 +624,22 @@ function frame(): void {
   world.relicTuning.autoDeliver = settings.relicAutoDeliver;
   world.siegeTuning.splash = settings.siegeSplash;
   world.siegeTuning.friendlyFire = settings.siegeFriendlyFire;
+  world.siegeTuning.pack = settings.trebuchetPack;
+  world.structureTuning.enabled = settings.structureDamage;
+  world.structureTuning.damage = settings.structureDamageRate;
+  world.structureTuning.repair = settings.repairRate;
+  world.structureTuning.autoRaze = settings.autoRaze;
+  world.cannonTuning.damage = settings.cannonTowerDamage;
+  world.cannonTuning.range = settings.cannonTowerRange;
+  world.cannonTuning.reload = settings.cannonTowerReload;
+  world.arrowsMiss = settings.arrowsMiss;
+  world.monkTuning.range = settings.monkConvertRange;
+  world.monkTuning.prayer = settings.monkPrayer;
+  world.monkTuning.faith = settings.monkFaith;
+  world.monkTuning.heal = settings.monkHeal;
+  world.monkTuning.seek = settings.monkHealSeek;
+  world.monkTuning.auto = settings.monkAutoConvert;
+  world.shelterHeal = settings.shelterHeal;
   world.meleeTuning.strikeDelay = settings.meleeStrikeDelay;
   world.meleeTuning.stick = settings.meleeStick;
   world.tcArrowTuning.max = settings.tcArrowsMax;
@@ -735,6 +756,7 @@ function frame(): void {
 
   fog.update(dt, scene, now, true);
   unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureIds(), ctrl.inspectedId(), ctrl.aimedIds());
+  structureFx.sync(alpha, rig.camera, ctrl.selection, ctrl.shownStructureIds(), ctrl.inspectedBuilding()?.id ?? null);
   rallyLines.sync(ctrl.shownStructureIds());
   waypoints.sync(ctrl.selection, queueHint.visible);
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');

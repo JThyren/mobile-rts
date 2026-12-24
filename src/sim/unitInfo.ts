@@ -4,8 +4,8 @@
 
 import {
   AGE_INFO, BUILDING_TYPES, CARRY_CAPACITY, CONSCRIPTION_BUILDINGS, FARM_FOOD, GATHER_RATE, RESOURCE_KINDS, TECHS, TRAINS, UNIT_TYPES,
-  baseKind, hitDamage, unitStats, upgradedKind,
-  type Age, type BuildingKind, type ProducerKind, type ResourceKind, type TechId, type UnitClass, type UnitKind, type UnitStats,
+  ageIndex, baseKind, hitDamage, structureStats, unitStats, upgradedKind,
+  type Age, type BuildingKind, type ProducerKind, type ResourceKind, type TechId, type UnitClass, type UnitKind, type UnitStats, type StructureStats,
 } from './defs';
 
 type Techs = ReadonlySet<TechId>;
@@ -21,7 +21,7 @@ export interface StatChange {
   vs?: UnitClass;
 }
 
-const STAT_KEYS = ['hp', 'damage', 'meleeArmor', 'pierceArmor', 'range', 'speed'] as const satisfies readonly (keyof UnitStats)[];
+const STAT_KEYS = ['hp', 'damage', 'meleeArmor', 'pierceArmor', 'range', 'speed', 'sight'] as const satisfies readonly (keyof UnitStats)[];
 
 /** Skillnaderna mellan två uppsättningar värden (samma enhet med fler uppgraderingar, eller en ny enhetstyp). */
 function diff(a: UnitKind, at: Techs, b: UnitKind, bt: Techs): StatChange[] {
@@ -38,7 +38,6 @@ function diff(a: UnitKind, at: Techs, b: UnitKind, bt: Techs): StatChange[] {
     for (const c of new Set([...Object.keys(da.bonus ?? {}), ...Object.keys(db.bonus ?? {})]) as Set<UnitClass>) {
       add('bonus', da.bonus?.[c] ?? 0, db.bonus?.[c] ?? 0, c);
     }
-    add('sight', da.sight, db.sight);
     add('cooldown', da.cooldown, db.cooldown);
   }
   return out;
@@ -66,6 +65,8 @@ export interface TechEffects {
   farmFood?: { from: number; to: number };
   /** Träningstid i sekunder, före tempot. */
   train?: { buildings: ProducerKind[]; units: { kind: UnitKind; from: number; to: number }[] };
+  /** Byggnader som får ny hälsa eller rustning (med ägarens epok, minst den epok där uppgraderingen finns). */
+  structures: { kind: BuildingKind; from: StructureStats; to: StructureStats }[];
   /** Epok: allt som låses upp. */
   unlocks?: { buildings: BuildingKind[]; units: UnitKind[]; techs: TechId[] };
 }
@@ -80,12 +81,21 @@ const sum = (techs: Techs, f: (id: TechId) => number | undefined): number => {
  * Exakt vad uppgraderingen ändrar för en spelare som redan har `techs`. Är den redan klar jämförs
  * med läget utan den, så att bladet säger samma sak före och efter.
  */
-export function techEffects(id: TechId, techs: Techs): TechEffects {
+export function techEffects(id: TechId, techs: Techs, age: Age = 'imperial'): TechEffects {
   const t = TECHS[id];
   const before = new Set(techs);
   before.delete(id);
   const after = new Set(before).add(id);
-  const out: TechEffects = { units: [], gather: [] };
+  const out: TechEffects = { units: [], gather: [], structures: [] };
+  // Husen och de andra byggnaderna får samma andel, så några få räcker som exempel.
+  // Nivåer jämförs med nivån under (kastal mot vakttorn), även om den inte är klar än.
+  const base = new Set(before);
+  for (let r = t.requiresTech; r; r = TECHS[r].requiresTech) base.add(r);
+  const at: Age = ageIndex(age) > ageIndex(t.age ?? 'dark') ? age : t.age ?? 'dark';
+  for (const kind of ['house', 'barracks', 'townCenter', 'castle', 'tower', 'stoneWall', 'gate'] as const) {
+    const [from, to] = [structureStats(kind, at, base), structureStats(kind, at, new Set(base).add(id))];
+    if (from.hp !== to.hp || from.meleeArmor !== to.meleeArmor) out.structures.push({ kind, from, to });
+  }
   for (const k of TRAINABLE) {
     const from = upgradedKind(k, before);
     const to = upgradedKind(k, after);
@@ -136,7 +146,11 @@ export function techsFor(kind: UnitKind): TechId[] {
   return (Object.keys(TECHS) as TechId[]).filter((id) => {
     const t = TECHS[id];
     if (t.upgrade) return baseKind(t.upgrade.from) === line;
-    if (kind === 'villager' && (t.gather || t.carry || t.farmFood)) return true;
+    if (kind === 'villager' && (t.gather || t.carry || t.farmFood || t.buildRate || (t.vsBuildings && t.classes?.includes('villager')))) return true;
+    if (kind === 'monk' && (t.convertRange || t.faithRate || t.convertSiege || t.convertMonks || t.oneRests)) return true;
+    const d = UNIT_TYPES[kind];
+    if (d.class === 'siege' && t.siegeVsBuildings && d.vsBuildings) return true;
+    if (t.ballistics && (d.class === 'archer' || kind === 'scorpion')) return true;
     return diff(kind, NONE, kind, new Set([id])).length > 0;
   });
 }

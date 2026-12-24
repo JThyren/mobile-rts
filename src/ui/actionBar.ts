@@ -47,9 +47,10 @@ function lockLabel(world: World, what: { building?: BuildingKind; unit?: UnitKin
   const owner = 0;
   if (what.building) {
     const d = BUILDING_TYPES[what.building];
+    if (!world.buildingLock(owner, what.building)) return null;
     if (!world.hasAge(owner, d.age)) return `🔒 ${AGE_INFO[d.age!].name}`;
     if (!world.hasRequirement(owner, what.building)) return `🔒 ${BUILDING_TYPES[d.requires!].name}`;
-    return null;
+    return `🔒 ${BUILDING_TYPES.university.name}`;
   }
   if (what.unit) {
     const a = UNIT_TYPES[what.unit].age;
@@ -98,6 +99,8 @@ const PICK_RADIUS = 44;
 export class ActionBar {
   private readonly bar: HTMLDivElement;
   private readonly menu: HTMLDivElement;
+  /** Rutnätets kolumner just nu (se render). */
+  private cols = 5;
   private readonly summary: HTMLDivElement;
   private mode: ActionMode | null = null;
   /** Vad fältet ritades för (läge + markerad byggnad), så att det ritas om när byggnaden byts. */
@@ -160,7 +163,7 @@ export class ActionBar {
     this.bar.style.left = grid && place.left !== null ? `${place.left}px` : `max(12px, env(safe-area-inset-left))`;
     this.bar.classList.toggle('grid', grid);
     if (grid) {
-      this.bar.style.setProperty('--cols', String(place.cols));
+      this.bar.style.setProperty('--cols', String(this.cols));
       this.bar.style.setProperty('--cell', `${settings.gridCell}px`);
     }
     if (directScheme() || grid) {
@@ -299,7 +302,7 @@ export class ActionBar {
       case 'mil': {
         const other: BuildingCategory = page === 'eco' ? 'mil' : 'eco';
         const out: Slot[] = BUILDINGS_BY_CATEGORY[page].map((k) => ({
-          id: `build:${k}`, icon: BUILDING_TYPES[k].icon, label: BUILDING_TYPES[k].name, cost: BUILDING_TYPES[k].cost, action: () => this.choose(k),
+          id: `build:${k}`, icon: BUILDING_TYPES[k].icon, label: this.ctrl.world_().structureName(0, k), cost: BUILDING_TYPES[k].cost, action: () => this.choose(k),
         }));
         out.push({ id: 'toggleCat', icon: CATEGORY_LABEL[other].icon, label: CATEGORY_LABEL[other].label, pin: true, action: () => this.setPage(other) });
         out.push(back);
@@ -391,7 +394,7 @@ export class ActionBar {
             const have = this.ctrl.world_().techs[0];
             if (!d.advance && have.has(t)) continue;
             if (d.requiresTech && !have.has(d.requiresTech)) continue;
-            out.push({ id: `tech:${t}`, icon: d.icon, label: d.upgrade ? `⬆ ${d.name}` : d.name, cost: d.cost, action: () => this.ctrl.research(t) });
+            out.push({ id: `tech:${t}`, icon: d.icon, label: d.upgrade ? `⬆ ${d.name}` : d.name, cost: this.ctrl.world_().techCost(0, t), action: () => this.ctrl.research(t) });
           }
           if (p.kind === 'market') {
             for (const r of TRADEABLES) out.push({ id: `sell:${r}`, icon: RESOURCES[r].icon, label: 'Sälj', cost: {}, action: () => this.ctrl.trade(r, 'sell') });
@@ -434,7 +437,12 @@ export class ActionBar {
   private render(): void {
     this.bar.innerHTML = '';
     const slots = this.slots();
-    const cells = gridLayout() ? gridCells(slots, gridPlacement().cols) : null;
+    // Klostret har många uppgraderingar och munken under sitt kort: hellre en kolumn till än en tredje rad som hamnar under kortet.
+    const place = gridPlacement();
+    const p = this.mode === 'building' ? this.ctrl.structure() : undefined;
+    const wide = !!p && unitsUnderCard(p.kind) && place.left === null && slots.length > place.cols * 2;
+    this.cols = wide ? Math.ceil(slots.length / 2) : place.cols;
+    const cells = gridLayout() ? gridCells(slots, this.cols) : null;
     slots.forEach((slot, i) => {
       const b = document.createElement('button');
       b.className = 'action-btn';
@@ -509,9 +517,9 @@ export class ActionBar {
           const lock = done || queued ? null : lockLabel(world, { tech: id });
           b.classList.toggle('done', done);
           b.classList.toggle('locked', !!lock);
-          b.classList.toggle('poor', !done && !queued && !lock && !canAfford(stock, TECHS[id].cost));
+          b.classList.toggle('poor', !done && !queued && !lock && !canAfford(stock, world.techCost(0, id)));
           if (badge) badge.textContent = done ? '✓' : queued ? '⏳' : '';
-          const txt = done ? 'klar' : lock ?? costText(TECHS[id].cost);
+          const txt = done ? 'klar' : lock ?? costText(world.techCost(0, id));
           if (cost && cost.textContent !== txt) cost.textContent = txt;
         } else if (kind === 'sell' || kind === 'buy') {
           const r = what as Tradeable;

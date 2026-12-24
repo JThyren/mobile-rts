@@ -255,7 +255,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Mörka tiden (I) | – | – | start |
 | Feodaltiden (II) | 500 mat | 65 s | 2 av: kasern, kvarn, sågverk, gruvläger (hus och åkrar räknas inte) |
 | Borgtiden (III) | 800 mat · 200 guld | 80 s | 2 av: skyttebana, stall, smedja, marknad |
-| Imperietiden (IV) | 1000 mat · 800 guld | 95 s | 2 av borgtidens byggnader (kloster, belägringsverkstad), eller **en borg** (räcker ensam, som i AoE2). Universitet kommer senare |
+| Imperietiden (IV) | 1000 mat · 800 guld | 95 s | 2 av borgtidens byggnader (kloster, belägringsverkstad, akademi), eller **en borg** (räcker ensam, som i AoE2) |
 
 - **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana och stall (**kräver en färdig kasern**, som i AoE2 – ägarens önskan; knappen visar "🔒 Kasern" och placeringen vägras), smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare, linjeuppgraderingarna i kasern/skyttebana/stall och smedjans andra nivå (se *Borgtiden* nedan).
 - **Låsta knappar** är grå med 🔒 och vad som saknas under namnet ("🔒 Feodaltiden", "🔒 Kvarn", "🔒 1/2 byggn."). Ett tryck visar en rad överst, t.ex. "Skyttebana: kräver feodaltiden".
@@ -275,7 +275,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Gruvläger | 🪙 Guldbrytning / 🪨 Stenbrytning | feodal | 100 mat · 75 trä | 15 s | +15 % guld / sten |
 | Gruvläger | ⛏️ Guldschakt / 🧱 Stenschakt | borg | 175 mat · 75 trä | 38 s | +15 % guld / sten |
 
-- Kommer senare: enhetslinjernas uppgraderingar i borgtiden (långsvärdsman, pikenerare osv.), borgtidens byggnader (borg, kloster, universitet).
+- Klostrets, akademins och borgens uppgraderingar: se *Kloster, munkar och reliker*, *Akademin* och *Borgen*.
 
 ### Last och knappen Lämna (byggt – ägarens önskan)
 - **Lasten syns** när villagers är markerade: en villager visar `🎒7/10🪵` i värderaden, flera visar summan per resurs (`🎒4🍖 7🪵`). Infobladet har raderna *Bär nu* och *Orkar bära*.
@@ -289,18 +289,73 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 
 ### Kloster, munkar och reliker (byggt – som i AoE2)
 - **Kloster** ⛪ (borgtiden, 175 trä, som i AoE2 DE, byggs från ekonomimenyn som där): tränar munkar och är borgtidsbyggnaden som räknas för imperietiden. Eget utseende: långhus i sten med tak i lagfärg, absid, klocktorn och runt fönster över porten. Får ett genvägskort bland de militära.
-- **Munk** 🧙 (100 guld, 30 hälsa, långsam, slåss inte – som i AoE2). Omvändelse och helande kommer senare. Brun kåpa, rep i lagfärg, stav; bär reliken framför sig.
+- **Munk** 🧙 (100 guld, 30 hälsa, långsam, slåss inte – som i AoE2). Omvänder fiender och helar egna (se nedan). Brun kåpa, rep i lagfärg, stav; bär reliken framför sig.
 - **Reliker** 🏺 ligger på kartan: fem på matchkartan (en mitt på kartan och två speglade par långt från baserna, minst ~20 rutor, så att det är rättvist), tre i sandlådan. De syns när marken är utforskad, med ett pulserande sken, och som guldromber på minikartan. Blockerar inte.
 - **Hämta:** markera munken och tryck på reliken (korshåret: sikta på den – kontexten blir "🏺 Hämta"). Bara munkar kan ta reliker, en i taget. Munken bär den själv till närmaste egna kloster (⚙ Ordrar → *Munken bär reliken till klostret själv*, standard på; av = munken står kvar med reliken). Tryck på ett eget kloster med en munk som bär en relik = ställ in den där (kontexten "⛪ Lämna").
 - **Guld:** varje relik i ett färdigt kloster ger ägaren **1 guld/s** (⚙ Tempo → *Reliker: guld per sekund*). AoE2 DE ger 0,5 guld/s, men ekonomin här går ungefär dubbelt så fort (insamling, träning), så 1 guld/s ger samma vikt. Klostrets text visar antal reliker och guldet ("🏺 2 (+2 🪙/s)"); relikerna står på rad på klostrets trappa, och klostrets klocktorn får en gyllene vimpel med ett pulserande gyllene sken så länge minst en relik finns där (visas inte när klostret är tomt). En notis när en relik ställs in.
 - **Dör munken** tappar den reliken där den står. **Rivs klostret** hamnar relikerna på marken bredvid.
-- **Inte ännu:** stjäla reliker ur fiendens kloster, omvändelse, helande.
+- **Inte ännu:** stjäla reliker ur fiendens kloster (rivs klostret ligger de däremot på marken och går att ta).
+
+**Omvändelse och helande** (byggt – ägarens önskan, som i AoE2 DE, uppslaget i Age of Empires-wikin):
+- **Omvända:** markera munkar och tryck på en fiende (korshåret: sikta, kontexten blir *Omvänd*). Räckvidd 9 rutor. Munken ber en bön i taget; de första fyra gör ingenting, sedan har varje bön en chans, och den nionde lyckas alltid. Lyckas det byter enheten sida och färg och stannar. Spejarlinjen kräver 8–10 böner, byggnader 15–25. Flera munkar på samma mål ber var för sig, så det går fortare i snitt.
+- **Tron:** efter en lyckad omvändelse är munken utmattad och måste vänta tills tron är tillbaka (guldstapeln över munken). Annan order avbryter bönen men kostar ingen tro.
+- **Går inte att omvända:** stadshus, borg, kloster, murar, portar och åkrar. Belägringsvapen och andra byggnader kräver *Benådning*, munkar kräver *Botgöring*. Byggnader och blidor måste munken stå intill. Trycker man på något som är låst säger spelet vilken uppgradering som krävs.
+- **Hela:** tryck på en sårad egen enhet, eller låt munken vara: lediga munkar går själva till sårade inom 7 rutor. 2,5 hälsa/s inom 4 rutor, varje munk till på samma enhet ger hälften. Belägringsvapen helas inte.
+- **Enheter i skydd läker** också: 0,2 hälsa/s i stadshus och torn, dubbelt i borgen.
+- **Tempot:** AoE2:s bön tar 1,25 s och tron 62 s. Här går enheter 2,5–3 gånger så fort, så bönen är 0,6 s (hel omvändelse 3–5,4 s) och tron 31 s, annars hinner allt fram till munken. Allt finns i ⚙ *Munkar*, också *Lediga munkar omvänder själva* (av, som i AoE2).
+- **Avvikelse:** en omvänd enhet får den nya ägarens uppgraderingar. I AoE2 behåller den sina gamla.
+
+| Uppgradering | AoE2:s namn | Epok | Kostnad | Tid | Effekt |
+|---|---|---|---|---|---|
+| 👣 Pilgrimssteg | Fervor | borg | 140 guld | 25 s | munkar +15 % fart |
+| ✨ Välsignelse | Sanctity | borg | 175 guld | 30 s | munkar +15 hälsa |
+| 🕊️ Benådning | Redemption | borg | 475 guld | 25 s | omvänder belägringsvapen och de flesta byggnader |
+| 📿 Botgöring | Atonement | borg | 325 guld | 20 s | omvänder munkar |
+| 🌿 Örtagård | Herbal Medicine | borg | 200 guld | 18 s | läkning i skydd ×6 |
+| 🙏 Fromhet | Devotion | borg | 100 mat · 200 guld | 20 s | egna enheter tål en bön till |
+| ☠️ Martyrskap | Heresy | borg | 1000 guld | 30 s | egna enheter dör i stället för att byta sida |
+| 🛐 Orubblig tro | Faith | imperie (kräver Fromhet) | 550 mat · 750 guld | 30 s | fyra böner till |
+| 📜 Handskrifter | Illumination | imperie | 120 guld | 33 s | tron tillbaka nästan dubbelt så fort |
+| 📖 Boktryck | Block Printing | imperie | 200 guld | 28 s | +3 rutor räckvidd |
+| 🔔 Klosterorden | Theocracy | imperie | 200 guld | 38 s | bara en av munkarna som omvände behöver vila |
 
 ### Fler stadshus (byggt – som i AoE2 DE)
 - **Stadshus** 🏛️ i ekonomimenyn från **borgtiden**: 275 trä + 100 sten (som AoE2 DE), 4×4 rutor, byggtid 50 s (ungefär en tredjedel av AoE2:s 150 s, som de andra byggnaderna). Före borgtiden "🔒 Borgtiden".
 - Medan det byggs är det ett vanligt bygge (stadshuset byggs bit för bit, Riv och ✕ fungerar). **När det är klart blir det ett stadshus precis som det från start:** tränar villagers, forskar, auto-produktion, avlämning för allt, skydd för 15, +5 befolkning (⚙ Match), sikt och ett eget TC-kort. Är bygget markerat följer markeringen med till stadshuset. Byggarna börjar samla närmaste resurs (som efter en avlämningsbyggnad). Notis: "🏛️ Nytt stadshus klart".
 - Epokerna kan forskas i vilket stadshus som helst, men bara en gång åt gången. Stadshuset räknas inte som borgtidsbyggnad för imperietiden (som i AoE2).
-- Kommer senare: att stadshus kan förstöras (när byggnader får hälsa), avståndsregel mellan stadshus.
+- **Har man inget stadshus kvar** får man bygga ett i vilken epok som helst (som i AoE2 DE).
+- Kommer senare: avståndsregel mellan stadshus.
+
+### Byggnader kan rivas och lagas (byggt – behövdes för borgen, akademin och belägringen)
+Alla byggnader och stadshus har hälsa och rustning som i AoE2 DE, per epok (`DURABILITY` i `src/sim/defs.ts`), t.ex. hus 550 → 900, kasern 1200 → 2100, stadshus 2400, borg 4800, stenmur 1080 → 1800. Av/på med ⚙ *Rivning och belägring → Byggnader kan förstöras*.
+- **Riv:** markera soldater och tryck på fiendens byggnad (korshåret: sikta, *Riv*). Infanteri har lite bonus mot byggnader, pilar gör nästan ingenting, belägringsvapen mycket. När byggnaden är borta fortsätter gruppen på nästa inom 8 rutor.
+- **Anfall-gå river också** det som ligger på vägen när inga fiender finns i närheten, och slår hål i en mur som stänger vägen (inställning). Hållningen gäller: *Stå kvar* river bara det som nås utan att flytta sig och går annars vidare.
+- **Laga:** markera villagers och tryck på en skadad egen byggnad. 12,5 hälsa/s för den första, hälften så mycket för varje till. En hel lagning kostar hälften av byggnadens pris; stadshuset kostar bara trä (550 från noll).
+- **Syns:** hälsostapel på skadade byggnader, rök och sedan eld när de är illa däran, dammoln och en rasruin när de faller. Notiser när något eget anfalls, förstörs eller omvänds.
+- **Det som finns inne** släpps ut, köns kostnader betalas tillbaka och klostrets reliker hamnar på marken.
+- Faller sista stadshuset fortsätter matchen. **Någon vinstskärm finns inte än.**
+- Samtidigt rättat: tryck långt från basen kunde träffa det egna stadshuset, eftersom byggnader bakom kameran räknades med.
+
+### Akademin (byggt – ägarens önskan, AoE2:s universitet)
+**Akademi** i ekonomimenyn från borgtiden: 200 trä, 4×4 rutor, 20 s, räknas som borgtidsbyggnad för imperietiden. Tränar inget, bara uppgraderingar. Kostnader och effekter som AoE2 DE, tider halva:
+
+| Uppgradering | AoE2:s namn | Epok | Kostnad | Tid | Effekt |
+|---|---|---|---|---|---|
+| 🎯 Siktlära | Ballistics | borg | 300 trä · 175 guld | 30 s | skott träffar också mål som rör sig |
+| 🧱 Murarskrå → 📐 Byggmästare | Masonry → Architecture | borg → imperie | 150 mat · 175 trä → 300 mat · 200 trä | 25 / 35 s | byggnader +10 % hälsa, +1/+1 rustning, +3 mot belägring per steg |
+| Vakttorn → Kastal | Guard Tower → Keep | borg → imperie | 100 mat · 250 trä → 500 mat · 350 trä | 15 / 38 s | tornen får 1500 → 2250 hälsa och mer skada, och byter utseende |
+| ♨️ Hett beck | Murder Holes | borg | 200 mat · 100 sten | 18 s | torn och borgar +4 skada per pil mot dem som står intill väggen |
+| Befäst mur | Fortified Wall | borg | 200 mat · 100 trä | 25 s | stenmur 3000 hälsa och 12/12 rustning, stenport 4000 |
+| 🏗️ Trampkran | Treadmill Crane | borg | 200 trä · 50 sten | 10 s | bygger 20 % fortare |
+| ⚗️ Krutlära | Chemistry | imperie | 300 mat · 200 guld | 50 s | +1 skada för allt som skjuter; krävs för kanontorn |
+| 🛠️ Krigsingenjörer | Siege Engineers | imperie | 500 mat · 600 trä | 23 s | belägringsvapen +1 räckvidd, +20 % mot byggnader |
+| Skottgluggar | Arrowslits | imperie | 250 mat · 250 trä | 13 s | torn +1, vakttorn +2, kastal +3 skada |
+| Kanontorn | Bombard Tower | imperie (kräver Krutlära) | 800 mat · 400 trä | 30 s | låser upp kanontornet |
+
+- **Pilar kan missa** mål som rör sig tills Siktlära är klar, som i AoE2 (⚙ *Pilar kan missa mål som rör sig*). Den som står still träffas alltid.
+- **Hett beck** är anpassat: i AoE2 tar det bort tornens minsta räckvidd, men här har tornen ingen (ägarens tidigare önskan).
+- **Kanontorn:** 125 sten · 100 guld, 27 s, 120 skada på alla runt nedslaget var 6:e sekund, räckvidd 8. Siktar på det utpekade målet först, som de andra tornen.
+- **Utelämnat:** glödgade kulor och kölhalning (Heated Shot, Careening med flera), de gäller bara skepp.
 
 ### Murar: palissad och stenmur (byggt – ägarens önskan, kostnader som i AoE2 DE)
 - **Palissad** 🚧 (mörka tiden): 3 trä per ruta, 2 s byggtid per ruta. Spetsade stockar i rad med en tvärslå. Ikonen (ägarens önskan): ingen emoji passar, så 🚧 ritas i hela gränssnittet som en egen SVG – fem vässade trästörar med två tvärslåar (samma teknik som guldtackan, `src/ui/icons.ts`).
@@ -315,7 +370,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
   - **Lås** (som i AoE2): markera porten → 🔒 Lås / 🔓 Öppna. Låst = ingen går igenom, inte ens de egna; en järnbom med hänglås syns över dörrarna. Den som står i porten när den låses flyttas ut, och den som är på väg dit letar en ny väg.
   - **Dörrarna öppnas** när egna enheter är nära (inom ~1,5 rutor) och stängs efteråt. Palissadporten: två grova stolpar, tvärslå med vimpel och plankdörrar. Stenporten: två torn med spetsiga tak i lagfärg (syns även när muren går mot kameran), valv och dörrar med järnband.
   - Murar kopplar ihop sig med portar, och en ny mur kan börja vid en port.
-- **Inte ännu:** murar och portar går inte att anfalla (byggnader har ännu ingen hälsa); befästa murar (imperietiden).
+- Murar och portar går att riva och laga (se *Byggnader kan rivas och lagas*). Befäst mur forskas i akademin.
 
 ### Fälla träd (byggt – som i AoE2)
 Ägarens önskan: ett träd måste fällas innan det går att hugga trä, och fällda träd ska gå att bygga över (det finns ensamma träd utanför skogsbrynen som står i vägen).
@@ -511,7 +566,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Egna modeller** för långsvärdsman, pikenerare, armborstskytt, elitkastare och lätt ryttare (se *Stil*). Modellen byts direkt när uppgraderingen blir klar.
 - **Byggnaderna byter utseende med epoken** (alla spelarens byggnader på en gång, som i AoE2, och spökbyggnaden): *mörka tiden* timmerstockar och plank; *feodaltiden* kalkat korsvirke på stensockel; *borgtiden* huggen sten med hörnkedjor, tinnar och fanor med guldkant; *imperietiden* ljusare slät sten och guldknoppar. Taken är alltid i lagfärg så att ägaren syns uppifrån. **Storleken är densamma i alla epoker** (ägarens beslut): bredd, väggar, torn och takhöjd ändras aldrig, bara material, takform och detaljer; det enda som får sticka upp olika högt är flaggor och knoppar. Gäller även stadshuset och borgen.
 - **Stadshuset** (ägarens önskan: likt AoE2:s stadshus): en kärnbyggnad med huvudtak i lagfärg, omgiven av en öppen veranda med ett lägre tak på stolpar. *Mörka tiden* timrad kärna, halmtak runt om och en liten takryttare; *feodaltiden* korsvirke med takkupor och spåntak; *borgtiden* sten, tegeltak, tinnar och ett centralt torn; *imperietiden* fyra hörntorn och ett torn med spetsigt tak. Framsidan är alltid vänd mot kameran, också motståndarens.
-- **Kvar i borgtiden** (som i AoE2 DE): universitet, belägringsverkstadens murbräcka och belägringstorn (se *Belägringsverkstaden*), riddarlinjens hästbågskytt, stadshusets borgtidsteknik, murar och portar. När två av borgtidens byggnader finns låses imperietiden upp.
+- **Kvar i borgtiden** (som i AoE2 DE): belägringsverkstadens murbräcka och belägringstorn (se *Belägringsverkstaden*), riddarlinjens hästbågskytt, stadshusets borgtidsteknik, murar och portar. När två av borgtidens byggnader finns låses imperietiden upp.
 
 - **Marknaden** (som i AoE2): sälj eller köp mat/trä/sten i partier om 100 mot guld. Startpris 100 guld per parti, priserna gemensamma för alla spelare. Varje köp höjer priset med 6, varje försäljning sänker det med 6 (25–400). Säljer man får man 70 % av priset. Knapparna visar aktuell kurs, t.ex. "100→70🪙" och "100🪙→100".
 - Enheternas modeller: se *Stil*. Smedjan (ägaren tyckte att den gamla såg ut som ett stort hus) är en öppen verkstad: en låg ässja i sten med hög kraftig skorsten och glödande eldstad, ett skjul i lagfärg, och framför det städ på en stubbe, slipsten, kylkar, kol och ett vapenställ med svärd, spjut och sköldar.
@@ -523,7 +578,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
   - **☄️ Katapult** (mangonel): skjuter en sten i en hög båge som landar **där målet stod** när den sköts – den som flyttar sig hinner undan. Skadar alla inom skaderadien (⚙ Belägring, standard 1 ruta): full skada i mitten, hälften i kanten. **Skadar egna också** (som i AoE2, går att slå av). Kan inte skjuta på fiender närmare än 3 rutor; de släpps och den tar en annan inom räckhåll. Armen slår upp när den skjuter och vevas tillbaka. Nedslaget syns som en dammpuff.
   - **🔩 Ballista** (scorpion): bulten flyger rakt till räckviddens slut (eller förbi målet) och skadar **varje fiende i banan** en gång. Inte egna. Minst 2 rutor.
   - Uppmätt: en sten mot 9 svärdsmän i klump träffade 7 (40 skada), två stenar dödade 6. En bult mot 5 bågskyttar i rad träffade alla fem. En svärdsman som når fram slår en katapult utan att skadas.
-- **Kvar:** **murbräcka** och **belägringstorn** – de behövs först när byggnader kan skadas och förstöras (murbräckan slår bara byggnader, tornet för trupper över murar). Imperietidens steg kommer med imperietiden.
+- **Kvar:** **murbräcka** och **belägringstorn** (murbräckan slår bara byggnader, tornet för trupper över murar). Byggnader kan nu rivas, så de har något att göra. Imperietidens steg kommer med imperietiden.
 
 ### Borgen (byggt – ägarens önskan, inspirerad av AoE2 DE)
 - **Borg** 🏰 i militärmenyn: borgtiden, **650 sten**, 4×4 rutor, byggtid 67 s (en tredjedel av AoE2:s 200 s), synvidd 11. Flera villagers bygger fortare.
@@ -534,8 +589,13 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Modell:** ringmur med tinnar och gångbana, fyra runda hörntorn med bred fot, porthus med fällgaller och en hög kärna med banér och tak i lagfärg. Imperietiden: ljusare sten och koniska tak med guldknopp på hörntornen, i samma storlek.
 - Finns i stridslabbet. Får ett genvägskort. AI:n (normal och svår) sparar sten och bygger en borg i borgtiden från 36 villagers, och undviker att välja mål inom skotthåll för fiendens borg.
 - Uppmätt: en tom borg mot 10 svärdsmän dödar alla på ca 18 s, 10 bågskyttar ca 10 s, 10 pansarryttare ca 45 s.
-- **Viktigt: borgen kan inte förstöras** (byggnader har ingen hälsa än), så en borg byggd nära fiendens bas har inget motmedel.
-- **Kvar:** en egen unik enhet (AoE2:s borg tränar civilisationens), blida och petard, och borgens övriga uppgraderingar (hälsa, skada mot byggnader). De tre sista behöver byggnader med hälsa.
+- **Hälsa 4800, rustning 8/11.** Motmedlen är blida, sprängare och katapulter; soldater biter knappt.
+- **Tränar** (ägarens önskan, som i AoE2 DE med egna namn; tider halva):
+  - **Drabant** (75 mat · 35 guld, 8 s, borgtiden): spelets unika enhet, efter förebild av AoE2:s huskarl. Snabbt infanteri med hög rustning mot pilar (0/6) och bonus mot skyttar. Blir **Livdrabant** (70 hälsa, 12 skada, 0/8) i imperietiden för 1200 mat · 550 guld.
+  - **Sprängare** (petard: 65 mat · 20 guld, 13 s, borgtiden): spränger sig själv mot byggnader (500 bonusskada, 900 mot murar, 100 mot borgar).
+  - **Blida** (trebuchet: 200 trä · 200 guld, 25 s, imperietiden): räckvidd 16, 200 skada och +250 mot byggnader, var 10:e sekund. Måste ställas upp innan den skjuter och packas ihop innan den går (5 s, inställning), sköter det själv. Dålig träffsäkerhet mot enheter. Skjuter själv på byggnader inom räckhåll.
+- **Uppgraderingar** (imperietiden): 📯 Värnplikt (ovan), **Skyttegångar** (Hoardings, 400 mat · 400 trä: +21 % hälsa för borgar), **⛏️ Undergrävning** (Sappers, 400 mat · 200 trä: villagers +15 skada mot byggnader), **🕵️ Kunskapare** (Spies, 200 guld per fiendevillager: du ser allt fienden ser).
+- **Kvar:** en unik teknik per civilisation (spelet har inga civilisationer).
 
 ### Militära byggnader – egna modeller (ägarens önskan)
 Ägaren tyckte att kasern, skyttebana och stall såg nästan likadana ut. Nu har var och en en egen siluett:
@@ -557,7 +617,9 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Svårighetsgrader:** *Normal* tänker hälften så ofta, har lägre villagermål och ingen mikro. *Lätt* tänker var 2:a sekund, har ett tak för armén (10 i feodaltiden, 20 i borgtiden), tidigaste epoker 8/18/30 min och kontrar inte.
 - **AI mot AI** (utan grafik, ca 30 × realtid) användes för att trimma: med spelets tempo når *Svår* feodaltiden vid ~8,5 min, borgtiden vid ~18–21 och imperiet vid ~29; *Svår* slår *Normal* från båda sidor, *Normal* slår *Lätt*.
 - Spelaren får veta när fienden avancerar (som i AoE2) och när något eget blir anfallet (⚔️, högst var 20:e sekund).
-- **Begränsning:** byggnader har inga träffpoäng, så AI:n kan bara döda enheter – en spelare som murar in sig helt går inte att nå. Med förstörbara byggnader (och murbräcka) kan AI:n riva.
+- **Byggnader, munkar och borgen:** AI:n minns fiendens byggnader den sett och river det som är kvar när inga villagers syns, bygger blidor mot borgar och torn (med eskort som väntar), lagar egna byggnader, bygger akademi och forskar dess och klostrets uppgraderingar när den har råd, tränar drabanter, och använder munkarna till att omvända dyra fiender och hela. Förlorar den sitt sista stadshus bygger den ett nytt.
+- **Sparar till epoken:** när villagermålet är nått håller den en mindre armé tills epoken är betald. Förut kunde den fastna i feodaltiden. I standardtempot når *Svår* borgtiden vid ca 19–23 min.
+- **Begränsning:** använder inte sprängare.
 
 ### Stridslabbet (byggt – ägarens önskan)
 ⚙ Match → *Spelläge: Stridslabb*. En egen liten karta (48×48) där man ställer upp två arméer, formar terrängen och trycker **▶ Starta** för att se hur en strid går och ser ut. Uppställningen är ren data (`src/sim/battle.ts`): världen byggs om från den vid varje ändring och vid **↺ Igen**, så samma strid går att köra om och om igen. Den sparas i telefonen (localStorage).
@@ -689,7 +751,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, snäpp vid placering, stor avmarkera-knapp (kö-knappen togs bort igen) | 🟡 Byggd – testas |
 | **M2f** | Större karta (120×120), kontrollgrupper (borttagna igen, ersatta av ⚔️ arméknapp), Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
 | **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers, 🧭 autospaning för spejaren, styrsystemet Korshår + panorera med höger tumme | 🟡 Byggd – testas |
-| **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · belägringsverkstad med katapult och ballista byggd · borg byggd · kvar: universitet, murbräcka, belägringstorn |
+| **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · belägringsverkstad med katapult och ballista byggd · borg med drabant, sprängare och blida byggd · akademi byggd · munkar omvänder och helar · byggnader kan rivas och lagas · kvar: murbräcka, belägringstorn |
 | **M2i** | Skriptad motståndar-AI med tre svårighetsgrader (ekonomi, epoker, kontringar, anfall/försvar/reträtt, mikro), varning när man blir anfallen | 🟡 Byggd – testas |
 | **M2j** | Stridslabb: ställ upp arméer från en meny, forma terräng (höjd, träd), bygg och mura, starta, kör om | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |

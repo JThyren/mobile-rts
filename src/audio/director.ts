@@ -6,10 +6,10 @@
 import * as THREE from 'three';
 import { settings, camViewWidth } from '../settings';
 import { BUILDING_TYPES, UNIT_TYPES, isAnimal, type UnitKind } from '../sim/defs';
-import { TICK_SECONDS, type Building, type Unit, type World } from '../sim/world';
+import { TICK_SECONDS, type Building, type Projectile, type Unit, type World } from '../sim/world';
 import { audio, sfx } from './engine';
 import { takeCue } from './cues';
-import { buildingSound, readySound } from './names';
+import { buildingSound, readySound, wallHit } from './names';
 
 const PLAYER = 0;
 
@@ -34,11 +34,11 @@ interface UnitTrack {
 }
 
 interface ShotTrack {
-  shooter: UnitKind;
+  shooter: Projectile['shooter'];
   target: number;
   x: number;
   z: number;
-  mode?: 'ground' | 'bolt';
+  mode?: Projectile['mode'];
   seen: number;
 }
 
@@ -191,6 +191,7 @@ export class Director {
       this.watchStrike(u, t, audible);
       this.watchWork(u, t, clock, audible);
       if (audible && moved > 0.0005) this.watchSteps(u, t, moved, speed);
+      if (audible && w.time - u.healedAt < TICK_SECONDS * 1.5) this.at('heal', u.x, u.z);
       t.hitAt = u.lastHitAt;
     }
     for (const [id, t] of this.units) {
@@ -227,7 +228,8 @@ export class Director {
     if (t.strike && w.time >= t.strike.at) {
       if (audible) {
         this.heat = Math.min(4, this.heat + 0.25);
-        this.at(this.hitSound(u.kind, w.unitById(t.strike.target)?.kind ?? this.units.get(t.strike.target)?.kind), u.x, u.z);
+        const wall = u.order.type === 'raze' ? w.producerById(t.strike.target) : undefined;
+        this.at(wall ? wallHit(wall.kind) : this.hitSound(u.kind, w.unitById(t.strike.target)?.kind ?? this.units.get(t.strike.target)?.kind), u.x, u.z);
       }
       t.strike = null;
     }
@@ -310,7 +312,8 @@ export class Director {
         this.shots.set(p.id, s);
         if (!this.fresh && (p.owner === PLAYER || this.sees(p.fromX, p.fromZ))) {
           this.heat = Math.min(4, this.heat + 0.15);
-          if (p.shooterId < 0) {
+          if (p.shooter === 'cannon') this.at('cannon', p.fromX, p.fromZ);
+          else if (p.shooterId < 0) {
             const key = `${p.fromX},${p.fromZ}`;
             const v = salvos.get(key);
             if (v) v.n++;
@@ -327,7 +330,7 @@ export class Director {
       if (s.seen === this.frameNo) continue;
       this.shots.delete(id);
       // Stenen har ett eget nedslag och bulten träffar på vägen: här är det pilar och spjut som nått fram.
-      if (s.mode || !this.sees(s.x, s.z)) continue;
+      if (s.mode === 'ground' || s.mode === 'bolt' || !this.sees(s.x, s.z)) continue;
       const on = w.unitById(s.target)?.kind ?? this.units.get(s.target)?.kind;
       this.at(on && (wearsMetal(on) || UNIT_TYPES[on].class === 'siege') && chance(0.6) ? 'arrowMetal' : 'arrowHit', s.x, s.z);
     }
@@ -346,11 +349,12 @@ export class Director {
     this.lastImpact = w.impacts.reduce((m, i) => Math.max(m, i.time), this.fresh ? -1 : this.lastImpact);
   }
 
-  private shotSound(kind: UnitKind): string {
+  private shotSound(kind: Projectile['shooter']): string {
     switch (kind) {
       case 'crossbowman': return 'crossbow';
       case 'scorpion': return 'ballista';
       case 'mangonel': return 'catapult';
+      case 'trebuchet': return 'trebuchet';
       case 'skirmisher': case 'eliteSkirmisher': case 'villager': return 'javelin';
       default: return 'bow';
     }
@@ -425,6 +429,21 @@ export class Director {
         case 'townCenterBuilt': if (e.owner === PLAYER) sfx('townCenterBuilt'); break;
         case 'relicPicked': if (e.owner === PLAYER) sfx('relic'); break;
         case 'relicStored': if (e.owner === PLAYER) sfx('relicStored'); break;
+        case 'chant':
+          if (e.owner === PLAYER || e.target === PLAYER || this.sees(e.x, e.z)) this.at('chant', e.x, e.z);
+          break;
+        case 'blast':
+          if (e.owner === PLAYER || this.sees(e.x, e.z)) this.at('blast', e.x, e.z);
+          break;
+        case 'razed':
+          // Andra byggnader hörs när de försvinner ur listan (watchBuildings). Stadshuset är ett objekt på kartan.
+          if (e.kind === 'townCenter' && (e.owner === PLAYER || this.sees(e.x, e.z))) this.at('collapse', e.x, e.z, 1.3, 0.85);
+          break;
+        case 'converted':
+          if (e.owner === PLAYER) sfx('converted');
+          else if (e.from === PLAYER) sfx('convertedAway');
+          break;
+        case 'repairStopped': if (e.owner === PLAYER) sfx('warning'); break;
         case 'relicDropped': if (e.owner === PLAYER) sfx('relicLost'); break;
       }
     }

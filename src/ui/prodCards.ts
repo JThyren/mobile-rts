@@ -1,6 +1,6 @@
 // Genvägskort för produktionsbyggnader (kasern, skyttebana och stall under snabbvalen 1–3, resten på raden under TC-kortet). Ett kort per sort som
 // spelaren har en färdig byggnad av. Militära byggnader (kasern, skyttebana, stall) först och störst,
-// sedan mindre kort för byggnader som bara forskar (borg, smedja, kvarn, sågverk, gruvläger).
+// sedan mindre kort för byggnader som bara forskar (smedja, akademi, kvarn, sågverk, gruvläger).
 // Tryck = alla byggnader av sorten, tryck igen = en i taget (sedan alla igen), dubbeltryck = kameran dit.
 // Ramen tänds i segment medan något tillverkas (den byggnad av sorten som har kommit längst).
 // Ett militärt kort som står still visar 💤; 👥 blinkar när kön står still för att befolkningen är full.
@@ -27,7 +27,7 @@ const TOP: BuildingKind[] = ['barracks', 'archery', 'stable'];
 /** Så många kort får som mest plats bredvid arméknappen. */
 export const TOP_CARDS = TOP.length;
 /** Byggnader som bara forskar. Smedjan först (den hör till armén). */
-const OTHER: BuildingKind[] = (['castle', 'blacksmith', 'mill', 'lumber', 'mine'] as BuildingKind[]).filter((k) => RESEARCHES[k] && !MILITARY.includes(k));
+const OTHER: BuildingKind[] = (['blacksmith', 'university', 'mill', 'lumber', 'mine'] as BuildingKind[]).filter((k) => RESEARCHES[k] && !MILITARY.includes(k));
 
 const SEGMENTS = 12;
 const PATH = 120;

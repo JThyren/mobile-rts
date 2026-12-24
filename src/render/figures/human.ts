@@ -13,7 +13,7 @@ import { J, STRING_REST, TOOLS, buildHuman, humanBones, looks, type HumanKind } 
 /** Spelenheter per meter. En aning större än hästarna, så att en ensam man syns på mobilen. */
 const HUMAN_SCALE = 0.445;
 /** Tunga soldater är lite större, som förut. */
-const SIZE: Partial<Record<HumanKind, number>> = { longswordsman: 1.05, pikeman: 1.02, villager: 0.98 };
+const SIZE: Partial<Record<HumanKind, number>> = { longswordsman: 1.05, pikeman: 1.02, villager: 0.98, drabant: 1.05, eliteDrabant: 1.09 };
 
 // ---------- Poser ----------
 
@@ -154,6 +154,15 @@ const PIKE: Melee = {
 };
 const MELEE: Partial<Record<HumanKind, Melee>> = {
   swordsman: SWORD, spearman: SPEAR, pikeman: PIKE,
+  drabant: { ...SWORD, idle: P({ r: [-0.27, 0.98, 0.16], d: [-0.08, 0.95, 0.25], l: [0.24, 1.08, 0.2], le: [0.35, 0, 0.95] }) },
+  eliteDrabant: { ...SWORD, idle: P({ r: [-0.27, 0.98, 0.16], d: [-0.08, 0.95, 0.25], l: [0.24, 1.08, 0.2], le: [0.35, 0, 0.95] }) },
+  // Facklan hålls högt och bort från krutet.
+  petard: {
+    ...SWORD,
+    idle: P({ r: [-0.3, 1.12, 0.26], d: [-0.12, 1, 0.12], l: [0.22, 1.0, 0.12], bend: 0.1 }),
+    move: P({ r: [-0.31, 1.2, 0.26], d: [-0.1, 0.95, 0.25], l: [0.22, 1.05, 0.15], bend: 0.2 }),
+    guard: P({ r: [-0.29, 1.3, 0.3], d: [-0.05, 0.95, 0.3], l: [0.22, 1.05, 0.2], bend: 0.18, crouch: 0.08, step: 0.17 }),
+  },
   longswordsman: {
     ...SWORD,
     idle: P({ r: [-0.26, 1.0, 0.18], d: [-0.05, 0.93, -0.35], l: [0.25, 1.02, 0.17], le: [0.45, 0, 0.9] }),

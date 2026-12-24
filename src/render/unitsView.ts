@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { footprintHeight } from './footprint';
 import { YARD } from './buildings/parts';
-import { UNIT_TYPES, BUILDING_TYPES, CARRY_CAPACITY, FARM_FOOD, isAnimal, type Age, type BuildingKind, type UnitKind } from '../sim/defs';
+import { UNIT_TYPES, BUILDING_TYPES, CARRY_CAPACITY, FARM_FOOD, isAnimal, techHas, towerLevel, type Age, type BuildingKind, type UnitKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
 import { TICK_SECONDS, type Building, type GateAxis, type Unit, type World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
@@ -82,8 +82,11 @@ interface BuildingObj {
   model: BuildingModel | null;
   farm: FarmModel | null;
   bar: HealthBar;
-  /** Ägarens epok när modellen byggdes (byggnaderna byter utseende med epoken, som i AoE2). */
+  /** Ägaren och epoken när modellen byggdes (byggnaderna byter utseende med epoken, som i AoE2, och färg när de omvänds). */
+  owner: number;
   age: Age;
+  /** Utseendet: spegelvänt hus, eller uppgraderingens nivå (torn, mur, port, borg). */
+  look: number;
   /** Mur: vilka grannrutor som också är mur (1 = +x, 2 = −x, 4 = +z, 8 = −z). Modellen byggs om när den ändras. */
   mask: number;
   /** Markeringsram på marken runt grunden (skapas när byggnaden markeras första gången). */
@@ -181,14 +184,16 @@ export class UnitsView {
       sinceHit: Math.max(0, time - u.lastHitAt),
       job, working, sinceWork: Math.max(0, time - u.lastWorkAt),
       carry: u.carry > 0.5 ? Math.min(1, u.carry / CARRY_CAPACITY) : 0, carryKind: u.carryKind,
-      relic,
+      relic, deploy: u.deploy,
     });
   }
 
   /** Vad enheten gör just nu: jobbet (verktyget), om den arbetar på plats, och om den slåss. */
   private activity(u: Unit): { job: Job; working: boolean; fighting: boolean } {
     const o = u.order;
-    if (o.type === 'attack') return { job: u.kind === 'villager' ? 'axe' : null, working: false, fighting: true };
+    if (o.type === 'attack' || o.type === 'raze') return { job: u.kind === 'villager' ? 'axe' : null, working: false, fighting: true };
+    // Munken ber (omvänder eller helar) med lyfta händer.
+    if (o.type === 'convert' || o.type === 'heal') return { job: null, working: false, fighting: this.world.time - u.lastAttackAt < 0.8 || (o.type === 'convert' && o.prayed > 0) };
     if (u.kind !== 'villager') return { job: null, working: false, fighting: false };
     switch (o.type) {
       case 'build':
@@ -209,6 +214,12 @@ export class UnitsView {
       default:
         return { job: null, working: false, fighting: false };
     }
+  }
+
+  /** Byggnadens mitt (pilar och kulor mot en byggnad). */
+  private structureCentre(id: number): { x: number; z: number } | undefined {
+    const s = this.world.producerById(id);
+    return s && { x: s.tx + s.size / 2, z: s.tz + s.size / 2 };
   }
 
   /** Höjden enheterna går på: marken, eller stadshusets gård (med en liten ramp i kanten). */
@@ -314,10 +325,11 @@ export class UnitsView {
       aliveB.add(b.id);
       let o = this.buildings.get(b.id);
       const mask = BUILDING_TYPES[b.kind].wall ? wallMask(b.tx, b.tz, size, (i) => wallAt.get(i) === b.owner) : BUILDING_TYPES[b.kind].gate ? gateAxisMask(b.gateAxis) : 0;
-      if (o && (o.age !== this.world.age[b.owner] || o.mask !== mask)) {
+      const look = buildingLook(this.world, b);
+      if (o && (o.age !== this.world.age[b.owner] || o.mask !== mask || o.owner !== b.owner || o.look !== look)) {
         // Ägaren har avancerat (ny epoks stil) eller muren har fått nya grannar: bygg om modellen.
         // Bara några millisekunder per bildruta, så att epokbytet inte hackar: resten byts strax efter.
-        if (o.mask === mask && performance.now() > rebuildUntil) lagging.add(b.owner);
+        if (o.mask === mask && o.owner === b.owner && performance.now() > rebuildUntil) lagging.add(b.owner);
         else {
           if (o.age !== this.world.age[b.owner]) this.aged.add(b.owner);
           this.dropBuilding(o);
@@ -325,7 +337,7 @@ export class UnitsView {
         }
       }
       if (!o) {
-        o = createBuildingObj(this.world, b, mask, footprintHeight(this.world.map, b.tx, b.tz, b.size));
+        o = createBuildingObj(this.world, b, mask, look, footprintHeight(this.world.map, b.tx, b.tz, b.size));
         this.buildings.set(b.id, o);
         this.root.add(o.root);
       }
@@ -400,20 +412,26 @@ export class UnitsView {
       if (p.mode === 'bolt') {
         // Ballistans bult: nästan rak bana i axelhöjd.
         m.geometry = MISSILES.bolt;
+        m.scale.setScalar(1);
         m.position.set(x, heightAt(map, x, z) + 0.5, z);
         m.rotation.set(0, Math.atan2(p.dx ?? 0, p.dz ?? 1), 0);
         return;
       }
       const ground = p.mode === 'ground';
-      m.geometry = ground ? MISSILES.stone : p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? MISSILES.javelin : MISSILES.arrow;
-      const t = ground ? { x: p.tx ?? x, z: p.tz ?? z } : this.world.unitById(p.targetId);
+      const cannon = p.shooter === 'cannon';
+      const treb = p.shooter === 'trebuchet';
+      m.scale.setScalar(treb ? 1.5 : 1);
+      m.geometry = cannon ? MISSILES.ball : ground ? MISSILES.stone : p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? MISSILES.javelin : MISSILES.arrow;
+      // Punkten den flyger mot: nedslaget, platsen där målet stod (utan siktlära), enheten eller byggnadens mitt.
+      const t = p.tx !== undefined && p.tz !== undefined ? { x: p.tx, z: p.tz } : this.world.unitById(p.targetId) ?? this.structureCentre(p.targetId);
       const done = Math.hypot(x - p.fromX, z - p.fromZ);
       const left = t ? Math.hypot(t.x - x, t.z - z) : 0;
       const f = done / Math.max(0.01, done + left);
       // Katapultstenen går i en hög båge, pilar i en låg (från tak/torntopp när fromY är satt).
-      const arc = Math.sin(f * Math.PI) * (ground ? Math.min(3.2, (done + left) * 0.4) : Math.min(1.2, (done + left) * 0.18));
-      const endY = ground ? 0.75 : 0.55;
-      const baseY = p.fromY !== undefined ? p.fromY * (1 - f) + endY * f : endY;
+      const arc = Math.sin(f * Math.PI) * (cannon ? Math.min(0.5, (done + left) * 0.07) : treb ? (done + left) * 0.42 : ground ? Math.min(3.2, (done + left) * 0.4) : Math.min(1.2, (done + left) * 0.18));
+      const endY = cannon ? 0.35 : ground ? 0.75 : 0.55;
+      const fromY = p.fromY ?? (treb ? 3 : undefined);
+      const baseY = fromY !== undefined ? fromY * (1 - f) + endY * f : endY;
       m.position.set(x, heightAt(map, x, z) + baseY + arc, z);
       const dx = p.x - p.px;
       const dz = p.z - p.pz;
@@ -613,7 +631,8 @@ export class UnitsView {
 const BAR_Y: Record<UnitKind, number> = {
   villager: 0.92, swordsman: 0.98, spearman: 0.98, archer: 0.96, skirmisher: 0.96, scout: 1.3, knight: 1.45, dummy: 0.95,
   longswordsman: 1.05, pikeman: 1.05, crossbowman: 0.96, eliteSkirmisher: 1.0, lightCavalry: 1.35, monk: 0.95,
-  mangonel: 1.2, scorpion: 1.0,
+  mangonel: 1.2, scorpion: 1.0, trebuchet: 1.9,
+  drabant: 1.1, eliteDrabant: 1.15, petard: 0.98,
   sheep: 0.65, deer: 1.12, boar: 0.78,
 };
 
@@ -692,7 +711,16 @@ function createMonasteryRelicIndicator(): THREE.Group {
   return g;
 }
 
-function createBuildingObj(world: World, b: Building, mask: number, baseY: number): BuildingObj {
+/** Byggnadens utseende utöver epok och ägare: spegelvänt hus, tornets nivå, befäst mur och port, borgens skyttegångar. */
+function buildingLook(world: World, b: Building): number {
+  const techs = world.techs[b.owner];
+  if (b.kind === 'tower') return techs ? towerLevel(techs) : 0;
+  if (b.kind === 'stoneWall' || b.kind === 'gate') return techs && techHas(techs, (t) => t.fortWall) ? 1 : 0;
+  if (b.kind === 'castle') return techs?.has('hoardings') ? 1 : 0;
+  return b.id % buildingVariants(b.kind);
+}
+
+function createBuildingObj(world: World, b: Building, mask: number, look: number, baseY: number): BuildingObj {
   const root = new THREE.Group();
   const age = world.age[b.owner];
   const cx = b.tx + b.size / 2;
@@ -700,7 +728,7 @@ function createBuildingObj(world: World, b: Building, mask: number, baseY: numbe
   root.position.set(cx, baseY, cz);
   // Åkern följer marken i stället för att ligga som en platt platå på den högsta punkten.
   const farm = b.kind === 'farm' ? new FarmModel(b.size, b.owner, world.map, cx, cz, baseY) : null;
-  const model = farm ? null : createBuilding(b.kind, b.owner, age, mask, b.id % buildingVariants(b.kind));
+  const model = farm ? null : createBuilding(b.kind, b.owner, age, mask, look);
   root.add((farm ?? model)!.root);
   const bar = new HealthBar();
   bar.group.scale.setScalar(buildBarScale(b.kind));
@@ -711,12 +739,12 @@ function createBuildingObj(world: World, b: Building, mask: number, baseY: numbe
     relicIndicator = createMonasteryRelicIndicator();
     root.add(relicIndicator);
   }
-  return { root, model, farm, bar, relicIndicator, age, mask };
+  return { root, model, farm, bar, relicIndicator, owner: b.owner, age, look, mask };
 }
 
 /** Byggstapelns höjd över byggnaden (även avbryt-krysset i UI:t utgår från den). */
 export function buildBarY(kind: BuildingKind): number {
-  return kind === 'castle' ? 3.4 : kind === 'tower' ? 2.7 : kind === 'farm' ? 0.9 : BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
+  return kind === 'castle' ? 3.4 : kind === 'tower' || kind === 'bombardTower' ? 2.7 : kind === 'farm' ? 0.9 : BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
 }
 
 /** Förloppsmätarens skala (bredd = 0.6 × skala). */

@@ -4,7 +4,7 @@
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { battleMap, formation, type BattleSetup } from './battle';
 import { ANIMAL_FOREST_GAP, flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
-import { hash2 } from './rng';
+import { createRng, hash2, type Rng } from './rng';
 import { findPath, findPathToAny, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point } from './pathfinding';
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
@@ -24,6 +24,12 @@ import {
   type UnitKind, type BuildingKind, type ResourceKind, type NodeKind, type Stock, type Stance,
   type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
   solidPart,
+  structureStats, structureDamage, canRaze, towerLevel, techSum, techHas, convertibleBuilding, TOWER_LEVELS,
+  REPAIR_HP_PER_SECOND, repairPrice, RAZE_NEXT_RADIUS, SPIES_GOLD_PER_VILLAGER,
+  CONVERT_RANGE, CONVERT_PRAYER_SECONDS, CONVERT_MIN, CONVERT_MAX, CONVERT_CHANCE, CONVERT_SCOUT, CONVERT_BUILDING, FAITH_SECONDS,
+  HEAL_RANGE, HEAL_PER_SECOND, HEAL_SEEK_RADIUS, SHELTER_HEAL, SHELTER_HEAL_CASTLE, isScoutLine,
+  CANNON_DAMAGE, CANNON_RANGE, CANNON_RELOAD, CANNON_SPLASH, CANNON_SPEED,
+  type StructureStats,
 } from './defs';
 
 export const TICK_SECONDS = 1 / 20;
@@ -48,7 +54,16 @@ export type Order =
    * Munk och relik: gå till reliken och ta upp den ('go'), bär den till ett eget kloster ('carry':
    * det angivna, annars det närmaste färdiga) och ställ in den där.
    */
-  | { type: 'relic'; relicId: number; phase: 'go' | 'carry'; monasteryId: number | null };
+  | { type: 'relic'; relicId: number; phase: 'go' | 'carry'; monasteryId: number | null }
+  /** Riv en fiendebyggnad (id som för producenter: stadshus negativt). auto = på egen hand: fiender i närheten går före. */
+  | { type: 'raze'; buildingId: number; auto: boolean }
+  /**
+   * Munk: omvänd en fiende (enhet eller byggnad). prayed = så länge den bett inom räckhåll, prayers = böner som är klara.
+   * Bönerna följer med om målet flyr och munken går efter, men börjar om när munken får en annan order.
+   */
+  | { type: 'convert'; targetId: number; prayed: number; prayers: number }
+  /** Munk: hela en egen enhet. auto = på egen hand. */
+  | { type: 'heal'; targetId: number; auto: boolean };
 
 /** Ordrar där villagern arbetar på en plats intill en resurs. */
 type SpotOrder = Extract<Order, { type: 'gather' | 'hunt' }>;
@@ -106,6 +121,13 @@ export interface Unit {
   autoScout: boolean;
   /** Autospaningens nuvarande mål. */
   scoutTarget: { x: number; z: number } | null;
+  /** Munkens tro (0–1). Måste vara full för att omvända, och är slut efter en lyckad omvändelse. */
+  faith: number;
+  /** Senaste gången en fiendemunk bad för enheten / enheten helades (för renderingen). */
+  prayedAt: number;
+  healedAt: number;
+  /** Blida: 0 = ihoppackad, 1 = uppställd och kan skjuta. */
+  deploy: number;
 }
 
 /** En relik (som i AoE2). Ligger på marken, bärs av en munk eller står i ett kloster. id = index. */
@@ -163,7 +185,18 @@ export type SimEvent =
   /** Spelaren hittade ett får (det byter färg och går att flytta). */
   | { type: 'herdFound'; owner: number; x: number; z: number }
   /** En av spelarens enheter blev anfallen av en annan spelare (högst en gång per UNDER_ATTACK_SECONDS). */
-  | { type: 'underAttack'; owner: number; x: number; z: number; villager: boolean };
+  | { type: 'underAttack'; owner: number; x: number; z: number; villager: boolean; building?: boolean; convert?: boolean }
+  /** En munk börjar be (owner) för att omvända något som target äger. */
+  | { type: 'chant'; owner: number; target: number; x: number; z: number }
+  /** En sprängare sprängde sig, eller kanontornet sköt. */
+  | { type: 'blast'; owner: number; x: number; z: number }
+  | { type: 'cannon'; owner: number; x: number; z: number }
+  /** Lagningen avbröts: resurserna är slut. */
+  | { type: 'repairStopped'; owner: number; x: number; z: number }
+  /** En byggnad (eller ett stadshus) förstördes. by = den som rev den (−1 = okänd). */
+  | { type: 'razed'; owner: number; by: number; kind: BuildingKind; x: number; z: number; size: number }
+  /** En munk omvände något. owner = den nya ägaren, from = den gamla. died = målet dog i stället (martyrskap). */
+  | { type: 'converted'; owner: number; from: number; x: number; z: number; unit?: UnitKind; building?: BuildingKind; died: boolean };
 
 /** En byggnad man kan söka skydd i: stadshuset (negativt id) eller ett färdigt torn (byggnadens id). */
 export interface Shelter {
@@ -178,7 +211,8 @@ export interface Shelter {
 
 /** En sak i en byggnads kö: en enhet att träna eller en uppgradering att forska fram. */
 /** auto = lagt i kön av stadshusets auto-produktion (går i vanlig takt även i testläget). */
-export type QueueItem = ({ unit: UnitKind; tech?: undefined } | { tech: TechId; unit?: undefined }) & { auto?: boolean };
+/** paid = vad den kostade (tillbaka om den tas ur kön). */
+export type QueueItem = ({ unit: UnitKind; tech?: undefined } | { tech: TechId; unit?: undefined }) & { auto?: boolean; paid?: Cost };
 
 /** Samlingsplats för nya enheter: en punkt, eller en fyndighet (villagers börjar samla där). */
 export interface Rally {
@@ -235,12 +269,19 @@ export interface Projectile {
   targetId: number;
   damage: number;
   speed: number;
-  /** Vem som sköt (renderingen ritar pil eller kastspjut). */
-  shooter: UnitKind;
+  /** Vem som sköt (renderingen ritar pil eller kastspjut). 'cannon' = kanontornet. */
+  shooter: UnitKind | 'cannon';
   /** Skyttens id (vildsvin vänder sig mot den som träffade). */
   shooterId: number;
-  /** Saknas = följer målet (pil, kastspjut). */
-  mode?: 'ground' | 'bolt';
+  /**
+   * Saknas = följer målet (pil, kastspjut). 'aim' = pil som flyger mot punkten där målet stod (skytten kan inte
+   * siktlära): målet som hunnit undan missas, och den som står i vägen vid nedslaget träffas i stället.
+   */
+  mode?: 'ground' | 'bolt' | 'aim';
+  /** 'ground': skaderadien (saknas = katapultens inställning). */
+  radius?: number;
+  /** 'aim': skyttens skada före målets rustning (om pilen träffar någon annan). */
+  attack?: number;
   /** 'ground': nedslagspunkten. 'bolt': punkten bulten siktades mot (för renderingen). */
   tx?: number;
   tz?: number;
@@ -265,6 +306,17 @@ export interface SiegeTuning {
   splash: number;
   /** Katapultstenen skadar också egna enheter (som i AoE2). */
   friendlyFire: boolean;
+  /** Blidan: sekunder att ställa upp eller packa ihop. */
+  pack: number;
+}
+
+/** En förstörd byggnad (för renderingen: rök och bråte). Rensas efter RUIN_SECONDS. */
+export interface Ruin {
+  tx: number;
+  tz: number;
+  size: number;
+  kind: BuildingKind;
+  time: number;
 }
 
 export interface Building {
@@ -326,6 +378,9 @@ export type Command =
   | { type: 'setAutoRally'; unitIds: number[]; owner: number; producerId: number; resource: ResourceKind | null }
   /** Autospaning på/av för enheterna (som AoE2 DE:s auto-scout). */
   | { type: 'autoScout'; unitIds: number[]; on: boolean }
+  /** Munkar: omvänd fienden (enhet eller byggnad, se convertLock) / hela en egen enhet. */
+  | { type: 'convert'; unitIds: number[]; targetId: number; queue?: boolean }
+  | { type: 'heal'; unitIds: number[]; targetId: number; queue?: boolean }
   /** Munkar: hämta reliken (den första som kommer fram tar den). */
   | { type: 'relic'; unitIds: number[]; relicId: number; queue?: boolean }
   /** Munkar som bär reliker: ställ in dem i klostret. */
@@ -403,6 +458,19 @@ const BOLT_OVERSHOOT = 1.5;
 const BOLT_WIDTH = 0.12;
 /** Nedslagen sparas så här länge för renderingen (sekunder). */
 const IMPACT_SECONDS = 0.8;
+/** Bråten efter en förstörd byggnad ligger kvar så här länge (sekunder). */
+export const RUIN_SECONDS = 40;
+/** Pil utan siktlära: så nära sin bana eller nedslagspunkten måste målet vara (utöver enhetens radie), och så långt flyger den förbi. */
+const ARROW_HIT = 0.12;
+const ARROW_OVERSHOOT = 0.4;
+/** Enheter letar efter en byggnad att riva på egen hand så här ofta (tickar). */
+const RAZE_LOOK_TICKS = 5;
+/** Riv inte på egen hand med vapen som gör mindre skada än så här per träff (skyttar mot sten). */
+const RAZE_MIN_DAMAGE = 3;
+/** Munken letar efter någon att hela så här ofta (tickar). */
+const HEAL_LOOK_TICKS = 6;
+/** Under hett beck: fiender så här nära väggen (rutor). */
+const FOOT_REACH = 0.9;
 /** Som AoE2:s lobbyval: normal dimma, hela kartan utforskad, eller allt synligt. */
 export type RevealMode = 'normal' | 'explored' | 'all';
 /** Inställningar för djuren som påverkar känslan (sätts från inställningarna). */
@@ -475,7 +543,32 @@ export class World {
   ais: ({ update(world: World): void } | null)[] = [];
   /** Katapultnedslag den senaste sekunden (renderingen ritar en dammpuff). */
   impacts: Impact[] = [];
-  siegeTuning: SiegeTuning = { splash: 1, friendlyFire: true };
+  siegeTuning: SiegeTuning = { splash: 1, friendlyFire: true, pack: 5 };
+  /** Förstörda byggnader (renderingen ritar bråten). */
+  ruins: Ruin[] = [];
+  /**
+   * Byggnader: damage = skada mot dem (1 = som AoE2 DE), repair = lagningens takt, autoRaze = anfall-gå och färdiga
+   * rivningar fortsätter på nästa byggnad i närheten. enabled = av: byggnader kan inte skadas (som förr).
+   */
+  structureTuning = { enabled: true, damage: 1, repair: 1, autoRaze: true };
+  /** Kanontornet (se CANNON_*). */
+  cannonTuning = { damage: CANNON_DAMAGE, range: CANNON_RANGE, reload: CANNON_RELOAD };
+  /** Pilar missar mål som rör sig tills ägaren har siktlära (som i AoE2). */
+  arrowsMiss = true;
+  /** Munkar: se CONVERT_* och HEAL_*. auto = lediga munkar omvänder fiender inom räckhåll på egen hand. */
+  monkTuning = { range: CONVERT_RANGE, prayer: CONVERT_PRAYER_SECONDS, faith: FAITH_SECONDS, heal: HEAL_PER_SECOND, seek: HEAL_SEEK_RADIUS, auto: false };
+  /** Läkning i skydd, hälsa per sekund (dubbelt i borgen). */
+  shelterHeal = SHELTER_HEAL;
+  /**
+   * Skada som byggnader har tagit (id som för producenter, stadshus negativt) och när de senast träffades. Hälsan räknas
+   * fram ur den, så att uppgraderingar och epoker gäller direkt (se structureHp).
+   */
+  private readonly wounds = new Map<number, { damage: number; at: number; by: number; fixedAt?: number }>();
+  /** Senaste anfall-gå som inte hittade någon väg (se attackMovePath). */
+  private closedWay: { tick: number; owner: number; x: number; z: number; gx: number; gz: number } | null = null;
+  private readonly structureCache = new Map<string, StructureStats>();
+  /** Slumpen i omvändelser och blidans spridning (samma frö ger samma match). */
+  private readonly rng: Rng;
   /**
    * Närstrid: strikeDelay = tid från att slaget börjar tills skadan landar (slaget fullföljs även om
    * målet går ur räckhåll). stick = följ efter målet mellan slagen i stället för att stå still.
@@ -528,6 +621,7 @@ export class World {
 
   constructor(seed: number, mode: GameMode = 'sandbox', mapSize = MATCH_MAP_SIZE, battle: BattleSetup | null = null, animalForestGap = ANIMAL_FOREST_GAP) {
     this.mode = mode;
+    this.rng = createRng(seed ^ 0x5bd1e995);
     this.battle = mode === 'battle' ? battle : null;
     if (mode === 'battle' && !battle) throw new Error('Stridslabbet behöver en uppställning');
     const start = mode === 'match' ? MATCH_START_STOCK : START_STOCK;
@@ -547,7 +641,7 @@ export class World {
       }
     }
     this.nodes = this.map.objects.map((o, i) => {
-      if (o.kind === 'townCenter') return null;
+      if (o.kind === 'townCenter' || o.kind === 'ruin') return null;
       const t = NODE_TYPES[o.kind];
       return { id: i, kind: o.kind, resource: t.resource, tx: o.tx, tz: o.tz, amount: t.amount };
     });
@@ -617,16 +711,19 @@ export class World {
           }
         }
       };
+      // Kunskapare: allt som fienden ser syns också.
+      const spies = techHas(this.techs[owner] ?? NO_TECHS, (t) => t.spies);
+      const sees = (o: number): boolean => o === owner || (spies && o >= 0);
       for (const u of this.units) {
-        if (u.owner !== owner || u.hp <= 0 || u.garrisonedIn !== null) continue;
-        mark(u.x, u.z, UNIT_TYPES[u.kind].sight);
+        if (!sees(u.owner) || u.hp <= 0 || u.garrisonedIn !== null) continue;
+        mark(u.x, u.z, this.stats(u.owner, u.kind).sight);
       }
       for (const b of this.buildings) {
-        if (b.owner !== owner) continue;
+        if (!sees(b.owner)) continue;
         mark(b.tx + b.size / 2, b.tz + b.size / 2, (BUILDING_TYPES[b.kind].sight ?? BUILDING_SIGHT) + b.size / 2);
       }
       for (const o of this.map.objects) {
-        if (o.kind === 'townCenter' && o.owner === owner) mark(o.tx + o.size / 2, o.tz + o.size / 2, TOWN_CENTER_SIGHT + o.size / 2);
+        if (o.kind === 'townCenter' && sees(o.owner)) mark(o.tx + o.size / 2, o.tz + o.size / 2, TOWN_CENTER_SIGHT + o.size / 2);
       }
       this.rememberNodes(owner);
     }
@@ -654,6 +751,57 @@ export class World {
 
   buildingById(id: number): Building | undefined {
     return this.buildings.find((b) => b.id === id);
+  }
+
+  // ---------- Byggnadernas hälsa ----------
+
+  /** Spelarens värden för en sorts byggnad (epok och uppgraderingar). */
+  structureStats(owner: number, kind: BuildingKind): StructureStats {
+    const age = this.age[owner] ?? 'dark';
+    const key = `${owner}:${kind}:${age}`;
+    let s = this.structureCache.get(key);
+    if (!s) this.structureCache.set(key, (s = structureStats(kind, age, this.techs[owner] ?? NO_TECHS)));
+    return s;
+  }
+
+  /** Byggnadens (eller stadshusets) hälsa just nu. Ett bygge har så mycket som är byggt. */
+  structureHp(id: number): { hp: number; max: number; at: number } {
+    const p = this.producerById(id);
+    if (!p) return { hp: 0, max: 1, at: -99 };
+    const max = this.structureStats(p.owner, p.kind).hp;
+    const built = p.done ? 1 : Math.max(0.02, this.buildingById(id)?.progress ?? 1);
+    const w = this.wounds.get(id);
+    return { hp: Math.max(0, max * built - (w?.damage ?? 0)), max, at: w?.at ?? -99 };
+  }
+
+  /** Alla byggnader och stadshus som en ägare har (eller alla, utan ägare). */
+  structures(owner?: number): Producer[] {
+    const out: Producer[] = [];
+    this.map.objects.forEach((o, i) => {
+      if (o.kind === 'townCenter' && (owner === undefined || o.owner === owner)) out.push({ id: -(i + 1), kind: 'townCenter', owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, done: true });
+    });
+    for (const b of this.buildings) {
+      if (owner === undefined || b.owner === owner) out.push({ id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, done: b.progress >= 1 });
+    }
+    return out;
+  }
+
+  /** Namnet på spelarens byggnad (tornen byter namn med uppgraderingarna). */
+  structureName(owner: number, kind: BuildingKind): string {
+    if (kind === 'tower') return TOWER_LEVELS[towerLevel(this.techs[owner] ?? NO_TECHS)].name;
+    if (techHas(this.techs[owner] ?? NO_TECHS, (t) => t.fortWall)) {
+      if (kind === 'stoneWall') return 'Befäst mur';
+      if (kind === 'gate') return 'Befäst port';
+    }
+    return BUILDING_TYPES[kind].name;
+  }
+
+  /** Vad uppgraderingen kostar spelaren (kunskapare kostar per fiendevillager, som i AoE2). */
+  techCost(owner: number, tech: TechId): Cost {
+    if (!TECHS[tech].spies) return TECHS[tech].cost;
+    let n = 0;
+    for (const u of this.units) if (u.owner >= 0 && u.owner !== owner && u.kind === 'villager' && u.hp > 0) n++;
+    return { gold: SPIES_GOLD_PER_VILLAGER * Math.max(1, n) };
   }
 
   // ---------- Produktion: uppslag ----------
@@ -769,8 +917,11 @@ export class World {
   /** Varför byggnaden inte går att bygga (epok, byggnad som krävs), eller null. */
   buildingLock(owner: number, kind: BuildingKind): string | null {
     const d = BUILDING_TYPES[kind];
+    // Den som har förlorat sitt enda stadshus får bygga ett nytt, även före borgtiden (som i AoE2).
+    if (kind === 'townCenter' && this.structures(owner).every((s) => s.kind !== 'townCenter')) return null;
     if (!this.hasAge(owner, d.age)) return `Kräver ${AGE_INFO[d.age!].name.toLowerCase()}`;
     if (!this.hasRequirement(owner, kind)) return `Kräver ${BUILDING_TYPES[d.requires!].name.toLowerCase()} först`;
+    if (d.requiresTech && !this.techs[owner].has(d.requiresTech) && !this.cheat(owner, 'noReqs')) return `Kräver uppgraderingen ${TECHS[d.requiresTech].name.toLowerCase()} (akademin)`;
     return null;
   }
 
@@ -1060,7 +1211,29 @@ export class World {
         }
         break;
       }
+      case 'convert':
+        for (const u of units) {
+          if (u.kind !== 'monk' || this.carriedBy(u) || this.convertLock(u.owner, cmd.targetId) !== null) continue;
+          // Byter munken mål mitt i bönerna följer de med (som i AoE2), men inte från en byggnad till en enhet.
+          const prev = u.order.type === 'convert' && !cmd.queue && (u.order.targetId === cmd.targetId || !!this.unitById(u.order.targetId)) ? u.order : null;
+          this.setOrder(u, { type: 'convert', targetId: cmd.targetId, prayed: prev?.prayed ?? 0, prayers: prev?.prayers ?? 0 }, !!cmd.queue);
+        }
+        break;
+      case 'heal':
+        for (const u of units) {
+          const t = this.unitById(cmd.targetId);
+          if (u.kind !== 'monk' || !t || this.carriedBy(u) || !this.canHeal(u, t)) continue;
+          this.setOrder(u, { type: 'heal', targetId: t.id, auto: false }, !!cmd.queue);
+        }
+        break;
       case 'attack':
+        if (!this.unitById(cmd.targetId)) {
+          // En byggnad: riv den.
+          const s = this.producerById(cmd.targetId);
+          if (!s || !this.structureTuning.enabled) return;
+          for (const u of units) if (canRaze(u.kind) && s.owner !== u.owner) this.setOrder(u, { type: 'raze', buildingId: s.id, auto: false }, !!cmd.queue);
+          break;
+        }
         for (const u of units) {
           if (isAnimal(u.kind)) continue; // får slåss inte
           if (UNIT_TYPES[u.kind].damage <= 0) continue; // munken slåss inte
@@ -1203,7 +1376,7 @@ export class World {
         const p = this.producerById(cmd.producerId);
         if (!p || p.owner !== cmd.owner || !p.done || !(RESEARCHES[p.kind] ?? []).includes(cmd.tech)) return;
         if (!this.canResearch(cmd.owner, cmd.tech) || this.techLock(cmd.owner, cmd.tech)) return;
-        this.enqueue(p, { tech: cmd.tech }, TECHS[cmd.tech].cost);
+        this.enqueue(p, { tech: cmd.tech }, this.techCost(cmd.owner, cmd.tech));
         break;
       }
       case 'cancelQueue': {
@@ -1211,7 +1384,7 @@ export class World {
         const st = this.production.get(cmd.producerId);
         if (!p || p.owner !== cmd.owner || !st || cmd.index < 0 || cmd.index >= st.queue.length) return;
         const [item] = st.queue.splice(cmd.index, 1);
-        this.refund(p.owner, itemCost(item));
+        this.refund(p.owner, item.paid ?? itemCost(item));
         if (cmd.index === 0) st.progress = 0;
         break;
       }
@@ -1284,6 +1457,8 @@ export class World {
       u.pz = u.z;
       u.cooldown = Math.max(0, u.cooldown - dt);
       u.isBuilding = false;
+      if (u.faith < 1) u.faith = Math.min(1, u.faith + dt / this.faithSeconds(u.owner));
+      if (u.garrisonedIn !== null) this.healInShelter(u, dt);
     }
     this.landSwings();
     for (const b of this.buildings) if (b.clearing) this.clearSite(b);
@@ -1322,6 +1497,7 @@ export class World {
     }
     if (removed) this.units = this.units.filter((u) => (u.carcass ? u.food > 0 : u.hp > 0));
     this.updateRelics(dt);
+    this.updateStructures();
     this.promoteTownCenters();
     this.updateGates();
     if (this.ticks % VISIBILITY_TICKS === 0) this.updateVisibility();
@@ -1358,6 +1534,7 @@ export class World {
       for (let i = 0; i < team.smith; i++) for (const t of tiers[i]) this.techs[owner].add(t);
     });
     this.statsCache.clear();
+    this.structureCache.clear();
     for (const owner of [0, 1]) {
       for (const p of formation(setup, owner)) {
         const tx = Math.floor(p.x);
@@ -1436,6 +1613,7 @@ export class World {
       cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, stepOut: null, dropFirst: false, garrisonedIn: null, savedWork: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
       carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
+      faith: 1, prayedAt: -99, healedAt: -99, deploy: 0,
     };
     // Djur står åt olika håll (deterministiskt, efter id).
     if (isAnimal(kind)) u.facing = (u.id * 2.39996) % (Math.PI * 2);
@@ -1484,6 +1662,9 @@ export class World {
       this.nodes.push(null);
       const tcId = -this.map.objects.length;
       this.promotedSites.set(b.id, { site: b, tcId });
+      const w = this.wounds.get(b.id);
+      if (w) this.wounds.set(tcId, w);
+      this.wounds.delete(b.id);
       this.events.push({ type: 'townCenterBuilt', owner: b.owner, x: b.tx + b.size / 2, z: b.tz + b.size / 2 });
     }
     if (this.promotedSites.size > 0) this.buildings = this.buildings.filter((b) => !(b.kind === 'townCenter' && b.progress >= 1));
@@ -1682,9 +1863,10 @@ export class World {
     // Platsen vid resursen väljs på nytt (någon annan kan ha tagit den under tiden).
     if (order.type === 'gather' || order.type === 'hunt') order.spot = order.fullSince = order.hops = undefined;
     if (order.type === 'move') {
-      u.path = findPath(this.gridOf(u.owner), u.x, u.z, order.x, order.z) ?? [];
+      if (order.attackMove) this.attackMovePath(u, order);
+      else u.path = findPath(this.gridOf(u.owner), u.x, u.z, order.x, order.z) ?? [];
     } else if (order.type === 'build') {
-      const b = this.buildingById(order.buildingId);
+      const b = this.producerById(order.buildingId);
       if (b) u.path = this.pathToBuilding(u, b, !!BUILDING_TYPES[b.kind].walkable);
     }
   }
@@ -1718,6 +1900,12 @@ export class World {
           // Defensiv: tillbaka dit den stod när jakten är över (en vanlig gå-order, annars
           // drar samma fiende iväg den igen på vägen). Övriga stannar där striden slutade.
           if (e) this.engage(u, e, u.stance === 'defensive' ? { type: 'move', x: u.x, z: u.z, attackMove: false } : { type: 'idle' });
+        } else if (u.kind === 'monk') {
+          this.idleMonk(u);
+        } else if (def.deploys && u.stance !== 'standGround' && this.lookNow(u, RAZE_LOOK_TICKS)) {
+          // Blidan skjuter själv på byggnader inom räckhåll (rör sig inte för det).
+          const s = this.razeTarget(u, this.stats(u.owner, u.kind).range);
+          if (s) this.startOrder(u, { type: 'raze', buildingId: s.id, auto: true });
         }
         break;
       }
@@ -1729,13 +1917,33 @@ export class World {
             break;
           }
         }
+        // Anfall-gå: finns inga fiender rivs byggnaderna på vägen. Munkar helar på vägen (som i AoE2).
+        if (o.attackMove && this.structureTuning.autoRaze && canRaze(u.kind) && u.kind !== 'villager' && !def.explodes && this.lookNow(u, RAZE_LOOK_TICKS)) {
+          const s = this.razeTarget(u, this.razeRadius(u));
+          if (s) {
+            u.resume = o;
+            u.order = { type: 'raze', buildingId: s.id, auto: true };
+            u.path = [];
+            u.repathTimer = 0;
+            break;
+          }
+        }
+        if (o.attackMove && u.kind === 'monk' && this.lookNow(u, HEAL_LOOK_TICKS)) {
+          const t = this.woundedNear(u, this.monkTuning.seek);
+          if (t) {
+            u.resume = o;
+            u.order = { type: 'heal', targetId: t.id, auto: true };
+            u.path = [];
+            break;
+          }
+        }
         this.followPath(u, dt);
         if (u.path.length === 0) this.nextOrder(u);
         break;
       }
       case 'attack': {
         const t = this.unitById(o.targetId);
-        const giveUp = !t || t.hp <= 0 || t.garrisonedIn !== null || (o.auto && this.stopChasing(u, t));
+        const giveUp = !t || t.hp <= 0 || t.garrisonedIn !== null || t.owner === u.owner || (o.auto && this.stopChasing(u, t));
         if (giveUp) {
           const r = u.resume;
           if (r && r.type !== 'idle') {
@@ -1765,6 +1973,7 @@ export class World {
         const melee = !def.projectileSpeed && !def.splash && !def.passThrough;
         if (edge <= range + 0.05 && (range >= 1 || this.reaches(u, t))) {
           u.path = [];
+          if (def.deploys && !this.deployed(u, dt)) break;
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
           if (melee && u.cooldown > 0 && this.meleeTuning.stick && edge > 0.02) {
             // Under slaget och mellan slagen: håll kontakten med ett mål som rör sig (stå inte still och
@@ -1775,13 +1984,12 @@ export class World {
           }
           if (u.cooldown === 0) {
             const dmg = this.damageFor(u, t);
-            if (def.splash) {
-              // Katapult: stenen landar där målet står nu (den som flyttar sig hinner undan).
-              this.projectiles.push({
-                id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
-                targetId: t.id, damage: this.stats(u.owner, u.kind).damage, speed: def.projectileSpeed ?? 7, shooter: u.kind, shooterId: u.id,
-                mode: 'ground', tx: t.x, tz: t.z,
-              });
+            if (def.explodes) {
+              this.explode(u);
+              break;
+            } else if (def.splash) {
+              // Katapult: stenen landar där målet står nu (den som flyttar sig hinner undan). Blidan sprider mycket.
+              this.throwStone(u, t.id, t.x, t.z, def.accuracy?.unit);
             } else if (def.passThrough) {
               // Ballista: bulten flyger rakt mot målet och vidare till räckviddens slut (och lite till).
               const d = dist(u, t) || 1;
@@ -1794,6 +2002,7 @@ export class World {
               this.projectiles.push({
                 id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
                 targetId: t.id, damage: dmg, speed: def.projectileSpeed, shooter: u.kind, shooterId: u.id,
+                ...this.aimAt(u.owner, u.x, u.z, t, this.stats(u.owner, u.kind).damage),
               });
             } else if (this.meleeTuning.strikeDelay > 0) {
               // Närstrid: slaget börjar nu, skadan landar när det är fullföljt.
@@ -1833,6 +2042,12 @@ export class World {
       case 'build': {
         // Ett färdigt stadshusbygge har blivit ett stadshus: byggarna ser det som färdigt och börjar samla.
         const b = this.buildingById(o.buildingId) ?? this.promotedSites.get(o.buildingId)?.site;
+        // En färdig byggnad som är skadad: laga den (som i AoE2). Stadshusen lagas på samma sätt.
+        const whole = b && b.progress < 1 ? undefined : this.producerById(o.buildingId);
+        if (whole && whole.owner === u.owner && (this.wounds.get(whole.id)?.damage ?? 0) > 0) {
+          this.updateRepair(u, whole, dt);
+          break;
+        }
         if (!b || b.progress >= 1) {
           // Byggde villagern en åker börjar den odla den (om ingen annan redan gör det), som i AoE2.
           // Byggde flera villagers åkern tillsammans stannar en (den första) och resten går vidare
@@ -1860,7 +2075,7 @@ export class World {
           if (b.clearing) break; // någon står i vägen: vänta
           u.isBuilding = true;
           u.facing = Math.atan2(b.tx + b.size / 2 - u.x, b.tz + b.size / 2 - u.z);
-          b.progress = Math.min(1, b.progress + (dt * this.tuning.build) / BUILDING_TYPES[b.kind].buildTime);
+          b.progress = Math.min(1, b.progress + (dt * this.tuning.build * this.buildMult(u.owner)) / BUILDING_TYPES[b.kind].buildTime);
         } else {
           this.followPath(u, dt);
           if (u.path.length === 0) {
@@ -1881,6 +2096,15 @@ export class World {
         break;
       case 'relic':
         this.updateRelicOrder(u, o, dt);
+        break;
+      case 'raze':
+        this.updateRaze(u, o, dt);
+        break;
+      case 'convert':
+        this.updateConvert(u, o, dt);
+        break;
+      case 'heal':
+        this.updateHeal(u, o, dt);
         break;
       case 'shelter': {
         let sh = this.shelterById(o.shelterId);
@@ -2718,6 +2942,7 @@ export class World {
     if (this.autoReseed[b.owner] && canAfford(stock, FARM_RESEED_COST)) {
       for (const k of RESOURCE_KINDS) stock[k] -= FARM_RESEED_COST[k] ?? 0;
       b.progress = 0;
+      this.wounds.delete(b.id);
       b.food = b.foodMax = this.farmFood(b.owner);
       this.events.push({ type: 'farmReseeded', ...at });
     } else {
@@ -3167,7 +3392,7 @@ export class World {
     const stock = this.stock[p.owner];
     if (!canAfford(stock, cost)) return;
     for (const k of RESOURCE_KINDS) stock[k] -= cost[k] ?? 0;
-    st.queue.push(item);
+    st.queue.push({ ...item, paid: { ...cost } });
   }
 
   private refund(owner: number, cost: Cost): void {
@@ -3208,6 +3433,7 @@ export class World {
     for (const u of this.units) if (u.owner === owner && !before.has(u.kind)) before.set(u.kind, this.stats(owner, u.kind).hp);
     this.techs[owner].add(tech);
     this.statsCache.clear();
+    this.structureCache.clear();
     for (const u of this.units) {
       if (u.owner !== owner) continue;
       const old = before.get(u.kind) ?? 0;
@@ -3348,6 +3574,7 @@ export class World {
 
   /** Skada från a på t: max(1, skada − rustning) + klassbonus, gånger höjdbonus. */
   private damageFor(a: Unit, t: Unit): number {
+    if (UNIT_TYPES[t.kind].deployedArmor && t.deploy >= 1) return this.siegeDamage(a.kind, this.stats(a.owner, a.kind).damage, t);
     const hu = heightAt(this.map, a.x, a.z);
     const ht = heightAt(this.map, t.x, t.z);
     const height = hu - ht >= HEIGHT_BONUS_MIN_DIFF ? HEIGHT_BONUS_FACTOR : 1;
@@ -3355,8 +3582,12 @@ export class World {
   }
 
   /** Skada från ett belägringsvapen (sten eller bult) mot en enhet: rustning och klassbonus räknas vid träffen. */
-  private siegeDamage(shooter: UnitKind, attack: number, t: Unit): number {
-    return hitDamage(shooter, attack, t.kind, this.stats(t.owner, t.kind)) * this.tuning.damage;
+  private siegeDamage(shooter: UnitKind | 'cannon', attack: number, t: Unit): number {
+    let s = this.stats(t.owner, t.kind);
+    const up = UNIT_TYPES[t.kind].deployedArmor;
+    if (up && t.deploy >= 1) s = { ...s, meleeArmor: up.melee, pierceArmor: up.pierce };
+    if (shooter === 'cannon') return Math.max(1, attack - s.meleeArmor);
+    return hitDamage(shooter, attack, t.kind, s) * this.tuning.damage;
   }
 
   /** Kan träffas av en sten eller bult: lever, står ute (inte i ett skydd) och är inget kadaver. */
@@ -3403,8 +3634,10 @@ export class World {
   private landSwings(): void {
     const due = this.units.filter((u) => u.swing && this.time >= u.swing.at && u.hp > 0 && u.garrisonedIn === null);
     for (const u of due) {
-      const t = this.unitById(u.swing!.targetId);
+      const id = u.swing!.targetId;
+      const t = this.unitById(id);
       u.swing = null;
+      if (!t) this.hitStructure(id, this.damageToStructure(u.owner, u.kind, id), u.owner);
       if (t && t.hp > 0 && !t.carcass && t.garrisonedIn === null) this.hit(t, this.damageFor(u, t), u);
     }
   }
@@ -3416,6 +3649,7 @@ export class World {
 
   /** Räckvidden för en byggnads pilar från väggen, med ägarens piluppgraderingar. */
   arrowRange(owner: number, kind: ProducerKind): number {
+    if (kind === 'bombardTower') return this.cannonTuning.range;
     return this.arrowTuning(kind).range + (kind === 'townCenter' ? 0 : this.towerTechBonus(owner).range);
   }
 
@@ -3424,15 +3658,18 @@ export class World {
    * null = byggnaden skjuter inte.
    */
   arrowInfo(owner: number, kind: ProducerKind): { damage: number; range: number; upDamage: number; upRange: number; base: number; max: number; reload: number } | null {
+    if (kind === 'bombardTower') return { damage: this.cannonTuning.damage, range: this.cannonTuning.range, upDamage: 0, upRange: 0, base: 1, max: 1, reload: this.cannonTuning.reload };
     if (kind !== 'townCenter' && kind !== 'castle' && kind !== 'tower') return null;
     const t = this.arrowTuning(kind);
-    const up = kind === 'townCenter' ? { attack: 0, range: 0 } : this.towerTechBonus(owner);
+    const up = kind === 'townCenter' ? { attack: 0, range: 0 } : this.towerTechBonus(owner, kind);
     return { damage: t.damage, range: t.range, upDamage: up.attack, upRange: up.range, base: t.base, max: t.max, reload: t.reload };
   }
 
   /** Hur många pilar ett skydd (stadshus, färdigt torn eller borg) skjuter per salva just nu. */
   tcArrows(shelterId: number): number {
-    const t = this.arrowTuning(shelterId < 0 ? 'townCenter' : this.buildingById(shelterId)?.kind);
+    const kind = shelterId < 0 ? 'townCenter' : this.buildingById(shelterId)?.kind;
+    if (kind === 'bombardTower') return 1; // en kula, oavsett vilka som är inne
+    const t = this.arrowTuning(kind);
     let inside = 0;
     for (const u of this.units) if (u.garrisonedIn === shelterId && u.kind === 'villager') inside++;
     return Math.min(t.max, t.base + inside * t.perVillager);
@@ -3480,10 +3717,18 @@ export class World {
     return undefined;
   }
 
-  /** Smedjans piluppgraderingar för torn och borgar (fjäderpilar, pansarpilar: +1 skada och +1 räckvidd per steg). */
-  private towerTechBonus(owner: number): { attack: number; range: number } {
+  /**
+   * Uppgraderingarna för torn och borgar: smedjans pilar (fjäderpilar, pansarpilar: +1 skada och +1 räckvidd per steg),
+   * krutlära (+1 skada), och för torn också nivån (vakttorn, kastal) och skottgluggarna.
+   */
+  private towerTechBonus(owner: number, kind?: ProducerKind): { attack: number; range: number } {
     let attack = 0;
     let range = 0;
+    if (kind === 'tower') {
+      const techs = this.techs[owner] ?? NO_TECHS;
+      const level = towerLevel(techs);
+      attack += TOWER_LEVELS[level].damage + techSum(techs, (t) => t.towerAttack?.[level]);
+    }
     for (const id of this.techs[owner] ?? []) {
       const td = TECHS[id];
       if (!td.classes?.includes('archer')) continue;
@@ -3503,6 +3748,10 @@ export class World {
    */
   private updateTownCenterArrows(dt: number): void {
     for (const sh of this.shelters()) {
+      if (sh.kind === 'bombardTower') {
+        this.updateCannon(sh, dt);
+        continue;
+      }
       const isTc = sh.id < 0;
       const t = this.arrowTuning(sh.kind);
       const aim = this.readyAim(sh);
@@ -3516,7 +3765,9 @@ export class World {
         this.tcArrowCooldown.set(sh.id, 0);
         continue;
       }
-      const bonus = isTc ? { attack: 0, range: 0 } : this.towerTechBonus(sh.owner);
+      const bonus = isTc ? { attack: 0, range: 0 } : this.towerTechBonus(sh.owner, sh.kind);
+      // Hett beck: mer skada på dem som står intill väggen.
+      const foot = isTc ? 0 : techSum(this.techs[sh.owner] ?? NO_TECHS, (x) => x.footDamage);
       const range = this.arrowRange(sh.owner, sh.kind);
       const attack = t.damage + bonus.attack;
       // Pilarna utgår från husets mitt (stadshusets hus står i hörnet).
@@ -3543,7 +3794,10 @@ export class World {
         this.tcArrowCooldown.set(sh.id, 0);
         continue;
       }
-      const dmgTo = (e: Unit) => Math.max(1, attack - this.stats(e.owner, e.kind).pierceArmor);
+      const dmgTo = (e: Unit) => {
+        const armor = UNIT_TYPES[e.kind].deployedArmor && e.deploy >= 1 ? UNIT_TYPES[e.kind].deployedArmor!.pierce : this.stats(e.owner, e.kind).pierceArmor;
+        return Math.max(1, attack - armor) + (foot && distToRect(e, sh) - UNIT_TYPES[e.kind].radius <= FOOT_REACH ? foot : 0);
+      };
       // Ett mål per pil. Stadshus och torn: alla på det första (det utpekade, annars den närmaste). Borgen: så många
       // som dödar det första, sedan nästa. Blir det pilar över får det första resten.
       const targets: Unit[] = [];
@@ -3567,6 +3821,7 @@ export class World {
         this.projectiles.push({
           id: this.nextId++, owner: sh.owner, x, z, px: x, pz: z, fromX: x, fromZ: z, fromY,
           targetId: targets[i].id, damage: dmgTo(targets[i]), speed: TC_ARROW_SPEED, shooter: 'archer', shooterId: -1,
+          ...this.aimAt(sh.owner, x, z, targets[i], attack),
         });
       }
       this.tcArrowCooldown.set(sh.id, t.reload);
@@ -3593,11 +3848,12 @@ export class World {
         }
         p.x = gx;
         p.z = gz;
-        const radius = this.siegeTuning.splash;
+        const radius = p.radius ?? this.siegeTuning.splash;
         const from = this.unitById(p.shooterId);
+        if (p.shooter !== 'cannon') this.stoneOnStructures(p, gx, gz, radius);
         for (const t of this.units) {
           if (!this.hittable(t)) continue;
-          if (t.owner === p.owner && !this.siegeTuning.friendlyFire) continue;
+          if (t.owner === p.owner && (p.shooter === 'cannon' || !this.siegeTuning.friendlyFire)) continue;
           const r = Math.hypot(t.x - gx, t.z - gz) - UNIT_TYPES[t.kind].radius;
           if (r > radius) continue;
           const falloff = r <= radius / 2 ? 1 : 1 - (r - radius / 2) / radius;
@@ -3622,11 +3878,21 @@ export class World {
           p.hits!.push(t.id);
           this.hit(t, this.siegeDamage(p.shooter, p.damage, t), from, p.owner);
         }
+        this.boltOnStructures(p, ax, az);
         if (p.left! > 0) keep.push(p);
         continue;
       }
+      if (p.mode === 'aim') {
+        if (this.flyAimed(p, dt)) keep.push(p);
+        continue;
+      }
       const t = this.unitById(p.targetId);
-      if (!t || t.hp <= 0 || t.garrisonedIn !== null) continue; // målet borta: pilen försvinner
+      if (!t) {
+        // En byggnad som mål: pilen träffar väggen.
+        if (this.flyAtStructure(p, dt)) keep.push(p);
+        continue;
+      }
+      if (t.hp <= 0 || t.garrisonedIn !== null) continue; // målet borta: pilen försvinner
       const d = Math.hypot(t.x - p.x, t.z - p.z);
       const step = p.speed * dt;
       if (d <= step) {
@@ -3638,6 +3904,682 @@ export class World {
       keep.push(p);
     }
     this.projectiles = keep;
+  }
+
+  // ---------- Riva, laga och omvända ----------
+
+  /** Dags för enheten att leta (utspritt över tickarna, så att inte alla letar samtidigt)? */
+  private lookNow(u: Unit, every: number): boolean {
+    return (this.ticks + u.id) % every === 0;
+  }
+
+  /** Skada per träff från en enhetstyp mot en byggnad (0 om byggnaden inte finns). */
+  damageToStructure(owner: number, kind: UnitKind, id: number): number {
+    const s = this.producerById(id);
+    if (!s || !canRaze(kind)) return 0;
+    return structureDamage(kind, this.stats(owner, kind).damage, this.techs[owner] ?? NO_TECHS, s.kind, this.structureStats(s.owner, s.kind)) * this.tuning.damage;
+  }
+
+  /** Skada på en byggnad. Den faller i slutet av ticken om hälsan är slut (updateStructures). */
+  private hitStructure(id: number, damage: number, by: number): void {
+    if (!this.structureTuning.enabled || damage <= 0) return;
+    const s = this.producerById(id);
+    if (!s || s.owner === by) return;
+    const w = this.wounds.get(id) ?? { damage: 0, at: 0, by: -1 };
+    w.damage += damage * this.structureTuning.damage;
+    w.at = this.time;
+    w.by = by;
+    this.wounds.set(id, w);
+    if (s.owner >= 0 && by >= 0 && this.time - (this.lastAttackAlert[s.owner] ?? -1e9) >= UNDER_ATTACK_SECONDS) {
+      this.lastAttackAlert[s.owner] = this.time;
+      this.events.push({ type: 'underAttack', owner: s.owner, x: s.tx + s.size / 2, z: s.tz + s.size / 2, villager: false, building: true });
+    }
+  }
+
+  /** Byggnader utan hälsa kvar faller, och gammal bråte försvinner. */
+  private updateStructures(): void {
+    for (const [id, w] of [...this.wounds]) {
+      const s = this.producerById(id);
+      if (!s) this.wounds.delete(id);
+      else if (this.structureHp(id).hp <= 0) this.destroyStructure(s, w.by);
+    }
+    if (this.ruins.length > 0) this.ruins = this.ruins.filter((r) => this.time - r.time < RUIN_SECONDS);
+  }
+
+  private destroyStructure(s: Producer, by: number): void {
+    const b = this.buildingById(s.id);
+    if (b) {
+      this.emptyBuilding(b);
+      this.buildings = this.buildings.filter((o) => o !== b);
+    } else {
+      // Stadshus: ett objekt på kartan. Platsen i listan måste finnas kvar (index = id), så den blir en ruin.
+      this.ungarrison(s.id);
+      this.refundQueue(s.id, s.owner);
+      this.production.delete(s.id);
+      this.tcArrowCooldown.delete(s.id);
+      this.aims.delete(s.id);
+      this.map.objects[-s.id - 1].kind = 'ruin';
+    }
+    this.freeFootprint(s);
+    if (!BUILDING_TYPES[s.kind].walkable) this.ruins.push({ tx: s.tx, tz: s.tz, size: s.size, kind: s.kind, time: this.time });
+    this.events.push({ type: 'razed', owner: s.owner, by, kind: s.kind, x: s.tx + s.size / 2, z: s.tz + s.size / 2, size: s.size });
+  }
+
+  /** Ser ägaren någon del av byggnaden (mitten eller den sida som är närmast punkten)? */
+  private seesStructure(owner: number, s: FootprintRect, from: { x: number; z: number }): boolean {
+    if (this.visibleTo(owner, s.tx + s.size / 2, s.tz + s.size / 2)) return true;
+    return this.visibleTo(owner, Math.max(s.tx, Math.min(s.tx + s.size - 0.01, from.x)), Math.max(s.tz, Math.min(s.tz + s.size - 0.01, from.z)));
+  }
+
+  /**
+   * Närmaste fiendebyggnad som enheten kan riva på egen hand inom så här många rutor. Murar, portar och åkrar
+   * lämnas (murar rivs bara om de stänger vägen, se breach), och det vapnet knappt biter på hoppas över.
+   */
+  private razeTarget(u: Unit, radius: number): Producer | undefined {
+    if (!this.structureTuning.enabled || !this.structureTuning.autoRaze) return undefined;
+    const def = UNIT_TYPES[u.kind];
+    let best: Producer | undefined;
+    let bd = Infinity;
+    for (const s of this.structures()) {
+      if (s.owner === u.owner || s.owner < 0 || s.kind === 'farm' || BUILDING_TYPES[s.kind].wall || BUILDING_TYPES[s.kind].gate) continue;
+      const edge = distToRect(u, solidPart(s)) - def.radius;
+      if (edge > radius || edge >= bd || (def.minRange && edge < def.minRange)) continue;
+      if (!this.seesStructure(u.owner, s, u) || this.damageToStructure(u.owner, u.kind, s.id) < RAZE_MIN_DAMAGE * this.tuning.damage) continue;
+      bd = edge;
+      best = s;
+    }
+    return best;
+  }
+
+  /** Rivningen är klar: tillbaka till anfall-gå, nästa i kön, eller nästa byggnad i närheten. */
+  private razeDone(u: Unit): void {
+    const r = u.resume;
+    if (r && r.type !== 'idle') {
+      u.resume = null;
+      this.startOrder(u, r);
+      return;
+    }
+    if (u.queue.length === 0 && u.stance !== 'standGround') {
+      const next = this.razeTarget(u, RAZE_NEXT_RADIUS);
+      if (next) {
+        this.startOrder(u, { type: 'raze', buildingId: next.id, auto: true });
+        return;
+      }
+    }
+    this.nextOrder(u);
+  }
+
+  /** Byggnaden går inte att nå: fortsätt med anfall-gå om det var på väg någonstans, annars nästa i kön. */
+  private razeGiveUp(u: Unit): void {
+    const r = u.resume;
+    u.resume = null;
+    if (r && r.type !== 'idle') this.startOrder(u, r);
+    else this.nextOrder(u);
+  }
+
+  /** Så långt bort river enheten byggnader på egen hand under anfall-gå: följer hållningen. Står den kvar rivs bara det den når. */
+  private razeRadius(u: Unit): number {
+    const range = this.stats(u.owner, u.kind).range;
+    if (u.stance === 'standGround') return range >= 1 ? range : BUILD_REACH;
+    return UNIT_TYPES[u.kind].deploys ? Math.max(range, this.aggroRadius(u)) : this.aggroRadius(u);
+  }
+
+  /** Riv en fiendebyggnad (se Order 'raze'). */
+  private updateRaze(u: Unit, o: Extract<Order, { type: 'raze' }>, dt: number): void {
+    const def = UNIT_TYPES[u.kind];
+    // På egen hand: en fiende i närheten går före byggnaden.
+    if (o.auto && this.aggroRadius(u) > 0) {
+      const e = this.nearestEnemy(u, this.aggroRadius(u));
+      if (e) {
+        this.engage(u, e, u.resume ?? o);
+        return;
+      }
+    }
+    const s = this.producerById(o.buildingId);
+    if (!s || s.owner === u.owner) {
+      this.razeDone(u);
+      return;
+    }
+    const rect = solidPart(s);
+    const cx = rect.tx + rect.size / 2;
+    const cz = rect.tz + rect.size / 2;
+    const range = this.stats(u.owner, u.kind).range;
+    const reach = range >= 1 ? range + 0.05 : BUILD_REACH;
+    const edge = distToRect(u, rect) - def.radius;
+    if (def.minRange && edge < def.minRange) {
+      // För nära för belägringsvapnet: backa rakt ut från byggnaden.
+      if (u.path.length === 0) {
+        const d = Math.hypot(u.x - cx, u.z - cz) || 1;
+        const out = def.minRange + def.radius + rect.size * 0.75 + 0.5;
+        const lim = this.map.size - 0.5;
+        u.path = findPath(this.gridOf(u.owner), u.x, u.z, Math.max(0.5, Math.min(lim, cx + ((u.x - cx) / d) * out)), Math.max(0.5, Math.min(lim, cz + ((u.z - cz) / d) * out))) ?? [];
+        if (u.path.length === 0) {
+          this.razeGiveUp(u);
+          return;
+        }
+      }
+      this.followPath(u, dt);
+      return;
+    }
+    if (edge <= reach) {
+      u.path = [];
+      if (def.deploys && !this.deployed(u, dt)) return;
+      u.facing = Math.atan2(cx - u.x, cz - u.z);
+      if (u.cooldown === 0) this.strikeStructure(u, s, cx, cz);
+      return;
+    }
+    if (o.auto && u.stance === 'standGround') {
+      this.razeGiveUp(u);
+      return;
+    }
+    u.repathTimer -= dt;
+    if (u.path.length === 0 && u.repathTimer <= 0) {
+      u.path = this.pathToRaze(u, o.buildingId, rect, !!BUILDING_TYPES[s.kind].walkable);
+      u.repathTimer = 0.6;
+      if (u.path.length === 0) {
+        // Ingen väg fram: slå hål i muren som stänger, annars ge upp.
+        if (!this.breach(u, { x: cx, z: cz }, o, o.auto)) this.razeGiveUp(u);
+        return;
+      }
+    }
+    this.followPath(u, dt);
+  }
+
+  /** Vägen fram till en byggnad som ska rivas. Närstrid sprider ut sig: rutor där två redan står och slår hoppas över. */
+  private pathToRaze(u: Unit, id: number, rect: FootprintRect, walkable: boolean): Point[] {
+    if (this.stats(u.owner, u.kind).range < 1 && !walkable) {
+      const crowd = new Map<number, number>();
+      for (const v of this.units) {
+        if (v === u || v.order.type !== 'raze' || v.order.buildingId !== id || v.path.length > 0 || v.hp <= 0) continue;
+        const i = Math.floor(v.z) * this.grid.size + Math.floor(v.x);
+        crowd.set(i, (crowd.get(i) ?? 0) + 1);
+      }
+      const free = sideTiles(rect).filter((t) => (crowd.get(t.z * this.grid.size + t.x) ?? 0) < 2);
+      const way = findPathToAny(this.gridOf(u.owner), u.x, u.z, free);
+      if (way) return way;
+    }
+    return this.pathToBuilding(u, rect, walkable);
+  }
+
+  /** Ett slag eller skott mot en byggnad. */
+  private strikeStructure(u: Unit, s: Producer, cx: number, cz: number): void {
+    const def = UNIT_TYPES[u.kind];
+    const damage = this.damageToStructure(u.owner, u.kind, s.id);
+    if (def.explodes) {
+      this.explode(u);
+      return;
+    }
+    const shot = { owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z, targetId: s.id, shooter: u.kind, shooterId: u.id };
+    if (def.splash) {
+      this.throwStone(u, s.id, cx, cz, def.accuracy?.building);
+    } else if (def.passThrough) {
+      const d = Math.hypot(cx - u.x, cz - u.z) || 1;
+      this.projectiles.push({
+        id: this.nextId++, ...shot, damage: this.stats(u.owner, u.kind).damage, speed: def.projectileSpeed ?? 12,
+        mode: 'bolt', tx: cx, tz: cz, dx: (cx - u.x) / d, dz: (cz - u.z) / d, left: d, hits: [],
+      });
+    } else if (def.projectileSpeed) {
+      this.projectiles.push({ id: this.nextId++, ...shot, damage, speed: def.projectileSpeed });
+    } else if (this.meleeTuning.strikeDelay > 0) {
+      u.swing = { targetId: s.id, at: this.time + this.meleeTuning.strikeDelay };
+    } else {
+      this.hitStructure(s.id, damage, u.owner);
+    }
+    u.lastAttackAt = this.time;
+    u.cooldown = def.cooldown;
+  }
+
+  /** En sten från katapult eller blida mot en punkt. Med träffsäkerhet under 1 hamnar den ibland bredvid. */
+  private throwStone(u: Unit, targetId: number, x: number, z: number, accuracy?: number): void {
+    const def = UNIT_TYPES[u.kind];
+    if (accuracy !== undefined && this.rng() > accuracy) {
+      const a = this.rng() * Math.PI * 2;
+      const r = 1 + this.rng() * 1.6;
+      x += Math.cos(a) * r;
+      z += Math.sin(a) * r;
+    }
+    this.projectiles.push({
+      id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
+      targetId, damage: this.stats(u.owner, u.kind).damage, speed: def.projectileSpeed ?? 7, shooter: u.kind, shooterId: u.id,
+      mode: 'ground', tx: x, tz: z, ...(def.deploys ? { radius: def.splash } : {}),
+    });
+  }
+
+  /** Blidan ställs upp. Sant när den kan skjuta. */
+  private deployed(u: Unit, dt: number): boolean {
+    if (u.deploy < 1) u.deploy = Math.min(1, u.deploy + dt / Math.max(0.01, this.siegeTuning.pack));
+    return u.deploy >= 1;
+  }
+
+  /** Sprängaren offrar sig: skada på allt fientligt intill, både enheter och byggnader. */
+  private explode(u: Unit): void {
+    const r = (UNIT_TYPES[u.kind].explodes ?? 0) + UNIT_TYPES[u.kind].radius;
+    for (const t of this.units) {
+      if (t.owner === u.owner || !this.hittable(t) || isAnimal(t.kind)) continue;
+      if (dist(u, t) - UNIT_TYPES[t.kind].radius <= r) this.hit(t, this.damageFor(u, t), u);
+    }
+    // Den riktar laddningen mot det den gick till, så bara den närmaste byggnaden får hela smällen.
+    const aim = u.order.type === 'raze' ? u.order.buildingId : null;
+    for (const s of this.structures()) {
+      if (s.owner === u.owner || s.owner < 0) continue;
+      if (s.id === aim ? distToRect(u, solidPart(s)) <= r + BUILD_REACH : aim === null && distToRect(u, solidPart(s)) <= r) {
+        this.hitStructure(s.id, this.damageToStructure(u.owner, u.kind, s.id), u.owner);
+      }
+    }
+    this.impacts.push({ x: u.x, z: u.z, radius: 1.6, time: this.time });
+    this.events.push({ type: 'blast', owner: u.owner, x: u.x, z: u.z });
+    u.hp = 0;
+  }
+
+  /**
+   * Ingen väg till målet: hitta fiendens mur (eller port) som är närmast vägen dit och riv den först. Ordern `then`
+   * fortsätter när muren är nere. Falskt om det inte finns någon mur att riva.
+   */
+  private breach(u: Unit, goal: Point, then: Order, auto: boolean): boolean {
+    if (!this.structureTuning.enabled || !this.structureTuning.autoRaze || !canRaze(u.kind) || u.stance === 'standGround') return false;
+    const size = this.grid.size;
+    const walls = this.buildings
+      .filter((b) => b.owner !== u.owner && (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate))
+      .map((b) => ({ b, d: dist(u, { x: b.tx + 0.5, z: b.tz + 0.5 }) + dist(goal, { x: b.tx + 0.5, z: b.tz + 0.5 }) }))
+      .sort((p, q) => p.d - q.d || p.b.id - q.b.id)
+      .slice(0, 24);
+    if (walls.length === 0) return false;
+    const beside = new Map<number, Building>();
+    const goals: Point[] = [];
+    for (const { b } of walls) for (const t of sideTiles(b)) {
+      if (beside.has(t.z * size + t.x)) continue;
+      beside.set(t.z * size + t.x, b);
+      goals.push(t);
+    }
+    const way = findPathToAny(this.gridOf(u.owner), u.x, u.z, goals);
+    const end = way?.[way.length - 1];
+    const wall = end && beside.get(Math.floor(end.z) * size + Math.floor(end.x));
+    if (!way || !wall) return false;
+    u.resume = then;
+    u.order = { type: 'raze', buildingId: wall.id, auto };
+    u.path = way;
+    u.repathTimer = 0;
+    return true;
+  }
+
+  /**
+   * Väg till en punkt för anfall-gå. Går den inte att nå (en mur stänger) rivs muren. Flera enheter i samma grupp frågar
+   * samma tick: har en granne redan fått veta att det är stängt räcker det (sökningen är dyr när allt är stängt).
+   */
+  private attackMovePath(u: Unit, order: Extract<Order, { type: 'move' }>): void {
+    const m = this.closedWay;
+    const known = m && m.tick === this.ticks && m.owner === u.owner && dist(m, u) < 5 && Math.hypot(m.gx - order.x, m.gz - order.z) < 5;
+    const way = known ? null : findPath(this.gridOf(u.owner), u.x, u.z, order.x, order.z);
+    if (way) {
+      u.path = way;
+      return;
+    }
+    this.closedWay = { tick: this.ticks, owner: u.owner, x: u.x, z: u.z, gx: order.x, gz: order.z };
+    this.breach(u, order, order, true);
+  }
+
+  /** Byggare: lagar en skadad byggnad. Kostar högst halva priset, i takt med hälsan (som i AoE2). */
+  private updateRepair(u: Unit, s: Producer, dt: number): void {
+    const rect = solidPart(s);
+    if (distToRect(u, rect) > UNIT_TYPES[u.kind].radius + BUILD_REACH) {
+      this.followPath(u, dt);
+      if (u.path.length === 0) {
+        u.path = this.pathToBuilding(u, rect, !!BUILDING_TYPES[s.kind].walkable);
+        if (u.path.length === 0) this.nextOrder(u); // går inte att nå
+      }
+      return;
+    }
+    u.path = [];
+    const w = this.wounds.get(s.id)!;
+    const crew = w.fixedAt === this.time ? 0.5 : 1; // de som hjälper till ger hälften
+    const max = this.structureStats(s.owner, s.kind).hp;
+    const hp = Math.min(w.damage, REPAIR_HP_PER_SECOND * crew * this.structureTuning.repair * this.tuning.build * dt);
+    const stock = this.stock[u.owner];
+    const cost = repairPrice(s.kind);
+    const share = hp / max;
+    if (RESOURCE_KINDS.some((k) => stock[k] < (cost[k] ?? 0) * share)) {
+      this.events.push({ type: 'repairStopped', owner: u.owner, x: u.x, z: u.z });
+      this.nextOrder(u);
+      return;
+    }
+    for (const k of RESOURCE_KINDS) stock[k] -= (cost[k] ?? 0) * share;
+    u.isBuilding = true;
+    u.facing = Math.atan2(rect.tx + rect.size / 2 - u.x, rect.tz + rect.size / 2 - u.z);
+    w.fixedAt = this.time;
+    w.damage -= hp;
+    if (w.damage <= 1e-6) this.wounds.delete(s.id);
+  }
+
+  /** Kan villagers laga byggnaden (egen, skadad)? */
+  damaged(id: number): boolean {
+    return (this.wounds.get(id)?.damage ?? 0) > 0;
+  }
+
+  private buildMult(owner: number): number {
+    return 1 + techSum(this.techs[owner] ?? NO_TECHS, (t) => t.buildRate);
+  }
+
+  // ---------- Munkar ----------
+
+  /** Varför munken inte kan omvända målet (enhet eller byggnad), eller null om det går. */
+  convertLock(owner: number, targetId: number): string | null {
+    const techs = this.techs[owner] ?? NO_TECHS;
+    const siege = techHas(techs, (t) => t.convertSiege);
+    const t = this.unitById(targetId);
+    if (t) {
+      if (t.owner === owner || t.owner < 0 || isAnimal(t.kind) || t.kind === 'dummy' || t.hp <= 0 || t.carcass || t.garrisonedIn !== null) return 'Går inte att omvända';
+      if (UNIT_TYPES[t.kind].class === 'siege' && !siege) return `Belägringsvapen kräver ${TECHS.redemption.name.toLowerCase()} (klostret)`;
+      if (t.kind === 'monk' && !techHas(techs, (x) => x.convertMonks)) return `Munkar kräver ${TECHS.atonement.name.toLowerCase()} (klostret)`;
+      return null;
+    }
+    const s = this.producerById(targetId);
+    if (!s || s.owner === owner || s.owner < 0 || !s.done || !convertibleBuilding(s.kind)) return 'Går inte att omvända';
+    return siege ? null : `Byggnader kräver ${TECHS.redemption.name.toLowerCase()} (klostret)`;
+  }
+
+  /** Hur långt bort munken kan omvända (kant till kant). */
+  convertRange(owner: number): number {
+    return this.monkTuning.range + techSum(this.techs[owner] ?? NO_TECHS, (t) => t.convertRange);
+  }
+
+  /** Så lång tid tar det för tron att komma tillbaka. */
+  faithSeconds(owner: number): number {
+    return Math.max(0.01, this.monkTuning.faith / (1 + techSum(this.techs[owner] ?? NO_TECHS, (t) => t.faithRate)));
+  }
+
+  /** Kan munken hela enheten? Egna levande utom belägringsvapen, och bara när den själv inte bär en relik. */
+  canHeal(u: Unit, t: Unit): boolean {
+    if (t === u || t.owner !== u.owner || t.hp <= 0 || t.carcass || t.garrisonedIn !== null || isAnimal(t.kind)) return false;
+    const c = UNIT_TYPES[t.kind].class;
+    return c !== 'siege' && c !== 'dummy' && t.hp < this.stats(t.owner, t.kind).hp;
+  }
+
+  private woundedNear(u: Unit, radius: number): Unit | undefined {
+    if (radius <= 0 || this.monkTuning.heal <= 0 || this.carriedBy(u)) return undefined;
+    let best: Unit | undefined;
+    let bd = radius;
+    for (const t of this.units) {
+      if (t.owner !== u.owner || !this.canHeal(u, t)) continue;
+      const d = dist(u, t);
+      if (d < bd) {
+        bd = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  /** Ledig munk: omvänder (om det är påslaget) eller helar på egen hand. */
+  private idleMonk(u: Unit): void {
+    if (!this.lookNow(u, HEAL_LOOK_TICKS) || this.carriedBy(u)) return;
+    if (this.monkTuning.auto && u.faith >= 1) {
+      const range = this.convertRange(u.owner);
+      let best: Unit | undefined;
+      let bd = Infinity;
+      for (const e of this.units) {
+        if (e.owner === u.owner || e.owner < 0 || !this.canSeeUnit(u.owner, e)) continue;
+        const d = dist(u, e) - UNIT_TYPES[u.kind].radius - UNIT_TYPES[e.kind].radius;
+        if (d > range || d >= bd || UNIT_TYPES[e.kind].deploys || this.convertLock(u.owner, e.id) !== null) continue;
+        bd = d;
+        best = e;
+      }
+      if (best) {
+        this.startOrder(u, { type: 'convert', targetId: best.id, prayed: 0, prayers: 0 });
+        return;
+      }
+    }
+    const t = this.woundedNear(u, this.monkTuning.seek);
+    if (t) this.startOrder(u, { type: 'heal', targetId: t.id, auto: true });
+  }
+
+  /** Går mot en enhet (vägen räknas om medan den rör sig). */
+  private follow(u: Unit, t: { x: number; z: number }, dt: number): void {
+    u.repathTimer -= dt;
+    if (u.repathTimer <= 0 || u.path.length === 0) {
+      u.path = findPath(this.gridOf(u.owner), u.x, u.z, t.x, t.z) ?? [];
+      u.repathTimer = 0.5;
+    }
+    this.followPath(u, dt);
+  }
+
+  private updateHeal(u: Unit, o: Extract<Order, { type: 'heal' }>, dt: number): void {
+    const t = this.unitById(o.targetId);
+    if (!t || !this.canHeal(u, t) || this.carriedBy(u)) {
+      const r = u.resume;
+      if (r && r.type !== 'idle') {
+        u.resume = null;
+        this.startOrder(u, r);
+      } else {
+        this.nextOrder(u);
+      }
+      return;
+    }
+    if (dist(u, t) - UNIT_TYPES[u.kind].radius - UNIT_TYPES[t.kind].radius > HEAL_RANGE) {
+      this.follow(u, t, dt);
+      return;
+    }
+    u.path = [];
+    u.facing = Math.atan2(t.x - u.x, t.z - u.z);
+    const share = t.healedAt === this.time ? 0.5 : 1; // en munk till på samma enhet ger hälften
+    t.healedAt = this.time;
+    t.hp = Math.min(this.stats(t.owner, t.kind).hp, t.hp + this.monkTuning.heal * share * dt);
+  }
+
+  private updateConvert(u: Unit, o: Extract<Order, { type: 'convert' }>, dt: number): void {
+    if (this.convertLock(u.owner, o.targetId) !== null || this.carriedBy(u)) {
+      this.nextOrder(u);
+      return;
+    }
+    const def = UNIT_TYPES[u.kind];
+    const t = this.unitById(o.targetId);
+    const s = t ? undefined : this.producerById(o.targetId)!;
+    // Byggnader och blidor: munken måste stå intill.
+    const reach = s || UNIT_TYPES[t!.kind].deploys ? BUILD_REACH : this.convertRange(u.owner);
+    const edge = s ? distToRect(u, solidPart(s)) - def.radius : dist(u, t!) - def.radius - UNIT_TYPES[t!.kind].radius;
+    if (t && !this.canSeeUnit(u.owner, t) && edge > reach) {
+      this.nextOrder(u); // försvann i dimman
+      return;
+    }
+    if (edge > reach) {
+      if (t) this.follow(u, t, dt);
+      else {
+        this.followPath(u, dt);
+        if (u.path.length === 0) {
+          u.path = this.pathToBuilding(u, solidPart(s!));
+          if (u.path.length === 0) this.nextOrder(u);
+        }
+      }
+      return;
+    }
+    u.path = [];
+    const at = t ?? { x: s!.tx + s!.size / 2, z: s!.tz + s!.size / 2 };
+    u.facing = Math.atan2(at.x - u.x, at.z - u.z);
+    if (u.faith < 1) return; // väntar på tron
+    if (o.prayed === 0 && o.prayers === 0) {
+      const owner = t ? t.owner : s!.owner;
+      this.events.push({ type: 'chant', owner: u.owner, target: owner, x: u.x, z: u.z });
+      if (this.time - (this.lastAttackAlert[owner] ?? -1e9) >= UNDER_ATTACK_SECONDS) {
+        this.lastAttackAlert[owner] = this.time;
+        this.events.push({ type: 'underAttack', owner, x: at.x, z: at.z, villager: false, convert: true });
+      }
+    }
+    u.lastWorkAt = this.time;
+    if (t) t.prayedAt = this.time;
+    o.prayed += dt;
+    const p = s ? CONVERT_BUILDING : t && isScoutLine(t.kind) ? CONVERT_SCOUT : { min: CONVERT_MIN, max: CONVERT_MAX, chance: CONVERT_CHANCE };
+    const resist = t ? techSum(this.techs[t.owner] ?? NO_TECHS, (x) => x.resist) : 0;
+    while (o.prayed >= Math.max(0.01, this.monkTuning.prayer)) {
+      o.prayed -= Math.max(0.01, this.monkTuning.prayer);
+      o.prayers++;
+      if (o.prayers < p.min + resist) continue;
+      if (o.prayers >= p.max + resist || this.rng() < p.chance) {
+        this.converted(u, o.targetId);
+        return;
+      }
+    }
+  }
+
+  /** Omvändelsen lyckades: målet byter sida, och munkarna som bad måste vila (bara en med klosterorden). */
+  private converted(u: Unit, targetId: number): void {
+    const techs = this.techs[u.owner] ?? NO_TECHS;
+    u.faith = 0;
+    if (!techHas(techs, (t) => t.oneRests)) {
+      for (const m of this.units) {
+        if (m.owner === u.owner && m.order.type === 'convert' && m.order.targetId === targetId && (m.order.prayers > 0 || m.order.prayed > 0)) m.faith = 0;
+      }
+    }
+    const t = this.unitById(targetId);
+    if (t) {
+      const from = t.owner;
+      const died = techHas(this.techs[from] ?? NO_TECHS, (x) => x.martyrs);
+      if (died) t.hp = 0;
+      else this.switchSides(t, u.owner);
+      this.events.push({ type: 'converted', owner: u.owner, from, x: t.x, z: t.z, unit: t.kind, died });
+    } else {
+      const b = this.buildingById(targetId);
+      if (b) {
+        const from = b.owner;
+        this.emptyBuilding(b);
+        b.owner = u.owner;
+        this.events.push({ type: 'converted', owner: u.owner, from, x: b.tx + b.size / 2, z: b.tz + b.size / 2, building: b.kind, died: false });
+      }
+    }
+    this.nextOrder(u);
+  }
+
+  /** Enheten byter ägare: den glömmer sina ordrar och får den nya ägarens uppgraderingar (i AoE2 behåller den sina gamla). */
+  private switchSides(t: Unit, owner: number): void {
+    t.owner = owner;
+    t.hp = Math.min(t.hp, this.stats(owner, t.kind).hp);
+    t.order = { type: 'idle' };
+    t.queue = [];
+    t.resume = null;
+    t.savedWork = null;
+    t.dropFirst = false;
+    t.path = [];
+    t.swing = null;
+    t.autoScout = false;
+    t.scoutTarget = null;
+    if (t.kind === 'monk') t.faith = 0;
+  }
+
+  /** Enheter i skydd läker sakta (dubbelt så fort i borgen, sex gånger så fort med örtagård). Inte belägringsvapen. */
+  private healInShelter(u: Unit, dt: number): void {
+    if (UNIT_TYPES[u.kind].class === 'siege') return;
+    const max = this.stats(u.owner, u.kind).hp;
+    if (u.hp <= 0 || u.hp >= max) return;
+    const castle = this.buildingById(u.garrisonedIn!)?.kind === 'castle' ? SHELTER_HEAL_CASTLE / SHELTER_HEAL : 1;
+    u.hp = Math.min(max, u.hp + this.shelterHeal * castle * Math.max(1, techSum(this.techs[u.owner] ?? NO_TECHS, (t) => t.shelterHeal)) * dt);
+  }
+
+  // ---------- Pilar som kan missa, stenar mot byggnader och kanontornet ----------
+
+  /** Pilens sikte: utan siktlära flyger den mot punkten där målet stod (fältet tomt = följer målet). */
+  private aimAt(owner: number, x: number, z: number, t: Unit, attack: number): Partial<Projectile> {
+    if (!this.arrowsMiss || isAnimal(t.kind) || techHas(this.techs[owner] ?? NO_TECHS, (d) => d.ballistics)) return {};
+    const d = Math.hypot(t.x - x, t.z - z) || 1;
+    return { mode: 'aim', tx: t.x, tz: t.z, dx: (t.x - x) / d, dz: (t.z - z) / d, left: d + ARROW_OVERSHOOT, attack };
+  }
+
+  /** En pil utan siktlära: träffar målet om det är nära banan, annars den som står vid nedslaget (halv skada). Sant = flyger vidare. */
+  private flyAimed(p: Projectile, dt: number): boolean {
+    const step = Math.min(p.speed * dt, p.left!);
+    const ax = p.x;
+    const az = p.z;
+    p.x += p.dx! * step;
+    p.z += p.dz! * step;
+    p.left! -= step;
+    const near = (t: Unit) => distToSegment(t.x, t.z, ax, az, p.x, p.z) <= UNIT_TYPES[t.kind].radius + ARROW_HIT;
+    const from = this.unitById(p.shooterId);
+    const t = this.unitById(p.targetId);
+    if (t && this.hittable(t) && near(t)) {
+      if (t.owner !== p.owner) this.hit(t, p.damage, from, p.owner);
+      return false;
+    }
+    if (p.left! > 1e-6) return true;
+    for (const e of this.units) {
+      if (e.owner === p.owner || e.owner < 0 || !this.hittable(e) || dist(e, p) > UNIT_TYPES[e.kind].radius + ARROW_HIT) continue;
+      const full = p.shooterId < 0 ? Math.max(1, p.attack! - this.stats(e.owner, e.kind).pierceArmor) : this.siegeDamage(p.shooter, p.attack!, e);
+      this.hit(e, full / 2, from, p.owner);
+      break;
+    }
+    return false;
+  }
+
+  /** En pil mot en byggnad: den träffar väggen. Sant = flyger vidare. */
+  private flyAtStructure(p: Projectile, dt: number): boolean {
+    const s = this.producerById(p.targetId);
+    if (!s) return false;
+    const rect = solidPart(s);
+    const cx = rect.tx + rect.size / 2;
+    const cz = rect.tz + rect.size / 2;
+    const d = Math.hypot(cx - p.x, cz - p.z);
+    const step = p.speed * dt;
+    if (d > 1e-6) {
+      p.x += ((cx - p.x) / d) * Math.min(step, d);
+      p.z += ((cz - p.z) / d) * Math.min(step, d);
+    }
+    if (distToRect(p, rect) > 0) return true;
+    this.hitStructure(s.id, p.damage, p.owner);
+    return false;
+  }
+
+  /** Stenen från en katapult eller blida skadar fiendebyggnader vid nedslaget (hälften i kanten, som mot enheter). */
+  private stoneOnStructures(p: Projectile, x: number, z: number, radius: number): void {
+    if (p.shooter === 'cannon') return;
+    for (const s of this.structures()) {
+      if (s.owner === p.owner || s.owner < 0) continue;
+      const d = distToRect({ x, z }, solidPart(s));
+      if (d > radius) continue;
+      const falloff = d <= radius / 2 ? 1 : 1 - (d - radius / 2) / radius;
+      this.hitStructure(s.id, this.damageToStructure(p.owner, p.shooter, s.id) * falloff, p.owner);
+    }
+  }
+
+  /** Ballistans bult skadar byggnaden den siktade på. */
+  private boltOnStructures(p: Projectile, ax: number, az: number): void {
+    if (p.shooter === 'cannon' || p.hits!.includes(p.targetId)) return;
+    const s = this.producerById(p.targetId);
+    if (!s) return;
+    const rect = solidPart(s);
+    if (distToRect(p, rect) > 0 && distToRect({ x: (ax + p.x) / 2, z: (az + p.z) / 2 }, rect) > 0) return;
+    p.hits!.push(s.id);
+    this.hitStructure(s.id, this.damageToStructure(p.owner, p.shooter, s.id), p.owner);
+  }
+
+  /** Kanontornet: en kula i taget mot närmaste synliga fiende. Kulan landar där målet är på väg (siktlära) eller stod. */
+  private updateCannon(sh: Shelter, dt: number): void {
+    const aim = this.readyAim(sh);
+    const cd = (this.tcArrowCooldown.get(sh.id) ?? 0) - dt;
+    this.tcArrowCooldown.set(sh.id, Math.max(0, cd));
+    if (cd > 0) return;
+    // Det utpekade målet först, annars det närmaste.
+    let best = aim;
+    let bd = this.cannonTuning.range;
+    for (const e of aim ? [] : this.units) {
+      if (e.owner === sh.owner || e.owner < 0 || !this.hittable(e) || isAnimal(e.kind) || e.kind === 'dummy') continue;
+      const d = distToRect(e, sh) - UNIT_TYPES[e.kind].radius;
+      if (d >= bd || !this.visibleTo(sh.owner, e.x, e.z)) continue;
+      bd = d;
+      best = e;
+    }
+    if (!best) return;
+    const x = sh.tx + sh.size / 2;
+    const z = sh.tz + sh.size / 2;
+    let tx = best.x;
+    let tz = best.z;
+    if (!this.arrowsMiss || techHas(this.techs[sh.owner] ?? NO_TECHS, (t) => t.ballistics)) {
+      const flight = Math.hypot(best.x - x, best.z - z) / CANNON_SPEED;
+      tx += ((best.x - best.px) / dt) * flight;
+      tz += ((best.z - best.pz) / dt) * flight;
+    }
+    this.projectiles.push({
+      id: this.nextId++, owner: sh.owner, x, z, px: x, pz: z, fromX: x, fromZ: z, fromY: 2.6,
+      targetId: best.id, damage: this.cannonTuning.damage, speed: CANNON_SPEED, shooter: 'cannon', shooterId: -1,
+      mode: 'ground', tx, tz, radius: CANNON_SPLASH,
+    });
+    this.events.push({ type: 'cannon', owner: sh.owner, x, z });
+    this.tcArrowCooldown.set(sh.id, this.cannonTuning.reload);
   }
 
   // ---------- Hållningar ----------
@@ -3672,7 +4614,7 @@ export class World {
         return dist(u, u.chaseFrom) > DEFENSIVE_LEASH || dist(u, t) > this.aggroRadius(u) * 1.6;
       default:
         // Aggressiv: så länge laget ser fienden (enhetens egen syn räknas direkt, rutnätet släpar lite).
-        return dist(u, t) > def.sight && !this.visibleTo(u.owner, t.x, t.z);
+        return dist(u, t) > this.stats(u.owner, u.kind).sight && !this.visibleTo(u.owner, t.x, t.z);
     }
   }
 
@@ -3697,23 +4639,33 @@ export class World {
       this.cancelBuilding(id);
       return;
     }
+    this.emptyBuilding(b);
+    this.buildings = this.buildings.filter((o) => o !== b);
+    this.freeFootprint(b);
+  }
+
+  /** Byggnaden försvinner (rivs, förstörs eller byter ägare): folk släpps ut, reliker hamnar bredvid och kön betalas tillbaka. */
+  private emptyBuilding(b: Building): void {
     this.ungarrison(b.id);
-    // Rivs klostret hamnar relikerna på marken bredvid.
     for (const r of this.relics) {
       if (r.monastery !== b.id) continue;
       const t = nearestFreeTile(this.grid, b.tx + b.size, b.tz + Math.floor(b.size / 2)) ?? { x: b.tx + b.size, z: b.tz };
       this.dropRelic(r, t.x + 0.5, t.z + 0.5, b.owner);
     }
     // Det som låg i kön betalas tillbaka (som i AoE2).
-    for (const item of this.production.get(b.id)?.queue ?? []) this.refund(b.owner, itemCost(item));
+    this.refundQueue(b.id, b.owner);
     this.production.delete(b.id);
     this.aims.delete(b.id);
-    this.buildings = this.buildings.filter((o) => o !== b);
-    this.freeFootprint(b);
+    this.tcArrowCooldown.delete(b.id);
+  }
+
+  private refundQueue(id: number, owner: number): void {
+    for (const item of this.production.get(id)?.queue ?? []) this.refund(owner, item.paid ?? itemCost(item));
   }
 
   /** Rutorna under en borttagen byggnad blir fria (byggnader kan bara stå på fria rutor). */
-  private freeFootprint(b: Building): void {
+  private freeFootprint(b: { id?: number; kind: BuildingKind; tx: number; tz: number; size: number }): void {
+    if (b.id !== undefined) this.wounds.delete(b.id);
     if (BUILDING_TYPES[b.kind].walkable) return;
     const s = solidPart(b);
     for (let z = s.tz; z < s.tz + s.size; z++) {
@@ -3748,6 +4700,11 @@ export class World {
   }
 
   private followPath(u: Unit, dt: number): void {
+    // Blidan måste packas ihop innan den kan röra sig.
+    if (u.deploy > 0 && u.path.length > 0) {
+      u.deploy = Math.max(0, u.deploy - dt / Math.max(0.01, this.siegeTuning.pack));
+      return;
+    }
     let step = this.stats(u.owner, u.kind).speed * this.tuning.move * dt;
     while (step > 0 && u.path.length > 0) {
       const p = u.path[0];
@@ -3854,6 +4811,8 @@ export class World {
   }
 }
 
+const NO_TECHS: ReadonlySet<TechId> = new Set<TechId>();
+
 function dist(a: { x: number; z: number }, b: { x: number; z: number }): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
@@ -3880,6 +4839,15 @@ interface FootprintRect {
 /** Ett grovt värde för en kostnad (alla resurser lika). */
 function costValue(c: Cost): number {
   return (c.food ?? 0) + (c.wood ?? 0) + (c.gold ?? 0) + (c.stone ?? 0);
+}
+
+/** Rutorna längs sidorna på en byggnad (inte hörnen). */
+function sideTiles(b: FootprintRect): Point[] {
+  const out: Point[] = [];
+  for (let i = 0; i < b.size; i++) {
+    out.push({ x: b.tx + i, z: b.tz - 1 }, { x: b.tx + i, z: b.tz + b.size }, { x: b.tx - 1, z: b.tz + i }, { x: b.tx + b.size, z: b.tz + i });
+  }
+  return out;
 }
 
 /** Avstånd från punkten (x, z) till sträckan a–b. */

@@ -4,7 +4,8 @@
 
 import { createRng, fbm, randInt, randRange, type Rng } from './rng';
 
-export type ObjectKind = 'tree' | 'gold' | 'stone' | 'berries' | 'townCenter';
+/** ruin = ett förstört stadshus (platsen i listan finns kvar, men inget ritas eller spelas där). */
+export type ObjectKind = 'tree' | 'gold' | 'stone' | 'berries' | 'townCenter' | 'ruin';
 
 export interface MapObject {
   kind: ObjectKind;

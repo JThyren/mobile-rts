@@ -270,11 +270,15 @@ export function createBuilding(kind: BuildingKind, owner: number, age: Age, mask
 }
 
 /** Modellens höjd över marken (färdig byggnad), så att ett tryck på taket träffar byggnaden. */
+const tops = new Map<string, number>();
 export function buildingModelTop(kind: BuildingKind, age: Age): number {
-  return blueprint(kind, 0, age, 0, 0).top;
+  const key = `${kind}:${age}`;
+  let top = tops.get(key);
+  if (top === undefined) tops.set(key, (top = blueprint(kind, 0, age, 0, 0).top));
+  return top;
 }
 
-/** Antal utseenden (husen är spegelvända ibland, så att en by inte ser stämplad ut). */
+/** Antal slumpade utseenden (husen är spegelvända ibland, så att en by inte ser stämplad ut). Torn, murar och borgar byter i stället utseende med uppgraderingarna. */
 export const variants = (kind: BuildingKind): number => (kind === 'house' ? 2 : 1);
 
 // ---------- Spökbyggnad ----------

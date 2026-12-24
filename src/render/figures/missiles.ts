@@ -34,5 +34,7 @@ export const MISSILES = {
     m.limb([[0, 0, 0.55, 0.036], [0, 0, 0.62, 0.065], [0, 0, 0.88, 0.002]], 6, COLOR.steel, 'all');
     feathers(m, -0.66, 0.3, 0.1, COLOR.white);
   }),
+  /** Kanontornets järnkula. */
+  ball: made((m) => m.ball([0, 0, 0], [0.2, 0.2, 0.2], 8, new THREE.Color(0x35383c), 'all')),
   stone: made((m) => m.ball([0, 0, 0], [0.26, 0.23, 0.25], 8, new THREE.Color(0x9b978d), 'all')),
 };

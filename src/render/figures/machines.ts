@@ -12,7 +12,7 @@ import { Mesher, lerp, mix, smooth, type V3, type Weights } from './mesher';
 /** Spelenheter per meter. */
 const MACHINE_SCALE = 0.41;
 
-export type MachineKind = Extract<UnitKind, 'mangonel' | 'scorpion' | 'dummy'>;
+export type MachineKind = Extract<UnitKind, 'mangonel' | 'scorpion' | 'trebuchet' | 'dummy'>;
 
 const c = (hex: number): THREE.Color => new THREE.Color(hex);
 const OAK = c(0x8a6540);
@@ -182,6 +182,77 @@ function buildScorpion(m: Mesher, team: TeamColors): void {
   pennon(m, S_FLAG, 0.75, team);
 }
 
+// ---------- Blida ----------
+
+const T_AXLE = 0.34;
+const T_WHEELS: [string, V3][] = [['w0', [-0.95, T_AXLE, -1.0]], ['w1', [0.95, T_AXLE, -1.0]], ['w2', [-0.95, T_AXLE, 1.0]], ['w3', [0.95, T_AXLE, 1.0]]];
+/** Armens lager, dess långa och korta ände, och vinklarna: ihoppackad, spänd och avfyrad. */
+const T_PIVOT: V3 = [0, 2.7, 0];
+const T_LONG = 3.0;
+const T_SHORT = 0.85;
+const T_PACKED = -0.05;
+const T_COCKED = -0.95;
+const T_FIRED = 1.95;
+/** Så långt sjunker bocken när blidan är ihoppackad. */
+const T_LOW = 1.45;
+const T_FLAG: V3 = [0.62, 0.62, -1.35];
+const TREBUCHET_BONES: BoneDef[] = [
+  ['base', null, 0, 0, 0],
+  ...T_WHEELS.map(([n, p]): BoneDef => [n, 'base', ...p]),
+  ['frame', 'base', 0, 0, 0],
+  ['arm', 'frame', ...T_PIVOT],
+  ['weight', 'arm', 0, T_PIVOT[1], T_SHORT],
+  ['sling', 'arm', 0, T_PIVOT[1], -T_LONG],
+  ['winch', 'base', 0, 0.72, -1.15],
+  ['pole', 'base', ...T_FLAG], ['flag', 'pole', ...T_FLAG],
+];
+
+function buildTrebuchet(m: Mesher, team: TeamColors): void {
+  // Slädens ram på fyra hjul.
+  for (const s of [-1, 1]) {
+    beam(m, [s * 0.68, 0.5, -1.6], [s * 0.68, 0.5, 1.5], 0.17, 0.22, OAK);
+    for (const z of [-1.56, 1.46]) m.box([s * 0.68, 0.5, z], [0.19, 0.24, 0.12], COLOR.iron, 'base');
+    m.box([s * 0.79, 0.52, 0], [0.04, 0.2, 1.5], team.main, 'base');
+    m.box([s * 0.79, 0.635, 0], [0.055, 0.035, 1.54], COLOR.linen, 'base');
+  }
+  for (const z of [-1.35, -0.5, 0.5, 1.3]) beam(m, [-0.66, 0.48, z], [0.66, 0.48, z], 0.15, 0.13, OAK_DARK);
+  // Rännan där slungan ligger.
+  m.box([0, 0.56, -0.7], [0.36, 0.05, 1.6], c(0x9c7a50), 'base');
+  for (const [, p] of T_WHEELS.filter((_, i) => i % 2 === 0)) m.limb([[-1.0, p[1], p[2], 0.05], [1.0, p[1], p[2], 0.05]], 6, COLOR.iron, 'base');
+  // Vinschen baktill.
+  m.limb([[-0.85, 0.72, -1.15, 0.05], [-0.6, 0.72, -1.15, 0.055], [-0.59, 0.72, -1.15, 0.085], [0.59, 0.72, -1.15, 0.085], [0.6, 0.72, -1.15, 0.055], [0.85, 0.72, -1.15, 0.05]], 8, OAK, 'winch');
+  for (const s of [-1, 1]) for (const a of [0, Math.PI / 2]) m.box([s * 0.88, 0.72, -1.15], [0.04, 0.6, 0.05], OAK_DARK, 'winch', [a + 0.4, 0, 0]);
+  rope(m, [-0.16, 0.72, -1.15], [0.16, 0.72, -1.15], 0.11, 'winch', 3);
+  // Bocken: två höga A-ben med tvärslåar och snedsträvor. Den sjunker ner i släden när blidan packas ihop.
+  const [, py] = T_PIVOT;
+  for (const s of [-1, 1]) {
+    const x = s * 0.5;
+    beam(m, [x, 0.45, 1.05], [x, py + 0.1, 0.03], 0.15, 0.17, OAK, 'frame');
+    beam(m, [x, 0.45, -1.05], [x, py + 0.1, -0.03], 0.15, 0.17, OAK, 'frame');
+    beam(m, [x, 0.45, 0], [x, py, 0], 0.12, 0.13, OAK_DARK, 'frame');
+    beam(m, [x, 1.15, 0.78], [x, 1.15, -0.78], 0.1, 0.12, OAK_DARK, 'frame');
+    beam(m, [s * 0.68, 0.5, 0], [x, 1.9, 0], 0.09, 0.1, OAK_DARK, 'frame');
+    m.box([x, py + 0.02, 0], [0.18, 0.26, 0.24], COLOR.iron, 'frame');
+    m.box([x + s * 0.09, 1.55, 0], [0.02, 0.4, 0.3], team.main, 'frame');
+  }
+  m.limb([[-0.62, py, 0, 0.06], [0.62, py, 0, 0.06]], 8, COLOR.iron, 'frame');
+  // Armen: grov vid lagret, smal i spetsen, lindad med rep.
+  m.limb([[0, py, T_SHORT + 0.12, 0.08], [0, py, T_SHORT, 0.14], [0, py, 0, 0.15], [0, py, -T_LONG * 0.5, 0.1], [0, py, -T_LONG + 0.05, 0.06], [0, py, -T_LONG, 0.03]], 8, OAK, 'arm');
+  for (const z of [0.3, -0.35, -0.95, -1.6, -2.2]) m.limb([[0, py, z + 0.05, 0.155 - Math.max(0, -z) * 0.028], [0, py, z - 0.05, 0.152 - Math.max(0, -z) * 0.028]], 9, ROPE, 'arm');
+  // Motvikten: järnbunden kista full med sten, hänger fritt.
+  const wz = T_SHORT;
+  for (const s of [-1, 1]) beam(m, [s * 0.2, py + 0.05, wz], [s * 0.24, py - 0.5, wz], 0.06, 0.08, COLOR.iron, 'weight');
+  m.box([0, py - 0.82, wz], [0.62, 0.62, 0.72], OAK_DARK, 'weight');
+  for (const y of [-0.6, -1.04]) m.box([0, py + y, wz], [0.65, 0.07, 0.75], COLOR.iron, 'weight');
+  for (const s of [-1, 1]) m.box([s * 0.315, py - 0.82, wz], [0.02, 0.34, 0.4], team.main, 'weight');
+  for (const [x, z, r] of [[-0.14, -0.14, 0.16], [0.15, 0.08, 0.17], [-0.08, 0.18, 0.14]]) m.ball([x, py - 0.49, wz + z], [r, r * 0.8, r], 7, c(0x9b978d), 'weight');
+  // Slungan med stenen.
+  for (const s of [-1, 1]) rope(m, [s * 0.02, py, -T_LONG], [s * 0.09, py - 0.62, -T_LONG + 0.12], 0.016, 'sling');
+  m.ball([0, py - 0.72, -T_LONG + 0.12], [0.21, 0.2, 0.21], 8, c(0x9b978d), 'sling');
+  for (const [n, p] of T_WHEELS) wheel(m, n, p, T_AXLE, 0.12);
+  pennon(m, T_FLAG, 1.5, team);
+}
+
 // ---------- Träningsdocka ----------
 
 const DUMMY_BONES: BoneDef[] = [['base', null, 0, 0, 0], ['top', 'base', 0, 0.35, 0]];
@@ -208,7 +279,7 @@ function buildDummy(m: Mesher, team: TeamColors): void {
 
 // ---------- Figuren ----------
 
-const BONES: Record<MachineKind, BoneDef[]> = { mangonel: MANGONEL_BONES, scorpion: SCORPION_BONES, dummy: DUMMY_BONES };
+const BONES: Record<MachineKind, BoneDef[]> = { mangonel: MANGONEL_BONES, scorpion: SCORPION_BONES, trebuchet: TREBUCHET_BONES, dummy: DUMMY_BONES };
 const GEOMETRY = new Map<string, THREE.BufferGeometry>();
 function machineGeometry(kind: MachineKind, owner: number, teamHex: number): THREE.BufferGeometry {
   const key = `${kind}:${owner}`;
@@ -218,9 +289,10 @@ function machineGeometry(kind: MachineKind, owner: number, teamHex: number): THR
     const team = teamColors(teamHex);
     if (kind === 'mangonel') buildMangonel(m, team);
     else if (kind === 'scorpion') buildScorpion(m, team);
+    else if (kind === 'trebuchet') buildTrebuchet(m, team);
     else buildDummy(m, team);
     g = m.build();
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.6);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), kind === 'trebuchet' ? 6 : 2.6);
     GEOMETRY.set(key, g);
   }
   return g;
@@ -288,7 +360,7 @@ export class Machine implements Figure {
     const step = this.lastYaw === null ? 0 : mover.yaw - this.lastYaw;
     this.lastYaw = mover.yaw;
     this.rolled += mover.dist;
-    for (const [n, p] of this.kind === 'mangonel' ? M_WHEELS : S_WHEELS) B[n].rotation.x += (mover.dist - step * p[0]) / p[1];
+    for (const [n, p] of this.kind === 'mangonel' ? M_WHEELS : this.kind === 'trebuchet' ? T_WHEELS : S_WHEELS) B[n].rotation.x += (mover.dist - step * p[0]) / p[1];
     const jolt = smooth(0.2, 1.5, mover.speed) * 0.008 * Math.sin(this.rolled * 9);
 
     // Vimpeln fladdrar.
@@ -299,6 +371,23 @@ export class Machine implements Figure {
     B.base.position.set(0, jolt + (this.kind === 'mangonel' ? 0.03 * kick : 0), -0.1 * kick);
     B.base.rotation.x = (this.kind === 'mangonel' ? 0.05 : -0.03) * kick;
     const reload = i.cooldownTotal * 0.8;
+    if (this.kind === 'trebuchet') {
+      // Uppställningen: bocken reser sig ur släden och armen vevas ner. Skottet: motvikten faller och armen slår över.
+      const up = smooth(0, 1, i.deploy);
+      const cocked = lerp(T_PACKED, T_COCKED, up);
+      let a = cocked;
+      if (s < 0.4) a = lerp(T_COCKED, T_FIRED, Math.sin((s / 0.4) * (Math.PI / 2)) ** 1.6);
+      else if (s < 2) a = T_FIRED - 0.35 * Math.sin((s - 0.4) * 5) * Math.exp(-(s - 0.4) * 1.6);
+      else if (s < reload) a = lerp(T_FIRED, cocked, smooth(2, reload, s));
+      B.frame.position.y = -T_LOW * (1 - up);
+      B.arm.rotation.x = a;
+      // Motvikten hänger rakt ner och pendlar efter slaget.
+      B.weight.rotation.x = -a + (s < 4 ? 0.3 * Math.sin(s * 6) * Math.exp(-s * 1.1) : 0);
+      B.sling.rotation.x = -a * (s < 0.4 ? 0.2 : 1);
+      B.sling.scale.setScalar(i.deploy > 0.7 && (s < 0.3 || s >= reload) ? 1 : 0.0001);
+      B.winch.rotation.x = -(a - T_COCKED) * 6;
+      return;
+    }
     if (this.kind === 'mangonel') {
       // Armen slår upp mot bommen, studsar till, står kvar en stund och vevas sedan tillbaka.
       let a = M_REST;

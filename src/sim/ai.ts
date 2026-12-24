@@ -9,14 +9,14 @@
 //     trä vid sågverk, guld/sten vid gruvläger), omfördelning efter epokens behov, hus i tid,
 //     avlämningsbyggnader vid skog/bär/gruvor, fler stadshus i borgtiden.
 //  3. Epoker: sparar till nästa epok när villagers och byggnadskrav finns.
-//  4. Armé: produktionsbyggnader efter epok, enheter som kontrar det den sett, smedja och linjeuppgraderingar.
+//  4. Armé: produktionsbyggnader efter epok, enheter som kontrar det den sett, smedja, akademi, kloster och linjeuppgraderingar.
 //  5. Strid: försvar av basen (villagers i skydd vid räder), samla armén, anfall när den är starkare,
-//     reträtt när den förlorar, villagers som mål.
+//     reträtt när den förlorar, villagers som mål, sedan byggnaderna. Blidor mot borgar, munkar som helar och omvänder.
 //  6. Mikro (svår): skyttar backar från fotfolk, katapulten siktar där fienden står tätast (och inte där de egna står).
 
 import {
   UNIT_TYPES, BUILDING_TYPES, TECHS, TRAINS, RESEARCHES, RESOURCE_KINDS, AGE_UP_BUILDINGS,
-  isMilitary, isAnimal, ageIndex, canAfford,
+  isMilitary, isAnimal, ageIndex, canAfford, repairPrice,
   type BuildingKind, type Cost, type ResourceKind, type Stock, type TechId, type UnitKind, type ProducerKind,
 } from './defs';
 import type { World, Unit, Building, Producer } from './world';
@@ -93,7 +93,24 @@ const SMITH: { tech: TechId; cls: 'infantry' | 'archer' | 'cavalry' | 'melee' }[
   { tech: 'leatherArmor', cls: 'archer' },
 ];
 
-const LINE_UPS: TechId[] = ['crossbowmanUp', 'eliteSkirmisherUp', 'pikemanUp', 'longswordsmanUp', 'lightCavalryUp'];
+const LINE_UPS: TechId[] = ['crossbowmanUp', 'eliteSkirmisherUp', 'pikemanUp', 'longswordsmanUp', 'lightCavalryUp', 'eliteDrabantUp'];
+
+/** Akademins och klostrets uppgraderingar, i ordning. Villkoren håller dem borta tills det finns något som har nytta av dem. */
+const LATE_TECHS: { tech: TechId; when: (ai: Ai) => boolean }[] = [
+  { tech: 'ballistics', when: (ai) => ai.ranged >= 5 },
+  { tech: 'treadmillCrane', when: (ai) => ai.vills.length >= 40 },
+  { tech: 'chemistry', when: (ai) => ai.ranged >= 8 },
+  { tech: 'siegeEngineers', when: (ai) => ai.siege >= 3 },
+  { tech: 'masonry', when: (ai) => ai.vills.length >= 48 && ai.rich('food', 'wood') },
+  { tech: 'architecture', when: (ai) => ai.rich('food', 'wood') },
+  { tech: 'hoardings', when: (ai) => ai.rich('food', 'wood') },
+  { tech: 'sanctity', when: (ai) => ai.monks.length >= 2 && ai.rich('gold') },
+  { tech: 'fervor', when: (ai) => ai.monks.length >= 2 && ai.rich('gold') },
+  { tech: 'blockPrinting', when: (ai) => ai.monks.length >= 3 && ai.rich('gold') },
+  { tech: 'illumination', when: (ai) => ai.monks.length >= 3 && ai.rich('gold') },
+  { tech: 'devotion', when: (ai) => ai.enemyMonks >= 2 },
+  { tech: 'faith', when: (ai) => ai.enemyMonks >= 3 && ai.rich('gold') },
+];
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -106,6 +123,13 @@ export class Ai {
   army: Unit[] = [];
   jobCount: Record<Job, number> = { food: 0, wood: 0, gold: 0, stone: 0, build: 0, idle: 0, hidden: 0, other: 0 };
   farmCount = 0;
+  /** Sparar till nästa epok: armén hålls mindre så länge, annars äter ersättarna upp maten och epoken kommer aldrig. */
+  private saving = false;
+  monks: Unit[] = [];
+  /** Egna skyttar och belägringsvapen, och fiendens munkar som setts. */
+  ranged = 0;
+  siege = 0;
+  enemyMonks = 0;
   underAttack = false;
   state: ArmyState = 'home';
   // --- Minne ---
@@ -130,6 +154,8 @@ export class Ai {
   private lastTrade = -1e9;
   private lastRebalance = -1e9;
   private nodeCrowd = new Map<number, number>();
+  /** Fiendens byggnader som den känner till (utforskad mark), utan murar och åkrar. */
+  private sites: Producer[] = [];
   private treeCache: { at: number; ids: number[] } = { at: -1e9, ids: [] };
   private started = false;
 
@@ -163,6 +189,7 @@ export class Ai {
     this.villagerProduction(w);
     this.assignVillagers(w);
     this.finishBuildings(w);
+    this.repairs(w);
     this.houses(w);
     this.ageUp(w);
     this.dropSites(w);
@@ -170,8 +197,10 @@ export class Ai {
     this.militaryBuildings(w);
     this.trainArmy(w);
     this.militaryTechs(w);
+    this.lateTechs(w);
     this.townCenters(w);
     this.relics(w);
+    this.monkWork(w);
     this.trade(w);
     this.herdSheep(w);
     if (this.ticks % (this.lv.think * 2) === 0) this.armyControl(w);
@@ -236,6 +265,7 @@ export class Ai {
     const t = w.time;
     this.vills = [];
     this.army = [];
+    this.monks = [];
     this.jobCount = { food: 0, wood: 0, gold: 0, stone: 0, build: 0, idle: 0, hidden: 0, other: 0 };
     this.nodeCrowd.clear();
     const alive = new Set<number>();
@@ -247,7 +277,9 @@ export class Ai {
           this.vills.push(u);
           this.jobCount[this.jobOf(w, u)]++;
           if (u.order.type === 'gather') this.nodeCrowd.set(u.order.nodeId, (this.nodeCrowd.get(u.order.nodeId) ?? 0) + 1);
-        } else if (isMilitary(u.kind) && u.kind !== 'monk') {
+        } else if (u.kind === 'monk') {
+          this.monks.push(u);
+        } else if (isMilitary(u.kind)) {
           if (!(u.autoScout && this.isScout(u))) this.army.push(u);
         }
       } else if (u.owner === this.enemy && u.garrisonedIn === null && w.isVisible(o, Math.floor(u.x), Math.floor(u.z))) {
@@ -257,6 +289,23 @@ export class Ai {
     // Döda enheter glöms, och det som inte setts på två minuter.
     for (const [id, s] of this.seen) if (!alive.has(id) || t - s.t > 120) this.seen.delete(id);
     this.farmCount = w.buildings.filter((b) => b.owner === o && b.kind === 'farm').length;
+    this.ranged = this.army.filter((u) => UNIT_TYPES[u.kind].class === 'archer').length;
+    this.siege = this.army.filter((u) => UNIT_TYPES[u.kind].class === 'siege').length;
+    this.enemyMonks = [...this.seen.values()].filter((s) => s.kind === 'monk').length;
+    this.sites = w.structures(this.enemy).filter((s) => s.kind !== 'farm' && !BUILDING_TYPES[s.kind].wall && !BUILDING_TYPES[s.kind].gate &&
+      w.isExplored(o, Math.floor(s.tx + s.size / 2), Math.floor(s.tz + s.size / 2)));
+    // Stadshuset hemma är rivet men det finns ett annat: där är hemma nu.
+    const tcs = w.townCenters(o).map((p) => ({ x: p.tx + p.size / 2, z: p.tz + p.size / 2 }));
+    if (tcs.length && !tcs.some((p) => dist(p, this.home) < 3)) {
+      tcs.sort((a, b) => dist(a, this.home) - dist(b, this.home));
+      this.home = tcs[0];
+      this.staging = { x: this.home.x + this.dir.x * 8, z: this.home.z + this.dir.z * 8 };
+    }
+  }
+
+  /** Mer på lager än det som behövs till armén. */
+  rich(...res: ResourceKind[]): boolean {
+    return res.every((r) => this.avail[r] > 900);
   }
 
   private isScout(u: Unit): boolean {
@@ -288,6 +337,7 @@ export class Ai {
   private unitPower(w: World, owner: number, kind: UnitKind): number {
     const d = UNIT_TYPES[kind];
     if (!isMilitary(kind) || d.damage <= 0) return 0;
+    if (d.deploys || d.explodes) return 4; // gjorda för byggnader, nästan inget värda i ett slag
     const s = w.stats(owner, kind);
     let p = Math.sqrt(s.hp * (s.damage / d.cooldown));
     if (d.range >= 1) p *= 1.2;
@@ -354,9 +404,10 @@ export class Ai {
   // ---------- Epoker ----------
 
   private ageUp(w: World): void {
+    this.saving = false;
     const o = this.owner;
     const next = w.nextAge(o);
-    if (!next || w.ageResearch(o)) return;
+    if (!next || w.ageResearch(o) || !w.townCenters(o).length) return;
     const idx = ageIndex(next) - 1;
     if (this.vills.length < this.lv.ageAt[idx] || w.time < this.lv.ageMinTime[idx] * 60) return;
     const tech = (['feudalAge', 'castleAge', 'imperialAge'] as TechId[])[idx];
@@ -369,7 +420,10 @@ export class Ai {
     if (tc && this.canSpend(cost)) {
       w.issue({ type: 'research', unitIds: [], owner: o, producerId: tc.id, tech });
       this.take(cost);
-    } else this.reserve(cost); // sparas tills det går
+    } else {
+      this.reserve(cost); // sparas tills det går
+      this.saving = true;
+    }
   }
 
   private idleTc(w: World): Producer | undefined {
@@ -887,6 +941,7 @@ export class Ai {
       siegeWorkshop: n >= 30 ? 1 : 0,
       castle: this.wantsCastle(w) ? 1 : 0,
       monastery: n >= 38 ? 1 : 0,
+      university: n >= 40 ? 1 : 0,
       market: n >= 34 || w.stock[this.owner].gold > 600 ? 1 : 0,
     };
   }
@@ -955,8 +1010,18 @@ export class Ai {
         if (siege >= Math.max(2, Math.round(this.army.length / 8)) || lowGold) return null;
         return count('scorpion') < count('mangonel') && mix.inf > 0.3 ? 'scorpion' : 'mangonel';
       }
-      case 'monastery':
-        return w.units.filter((u) => u.owner === o && u.kind === 'monk').length < 2 && w.relics.some((r) => r.monastery === null && r.carrier === null) ? 'monk' : null;
+      case 'monastery': {
+        // Två som hämtar reliker, sedan några som följer armén (inte lätt svårighetsgrad).
+        const relics = w.relics.some((r) => r.monastery === null && r.carrier === null) ? 2 : 0;
+        const field = this.lv.counters && this.army.length >= 10 && !lowGold ? 4 : 0;
+        return this.monks.length < Math.max(relics, field) ? 'monk' : null;
+      }
+      case 'castle': {
+        // Blidor när det finns något att riva, annars drabanter mot skyttar.
+        const treb = count('trebuchet');
+        if (a >= 3 && !lowGold && this.sites.length && treb < (this.army.length >= 25 ? 3 : 2) && this.army.length >= 10) return 'trebuchet';
+        return !lowGold && count('drabant') < this.army.length * (mix.arch > 0.35 ? 0.35 : 0.12) ? 'drabant' : null;
+      }
       default:
         return null;
     }
@@ -980,7 +1045,8 @@ export class Ai {
       if (k && w.unitLock(o, k)) k = (TRAINS[p.kind] ?? []).find((x) => x !== 'monk' && UNIT_TYPES[x].class !== 'siege' && !w.unitLock(o, x)) ?? null;
       if (!k || queued >= room) continue;
       const cost = UNIT_TYPES[k].cost;
-      const few = this.army.length + queued < this.lv.minArmy[ageIndex(w.age[o])] || this.underAttack;
+      const few = this.army.length + queued < this.lv.minArmy[ageIndex(w.age[o])] * (this.saving ? 0.5 : 1) || (this.underAttack && !this.saving) ||
+        (this.underAttack && this.army.length + queued < this.lv.minArmy[ageIndex(w.age[o])]);
       if (!this.canSpend(cost) && !(few && canAfford(this.raw, cost))) continue;
       w.issue({ type: 'train', unitIds: [], owner: o, producerId: p.id, unit: k });
       this.take(cost);
@@ -997,7 +1063,7 @@ export class Ai {
       return w.queueOf(p.id).queue.length <= (p.kind === 'townCenter' ? 1 : 0);
     });
     if (!producer) return false;
-    const cost = TECHS[tech].cost;
+    const cost = w.techCost(o, tech);
     if (!this.canSpend(cost)) return false;
     w.issue({ type: 'research', unitIds: [], owner: o, producerId: producer.id, tech });
     this.take(cost);
@@ -1026,10 +1092,47 @@ export class Ai {
     }
   }
 
+  private lateTechs(w: World): void {
+    if (ageIndex(w.age[this.owner]) < 2 || this.army.length < 8) return;
+    for (const t of LATE_TECHS) if (t.when(this) && this.research(w, t.tech)) return;
+  }
+
+  // ---------- Lagning ----------
+
+  /** Skadade byggnader lagas när ingen fiende är nära: stadshus, borg och torn först. */
+  private repairs(w: World): void {
+    if (w.structureTuning.repair <= 0 || w.time - this.lastThreat < 4) return;
+    const rank = (s: Producer): number => (s.kind === 'townCenter' ? 0 : s.kind === 'castle' ? 1 : s.kind === 'tower' ? 2 : 3);
+    const hurt = w.structures(this.owner).filter((s) => {
+      if (!s.done || !w.damaged(s.id) || BUILDING_TYPES[s.kind].wall || s.kind === 'farm') return false;
+      const h = w.structureHp(s.id);
+      return h.hp < h.max * 0.9;
+    }).sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+    for (const s of hurt.slice(0, 2)) {
+      if (this.vills.some((u) => u.order.type === 'build' && u.order.buildingId === s.id) || this.dangerous(w, s.tx, s.tz, 8)) continue;
+      const price = repairPrice(s.kind);
+      const part = Object.fromEntries(RESOURCE_KINDS.map((k) => [k, (price[k] ?? 0) * 0.25])) as Cost;
+      if (!this.canSpend(part)) continue;
+      const who = this.pickBuilders(w, { x: s.tx + s.size / 2, z: s.tz + s.size / 2 }, s.size >= 3 ? 3 : 1);
+      const back = who.map((u) => (u.order.type === 'gather' ? u.order.nodeId : null));
+      if (!who.length) continue;
+      w.issue({ type: 'build', unitIds: who.map((u) => u.id), buildingId: s.id, queue: false });
+      who.forEach((u, i) => {
+        if (back[i] !== null) w.issue({ type: 'gather', unitIds: [u.id], nodeId: back[i]!, queue: true });
+      });
+    }
+  }
+
   // ---------- Fler stadshus (borgtiden) ----------
 
   private townCenters(w: World): void {
     const o = this.owner;
+    // Det sista stadshuset är rivet: bygg ett nytt så fort det går, i alla epoker (se World.buildingLock).
+    if (!w.townCenters(o).length) {
+      if (this.mineB(w, 'townCenter').length || this.underAttack || !this.vills.length) return;
+      this.build(w, 'townCenter', this.findSpot(w, 'townCenter', this.home.x, this.home.z, 0, 18, { x: -this.dir.x, z: -this.dir.z }), 6);
+      return;
+    }
     if (ageIndex(w.age[o]) < 2) return;
     const tcs = w.townCenters(o).length + this.mineB(w, 'townCenter').filter((b) => b.progress < 1).length;
     if (tcs >= 1 + this.lv.extraTcs || this.vills.length < 30 + (tcs - 1) * 12) return;
@@ -1061,6 +1164,45 @@ export class Ai {
         }
       }
       if (best >= 0) w.issue({ type: 'relic', unitIds: [m.id], relicId: best });
+    }
+  }
+
+  /** Munkarna: omvänd det dyraste i närheten när tron är full, annars följ armén (och hela på vägen). */
+  private monkWork(w: World): void {
+    if (!this.lv.counters) return;
+    const o = this.owner;
+    const reach = w.convertRange(o) + 3;
+    const field = this.army.filter((u) => this.attackers.has(u.id) || this.state !== 'attack');
+    const taken = new Set<number>();
+    for (const m of this.monks) if (m.order.type === 'convert') taken.add(m.order.targetId);
+    for (const m of this.monks) {
+      if (m.garrisonedIn !== null || w.carriedBy(m) || m.order.type === 'convert' || m.order.type === 'relic') continue;
+      if (m.faith >= 1) {
+        let best: Unit | undefined;
+        let bs = 0;
+        for (const e of w.units) {
+          if (e.owner !== this.enemy || e.hp <= 0 || taken.has(e.id) || dist(e, m) > reach) continue;
+          if (!w.isVisible(o, Math.floor(e.x), Math.floor(e.z)) || w.convertLock(o, e.id) !== null) continue;
+          // Dyra enheter först (pansarryttare), och helst de som är nära.
+          const c = UNIT_TYPES[e.kind].cost;
+          const s = (c.food ?? 0) + (c.wood ?? 0) + (c.gold ?? 0) * 1.5 - dist(e, m) * 6;
+          if (s > bs) {
+            bs = s;
+            best = e;
+          }
+        }
+        if (best) {
+          taken.add(best.id);
+          w.issue({ type: 'convert', unitIds: [m.id], targetId: best.id });
+          continue;
+        }
+      }
+      if (m.order.type === 'heal' || !field.length) continue;
+      // Snett bakom arméns mitt, sett från fienden.
+      const c = this.center(field);
+      const to = this.state === 'attack' ? { x: c.x - this.dir.x * 3, z: c.z - this.dir.z * 3 } : this.staging;
+      if (dist(m, to) < 5 || (m.order.type === 'move' && Math.hypot(m.order.x - to.x, m.order.z - to.z) < 4)) continue;
+      w.issue({ type: 'move', unitIds: [m.id], x: to.x, z: to.z, attackMove: true });
     }
   }
 
@@ -1106,7 +1248,8 @@ export class Ai {
     for (const e of w.units) {
       if (e.owner !== this.enemy || e.hp <= 0 || e.garrisonedIn !== null || !isMilitary(e.kind)) continue;
       if (!w.isVisible(o, Math.floor(e.x), Math.floor(e.z))) continue;
-      if (points.some((p) => Math.abs(e.x - p.x) < p.r && Math.abs(e.z - p.z) < p.r) || this.vills.some((v) => v.garrisonedIn === null && dist(v, e) < 6)) out.push(e);
+      const far = UNIT_TYPES[e.kind].deploys ? 8 : 0; // blidan river på långt håll
+      if (points.some((p) => Math.abs(e.x - p.x) < p.r + far && Math.abs(e.z - p.z) < p.r + far) || this.vills.some((v) => v.garrisonedIn === null && dist(v, e) < 6)) out.push(e);
     }
     return out;
   }
@@ -1121,10 +1264,11 @@ export class Ai {
     return { x: x / Math.max(1, us.length), z: z / Math.max(1, us.length) };
   }
 
-  /** Ger en anfall-gå-order bara till dem som inte redan slåss eller är på väg dit. */
-  private attackMove(w: World, units: Unit[], to: { x: number; z: number }): void {
+  /** Ger en anfall-gå-order bara till dem som inte redan slåss eller är på väg dit. Den som river en byggnad avbryts bara av fiender (`foes`). */
+  private attackMove(w: World, units: Unit[], to: { x: number; z: number }, foes = false): void {
     const ids = units.filter((u) => {
       if (u.order.type === 'attack') return false;
+      if (u.order.type === 'raze' && (!foes || UNIT_TYPES[u.kind].class === 'siege')) return false;
       if (u.order.type === 'move' && u.order.attackMove && Math.hypot(u.order.x - to.x, u.order.z - to.z) < 4) return false;
       return true;
     }).map((u) => u.id);
@@ -1180,11 +1324,11 @@ export class Ai {
       if (!attacking || threatPower > myPower * 0.35) {
         this.state = 'defend';
         this.attackers.clear();
-        this.attackMove(w, this.army, c);
+        this.attackMove(w, this.army, c, true);
         return;
       }
       // Anfallet fortsätter; de som står hemma försvarar.
-      this.attackMove(w, this.army.filter((u) => !this.attackers.has(u.id)), c);
+      this.attackMove(w, this.army.filter((u) => !this.attackers.has(u.id)), c, true);
     } else if (this.state === 'defend') {
       this.state = 'home';
     }
@@ -1242,15 +1386,43 @@ export class Ai {
         .sort((a, b) => (a.kind === 'villager' ? -3 : 0) + dist(a, c) - ((b.kind === 'villager' ? -3 : 0) + dist(b, c)))[0];
       if (prey) {
         this.lastEnemyNearTarget = t;
-        this.attackMove(w, group, prey);
+        this.attackMove(w, group, prey, true);
         return;
       }
+      if (this.siegeCastle(w, group, c)) {
+        this.lastEnemyNearTarget = t;
+        return;
+      }
+      // Någon river fortfarande: målet är inte klart än.
+      if (group.some((u) => u.order.type === 'raze')) this.lastEnemyNearTarget = t;
       if (!this.attackTarget || (dist(c, this.attackTarget) < 6 && t - this.lastEnemyNearTarget > 8)) {
         this.attackTarget = this.pickTarget(w, this.attackTarget);
         this.lastEnemyNearTarget = t;
       }
       this.attackMove(w, group, this.attackTarget);
     }
+  }
+
+  /**
+   * Med blidor i gruppen: ställ dem mot närmaste borg, torn eller stadshus och låt resten hålla sig utanför skotthåll runt
+   * dem. false = inga blidor med, eller inget sådant mål i närheten.
+   */
+  private siegeCastle(w: World, group: Unit[], c: { x: number; z: number }): boolean {
+    const trebs = group.filter((u) => u.kind === 'trebuchet' && dist(u, c) < 20);
+    if (!trebs.length) return false;
+    const mid = (s: Producer) => ({ x: s.tx + s.size / 2, z: s.tz + s.size / 2 });
+    const goal = this.sites.filter((s) => (s.kind === 'castle' || s.kind === 'tower' || s.kind === 'bombardTower' || s.kind === 'townCenter') && dist(mid(s), c) < 32)
+      .sort((a, b) => dist(mid(a), c) - dist(mid(b), c) || a.id - b.id)[0];
+    if (!goal) return false;
+    const ids = trebs.filter((u) => !(u.order.type === 'raze' && u.order.buildingId === goal.id)).map((u) => u.id);
+    if (ids.length) w.issue({ type: 'attack', unitIds: ids, targetId: goal.id });
+    const guard = this.center(trebs);
+    for (const u of group) {
+      if (u.kind === 'trebuchet' || u.order.type === 'attack' || dist(u, guard) < 5) continue;
+      if (u.order.type === 'move' && Math.hypot(u.order.x - guard.x, u.order.z - guard.z) < 4) continue;
+      w.issue({ type: 'move', unitIds: [u.id], x: guard.x, z: guard.z, attackMove: true });
+    }
+    return true;
   }
 
   private shelterPos(w: World, id: number): { x: number; z: number } | null {
@@ -1267,7 +1439,7 @@ export class Ai {
     if (group.length) w.issue({ type: 'move', unitIds: group.map((u) => u.id), x: this.staging.x, z: this.staging.z, attackMove: false });
   }
 
-  /** Står platsen inom skotthåll för en känd fiendeborg? (Den går inte att förstöra, så dit går man inte frivilligt.) */
+  /** Står platsen inom skotthåll för en känd fiendeborg? (Utan blidor går man inte dit frivilligt.) */
   private underCastle(w: World, p: { x: number; z: number }): boolean {
     return w.buildings.some((b) => {
       if (b.kind !== 'castle' || b.owner !== this.enemy || b.progress < 1 || !w.isExplored(this.owner, b.tx + 2, b.tz + 2)) return false;
@@ -1293,6 +1465,12 @@ export class Ai {
       }
     }
     if (best) return best;
+    // Inga villagers att jaga: riv det som finns kvar. Stadshuset och det som tränar enheter först, inte under en borg.
+    const site = this.sites
+      .map((s) => ({ s, x: s.tx + s.size / 2, z: s.tz + s.size / 2 }))
+      .filter((p) => !(not && dist(p, not) < 5) && !this.underCastle(w, p))
+      .sort((a, b) => dist(a, this.home) - (a.s.kind === 'townCenter' ? 25 : TRAINS[a.s.kind] ? 10 : 0) - dist(b, this.home) + (b.s.kind === 'townCenter' ? 25 : TRAINS[b.s.kind] ? 10 : 0) || a.s.id - b.s.id)[0];
+    if (site) return { x: site.x, z: site.z };
     const tc = w.townCenters(this.enemy).find((p) => w.isExplored(this.owner, p.tx + 2, p.tz + 2));
     const base = tc ? { x: tc.tx + 2, z: tc.tz + 2 } : this.enemyGuess;
     if (not && dist(base, not) < 5) {
@@ -1309,7 +1487,7 @@ export class Ai {
     const t = w.time;
     for (const u of this.army) {
       const d = UNIT_TYPES[u.kind];
-      if (d.range < 1 || u.garrisonedIn !== null) continue;
+      if (d.range < 1 || d.deploys || u.garrisonedIn !== null) continue;
       if ((this.kiteUntil.get(u.id) ?? 0) > t) continue;
       if (d.splash) {
         this.aimMangonel(w, u);

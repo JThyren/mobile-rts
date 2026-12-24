@@ -204,6 +204,28 @@ export const SETTINGS = [
   { key: 'tempoBuild', section: 'Tempo', label: 'Byggtakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.4, unit: '×', help: '0,4 = ett hus tar 20 s för en villager (i stället för 8 s).' },
   { key: 'tempoTrain', section: 'Tempo', label: 'Tränings- och forskningstakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.75, unit: '×', help: '0,75 = en villager tar 16 s.' },
 
+  // --- Rivning och belägring ---
+  { key: 'structureDamage', section: 'Rivning och belägring', label: 'Byggnader kan förstöras', type: 'toggle', default: true, help: 'Som i AoE2: alla byggnader och stadshus har hälsa och kan rivas av fienden och lagas av villagers. Av = byggnader går inte att skada (som förut).' },
+  { key: 'structureDamageRate', section: 'Rivning och belägring', label: 'Skada mot byggnader', type: 'range', min: 0.25, max: 4, step: 0.25, default: 1, unit: '×', help: '1 = samma skada per slag som i AoE2 DE. Högre = byggnader rivs snabbare.' },
+  { key: 'repairRate', section: 'Rivning och belägring', label: 'Lagning: takt', type: 'range', min: 0.25, max: 4, step: 0.25, default: 1, unit: '×', help: '1 = en villager lagar 12,5 hälsa per sekund (som i AoE2 DE), en till ger hälften så mycket till. En hel lagning kostar hälften av vad byggnaden kostade.' },
+  { key: 'autoRaze', section: 'Rivning och belägring', label: 'Anfall-gå river byggnader', type: 'toggle', default: true, help: 'När inga fiender finns i närheten river soldaterna fiendens byggnader på vägen, fortsätter på nästa i närheten, och slår sig igenom murar som stänger vägen. Av = de river bara det du pekar på.' },
+  { key: 'arrowsMiss', section: 'Rivning och belägring', label: 'Pilar kan missa mål som rör sig', type: 'toggle', default: true, help: 'Som i AoE2: pilarna siktar på platsen där målet stod, tills Siktlära är framforskad i akademin. Den som står still träffas alltid. Av = pilar träffar alltid.' },
+  { key: 'trebuchetPack', section: 'Rivning och belägring', label: 'Blida: tid att ställa upp och packa ihop', type: 'range', min: 0, max: 12, step: 0.5, default: 5, unit: 's' },
+  { key: 'cannonTowerDamage', section: 'Rivning och belägring', label: 'Kanontorn: skada per skott', type: 'range', min: 20, max: 200, step: 5, default: 120, help: 'AoE2 DE: 120. Skalas inte ner av stridstempot.' },
+  { key: 'cannonTowerRange', section: 'Rivning och belägring', label: 'Kanontorn: räckvidd', type: 'range', min: 4, max: 14, step: 0.5, default: 8, unit: 'rutor' },
+  { key: 'cannonTowerReload', section: 'Rivning och belägring', label: 'Kanontorn: tid mellan skotten', type: 'range', min: 1, max: 10, step: 0.5, default: 6, unit: 's' },
+  { key: 'structureFire', section: 'Rivning och belägring', label: 'Rök och eld på skadade byggnader', type: 'toggle', default: true },
+
+  // --- Munkar ---
+  { key: 'monkConvertRange', section: 'Munkar', label: 'Omvändning: räckvidd', type: 'range', min: 3, max: 15, step: 0.5, default: 9, unit: 'rutor', help: 'AoE2 DE: 9. Boktryck ger 3 till.' },
+  { key: 'monkPrayer', section: 'Munkar', label: 'Omvändning: tid per bön', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.6, unit: 's', help: 'En fiende omvänds efter 5–9 böner (slumpen avgör när). 0,6 = 3–5,5 sekunder.' },
+  { key: 'monkFaith', section: 'Munkar', label: 'Tro: tid tills munken kan omvända igen', type: 'range', min: 5, max: 90, step: 1, default: 31, unit: 's', help: 'AoE2 DE: 62 s, men tempot här är ungefär dubbelt. Handskrifter gör det snabbare.' },
+  { key: 'monkHeal', section: 'Munkar', label: 'Läkning: hälsa per sekund', type: 'range', min: 0.5, max: 10, step: 0.5, default: 2.5, unit: '/s' },
+  { key: 'monkHealSeek', section: 'Munkar', label: 'Läkning: ledig munk hjälper sårade inom', type: 'range', min: 0, max: 15, step: 1, default: 7, unit: 'rutor', help: '0 = munken helar bara den du pekar på.' },
+  { key: 'monkAutoConvert', section: 'Munkar', label: 'Lediga munkar omvänder själva', type: 'toggle', default: false, help: 'Som i AoE2: av. Då omvänder munken bara det du pekar på. På: en ledig munk börjar omvända fiender som kommer inom räckhåll.' },
+  { key: 'monkFaithBar', section: 'Munkar', label: 'Visa trons stapel över munken', type: 'toggle', default: true, help: 'En smal guldstapel ovanför hälsan: full = munken kan omvända.' },
+  { key: 'shelterHeal', section: 'Munkar', label: 'Läkning i skydd', type: 'range', min: 0, max: 2, step: 0.05, default: 0.2, unit: '/s', help: 'Enheter som söker skydd i stadshus och torn läker så här fort (dubbelt i borgen). Örtagård i klostret gör det sex gånger snabbare.' },
+
   // --- Stadshus ---
   { key: 'farmAutoReseed', section: 'Stadshus', label: 'Så om åkrar automatiskt', type: 'toggle', default: true, help: 'När en åker är slut sås den om för 60 trä och bonden bygger upp den igen (som i AoE2 DE). Räcker inte träet, eller är detta av, försvinner åkern.' },
   { key: 'tcAutoStart', section: 'Stadshus', label: 'Auto-produktion från start', type: 'toggle', default: true, help: 'Stadshuset tränar villagers automatiskt (en i taget när kön är tom, det finns mat och plats). Slå av/på per stadshus med 🔁 Auto. Gäller nästa nya spel.' },
@@ -233,8 +255,8 @@ export const SETTINGS = [
   { key: 'armyButton', section: 'Stadshus', label: 'Arméknapp', type: 'toggle', default: true, help: 'Under knappen för lediga villagers, vid TC-kortets nedre hörn. Tryck = markera alla soldater, dubbeltryck = markera och flytta kameran dit.' },
   { key: 'tcCards', section: 'Stadshus', label: 'TC-kort vid skärmkanten', type: 'toggle', default: true, help: 'Ett kort per stadshus till vänster. Ett tryck markerar stadshuset (markerade enheter avmarkeras), dubbeltryck flyttar kameran till stadshuset (cyklar om du har flera).' },
   { key: 'prodCards', section: 'Stadshus', label: 'Genvägskort för produktionsbyggnader', type: 'toggle', default: true, help: 'Ett kort per sorts byggnad du har: kasern, skyttebana och stall under snabbvalen, resten på raden under TC-kortet. Tryck = markera byggnaden (tryck igen = nästa av samma sort), dubbeltryck = kameran dit. Ramen tänds medan något tillverkas, 💤 = står still.' },
-  { key: 'prodCardsEco', section: 'Stadshus', label: 'Genvägskort: även smedja, kvarn, sågverk, gruvläger', type: 'toggle', default: true, help: 'Mindre kort efter de militära.' },
-  { key: 'prodCardSize', section: 'Stadshus', label: 'Genvägskort: kloster och belägringsverkstad', type: 'range', min: 36, max: 80, step: 2, default: 52, unit: 'px' },
+  { key: 'prodCardsEco', section: 'Stadshus', label: 'Genvägskort: även smedja, akademi, kvarn, sågverk, gruvläger', type: 'toggle', default: true, help: 'Mindre kort efter de militära.' },
+  { key: 'prodCardSize', section: 'Stadshus', label: 'Genvägskort: kloster, belägringsverkstad och borg', type: 'range', min: 36, max: 80, step: 2, default: 52, unit: 'px' },
   { key: 'prodCardUnits', section: 'Stadshus', label: 'Genvägskort: enheterna under kortet', type: 'toggle', default: true, help: 'När en kasern, skyttebana, stall m.fl. är markerad hamnar dess enheter på rad under genvägskorten (i stället för i åtgärdsfältet). Uppgraderingar, Riv och kön ligger kvar i fältet.' },
   { key: 'prodUnitSize', section: 'Stadshus', label: 'Genvägskort: enhetsknapparnas storlek', type: 'range', min: 40, max: 84, step: 2, default: 58, unit: 'px' },
   { key: 'prodCardEcoSize', section: 'Stadshus', label: 'Genvägskort: övriga byggnader', type: 'range', min: 28, max: 70, step: 2, default: 40, unit: 'px' },

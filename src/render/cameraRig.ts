@@ -128,10 +128,16 @@ export class CameraRig {
     return this.marchToGround(this.raycaster.ray.origin, this.raycaster.ray.direction, out);
   }
 
-  /** Skärmposition (pixlar) för en punkt i världen. */
+  /** Skärmposition (pixlar) för en punkt i världen. Bakom kameran = långt utanför skärmen (projektionen speglas annars in i bilden). */
   worldToScreen(x: number, y: number, z: number): { x: number; y: number } {
+    if (!this.inFront(x, y, z)) return { x: -1e6, y: -1e6 };
     const p = this.tmp.set(x, y, z).project(this.camera);
     return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
+  }
+
+  /** Ligger punkten framför kameran? */
+  inFront(x: number, y: number, z: number): boolean {
+    return this.tmp.set(x, y, z).applyMatrix4(this.camera.matrixWorldInverse).z < -this.camera.near;
   }
 
   /**

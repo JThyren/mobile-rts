@@ -52,6 +52,20 @@ export const ICON = {
   palisadeGate: ch(39),
   relic: ch(40), // relikskrin
   townCenter: ch(41), // stadshus: timrad hall med dubbla tak och fana
+  university: ch(42), // akademi: bok och valvbåge
+  cannonTower: ch(43), // kanontorn
+  // Borgens enheter
+  drabant: ch(44), // stor sköld och yxa
+  eliteDrabant: ch(45), // samma med krona och två yxor
+  petard: ch(46), // krutfat med brinnande stubin
+  trebuchet: ch(47), // blida
+  // Akademin och borgen
+  fortWall: ch(48), // mur med kraftiga tinnar och järnband
+  keep: ch(49), // kastal: brett torn
+  arrowslit: ch(50), // skottglugg
+  hoardings: ch(51), // skyttegång av trä på borgmur
+  // Ordrar
+  convert: ch(52), // munkens stav med strålar (omvänd)
 } as const;
 
 export type IconName = keyof typeof ICON;
