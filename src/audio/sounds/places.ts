@@ -1,7 +1,7 @@
 // Byggnader: varje byggnad har ett eget ljud när man markerar den, plus bygge, rivning och portar.
 
-import { hit, hump, line, type Kit, type Sig } from '../dsp';
-import { bell, coins, crumbs, drum, horn, metal, rustle, seq, stone, thud, whoosh, wood, woodModes, type SoundSpec } from './parts';
+import { hump, line, type Kit, type Sig } from '../dsp';
+import { bell, coins, crumbs, drum, horn, mellow, metal, rustle, seq, softWood, stone, thud, whoosh, wood, woodModes, type SoundSpec } from './parts';
 
 /** Svärd som dras ur skidan. */
 export function draw(k: Kit): Sig {
@@ -50,15 +50,15 @@ function hinge(k: Kit, sec: number, up: boolean): Sig {
 const bang = (k: Kit, size: number): Sig => k.add(k.add(wood(k, size, 1.2, 0.8), thud(k, 72, 0.16, 800), 0, 0.8), metal(k, 0.3, 1400, 0.1, 0.7), 0.012, 0.09);
 
 export const PLACES: Record<string, SoundSpec> = {
-  place: { label: 'Placera byggnad', group: 'ui', variants: 3, gain: -9, gap: 0.08, max: 2, bend: 0.05, make: (k) => seq(k, 0.5, [[0, 0.9, thud(k, 74, 0.14, 900)], [0, 0.8, wood(k, 0.8, 1)], [k.r(0.08, 0.11), 0.55, wood(k, 0.55, 1)], [0.02, 0.2, crumbs(k, 0.3, 14, 1600, (t) => 1 - t / 0.3)]]) },
+  place: { label: 'Placera byggnad', group: 'ui', variants: 3, gain: -15, gap: 0.08, max: 2, bend: 0.05, make: (k) => seq(k, 0.5, [[0, 0.7, mellow(k, thud(k, 74, 0.14, 700), 1600)], [0, 0.8, softWood(k, 0.9, 1)], [k.r(0.08, 0.11), 0.55, softWood(k, 0.65, 1)]]) },
   built: {
-    label: 'Bygget är klart', group: 'place', variants: 2, gain: -8, gap: 0.2, max: 2, bend: 0.02,
+    label: 'Bygget är klart', group: 'place', variants: 2, gain: -13, gap: 0.2, max: 2, bend: 0.02,
     make: (k) => {
       // Två sista slag och en varm klang i kvint.
       const a = k.empty(1.1);
-      k.add(a, k.add(wood(k, 0.5, 1), k.puff(0.04, 1500, 7000, hit(0.0004, 0.02)), 0, 0.5), 0, 0.7);
-      k.add(a, k.add(wood(k, 0.46, 1), k.puff(0.04, 1500, 7000, hit(0.0004, 0.02)), 0, 0.5), 0.14, 0.9);
-      const bar = (f: number): Sig => k.strike(0.75, [[f, 0.55, 1], [f * 3.93, 0.16, 0.28], [f * 9.1, 0.05, 0.1]], 0.0016, 0.001);
+      k.add(a, softWood(k, 0.75, 1), 0, 0.6);
+      k.add(a, softWood(k, 0.65, 1), 0.14, 0.75);
+      const bar = (f: number): Sig => k.strike(0.75, [[f, 0.6, 1], [f * 3.93, 0.12, 0.1]], 0.005, 0.001);
       k.add(a, bar(392), 0.3, 0.5);
       k.add(a, bar(587.3), 0.4, 0.6);
       return k.room(a, 0.5, 0.2);

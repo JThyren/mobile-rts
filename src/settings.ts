@@ -47,6 +47,7 @@ export const SETTINGS = [
   { key: 'soundVolume', section: 'Ljud', label: 'Volym', type: 'range', min: 0, max: 100, step: 5, default: 70, unit: '%' },
   { key: 'soundFight', section: 'Ljud', label: 'Strid', type: 'range', min: 0, max: 100, step: 5, default: 100, unit: '%', help: 'Vapen, skott, träffar och fallna.' },
   { key: 'soundWork', section: 'Ljud', label: 'Arbete och byggnader', type: 'range', min: 0, max: 100, step: 5, default: 90, unit: '%', help: 'Hugg, hackor, hammare, lämnat byte, färdiga byggen och portar.' },
+  { key: 'soundCrowd', section: 'Ljud', label: 'Många arbetar: dämpa varje slag', type: 'range', min: 0, max: 100, step: 5, default: 30, unit: '%', help: 'Ju fler som hugger och hamrar i bild, desto svagare hörs varje slag. 0 = alla slag lika starka.' },
   { key: 'soundMove', section: 'Ljud', label: 'Steg, hovar och hjul', type: 'range', min: 0, max: 100, step: 5, default: 80, unit: '%' },
   { key: 'soundUi', section: 'Ljud', label: 'Knappar, markering och ordrar', type: 'range', min: 0, max: 100, step: 5, default: 90, unit: '%' },
   { key: 'soundAlerts', section: 'Ljud', label: 'Varningar och fanfarer', type: 'range', min: 0, max: 100, step: 5, default: 100, unit: '%', help: 'Horn när du blir anfallen, ny epok, klar uppgradering, reliker.' },

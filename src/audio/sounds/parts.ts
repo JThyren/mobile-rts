@@ -71,6 +71,22 @@ export function impact(k: Kit, o: Impact): Sig {
 export const wood = (k: Kit, size: number, ring = 1, bright = 1): Sig =>
   impact(k, { f: 285 / size ** 0.8, noise: 0.12 * ring, thin: 1, slope: 0.19 + 0.35 * Math.log2(bright), q: 1.12, ring: 0.07 * ring, tilt: 0.08, spread: 1.29, attack: 0.0038, mix: 1.5 });
 
+/**
+ * Mjukt slag mot trä: som en träklubba. Långsammare anslag och nästan inget över cut Hz, så att det går att höra
+ * hundratals gånger utan att skära i öronen (ägaren tyckte att bygge och skörd lät för hårt).
+ */
+export function softWood(k: Kit, size: number, ring = 1, cut = 2300): Sig {
+  const a = impact(k, { f: 330 / size ** 0.8, noise: 0.13 * ring, thin: 1.1, slope: -0.1, q: 1, ring: 0.1 * ring, tilt: -0.25, spread: 1.33, attack: 0.008, mix: 1.1 });
+  return mellow(k, a, cut);
+}
+
+/** Tar bort det vassa: två mjuka filter i följd över cut Hz, och en rundad början. */
+export function mellow(k: Kit, a: Sig, cut: number, attack = 0.006): Sig {
+  k.filter(a, 'low', cut, 0.6);
+  k.filter(a, 'low', cut * 1.5, 0.6);
+  return k.shape(a, (t) => (t < attack ? Math.sin((t / attack) * (Math.PI / 2)) ** 2 : 1));
+}
+
 /** Sten mot sten: hårda, korta toner högt upp. */
 export const stone = (k: Kit, size: number): Sig =>
   impact(k, { f: 666 / size, noise: 0.1, thin: 0.25, slope: -0.05, q: 0.85, ring: 0.13, tilt: -0.55, spread: 1.31, attack: 0.0048, mix: 0.8 });

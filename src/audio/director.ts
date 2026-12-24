@@ -72,6 +72,9 @@ export class Director {
   private nextAnimal = 5;
   /** Hur mycket strid som hörts nyss (fåglarna tystnar). */
   private heat = 0;
+  /** Hur många verktygsslag som hörts den senaste sekunden (klingar av), och när det räknades. */
+  private busy = 0;
+  private busyAt = 0;
   /** Vyn i rutor: halva bredden och halva djupet på marken. */
   private halfW = 13;
   private halfD = 8;
@@ -90,6 +93,7 @@ export class Director {
     this.fresh = true;
     this.newMatch = world.mode === 'match' && world.time < 1;
     this.heat = 0;
+    this.busy = this.busyAt = 0;
     takeCue(); // ordrar som spelet självt gav när matchen skapades hörs inte
   }
 
@@ -135,6 +139,19 @@ export class Director {
     const l = this.loud(x, z) * gain;
     if (l < 0.02) return false;
     return sfx(name, { gain: l, pan: Math.max(-0.75, Math.min(0.75, ((x - this.target.x) / this.halfW) * 0.65)), rate, delay });
+  }
+
+  /**
+   * Ett slag med ett verktyg. Ju fler som arbetar i bild, desto svagare hörs varje slag, så att tio byggare
+   * låter som ett arbetslag och inte tio gånger starkare än en (⚙ Ljud → Många arbetar).
+   */
+  private tool(name: string, x: number, z: number, clock: number): void {
+    const l = this.loud(x, z);
+    const busy = this.busy * Math.exp(-Math.max(0, clock - this.busyAt));
+    const gain = 1 / Math.sqrt(1 + (settings.soundCrowd / 100) * busy);
+    this.busy = busy + l * l;
+    this.busyAt = clock;
+    this.at(name, x, z, gain);
   }
 
   // ---------- Enheter ----------
@@ -236,19 +253,19 @@ export class Director {
     if (o.type === 'build' && u.isBuilding) {
       // Samma klocka som hammaren i animationen (render/figures/human.ts), så att slaget hörs när det syns.
       const beat = ((clock + ((u.id * 0.618034) % 1) * 9) / 0.75) % 1;
-      if (beat < t.beat && audible && w.time - u.lastWorkAt > 1.4) this.at('hammer', u.x, u.z);
+      if (beat < t.beat && audible && w.time - u.lastWorkAt > 1.4) this.tool('hammer', u.x, u.z, clock);
       t.beat = beat;
       return;
     }
     if (u.lastWorkAt === t.workAt) return;
     t.workAt = u.lastWorkAt;
     if (!audible) return;
-    if (o.type === 'farm') this.at('hoe', u.x, u.z);
-    else if (o.type === 'hunt') this.at('butcher', u.x, u.z);
+    if (o.type === 'farm') this.tool('hoe', u.x, u.z, clock);
+    else if (o.type === 'hunt') this.tool('butcher', u.x, u.z, clock);
     else if (o.type === 'gather') {
       const n = w.nodes[o.nodeId];
       if (!n) return;
-      this.at(n.kind === 'tree' ? (n.felled ? 'chopLog' : 'chop') : n.kind === 'berries' ? 'forage' : n.resource === 'gold' ? 'mineGold' : 'mineStone', u.x, u.z);
+      this.tool(n.kind === 'tree' ? (n.felled ? 'chopLog' : 'chop') : n.kind === 'berries' ? 'forage' : n.resource === 'gold' ? 'mineGold' : 'mineStone', u.x, u.z, clock);
     }
   }
 
