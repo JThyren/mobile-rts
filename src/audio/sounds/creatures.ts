@@ -1,13 +1,9 @@
 // Djur och förflyttning: läten, hovar, steg och hjul.
 
-import { hump, line, type Kit, type Sig } from '../dsp';
+import { clip } from '../clips';
+import { SR, hump, line, type Kit, type Sig } from '../dsp';
 import { crumbs, metal, rustle, throat, thud, whoosh, wood, type SoundSpec, type Throat } from './parts';
 
-const SHEEP: Throat = {
-  sec: 0.83, pitch: 395, curve: [0.96, 0.95, 1, 0.65], rate: 11.6, fm: 0.065, am: 0.22, from: 0.05,
-  tube: [[870, 0.29], [2150, 0.68], [2750, 0.72], [3470, 0.7]], width: 0.18, open: [0.46, 1.02, 0.28],
-  breath: 0.23, rough: 0.004, tilt: 7500, attack: 0.055, hold: 0.54, sustain: 0.41,
-};
 const HORSE: Throat = {
   sec: 1.7, pitch: 1255, curve: [0.56, 0.96, 0.85, 0.79], rate: 9.5, fm: 0.046, am: 0.58, from: 0.08,
   tube: [[710, 0.56], [2960, 0.95], [3780, 0.38], [6400, 0.39]], width: 0.26, open: [0.62, 1.05, 0.055],
@@ -24,7 +20,8 @@ const BOAR: Throat = {
   breath: 0.06, rough: 0.077, tilt: 3600, attack: 0.2, hold: 0.7, sustain: 0.6,
 };
 
-const baa = (k: Kit, v: number): Sig => throat(k, SHEEP, [1, 0.9, 1.12, 1.02][v % 4], [0.83, 0.95, 0.7, 1.05][v % 4]);
+/** Ett riktigt får (inspelat, se clips.ts). Bruset ovanför bräkets övertoner tas bort. */
+const baa = (k: Kit, v: number): Sig => k.filter(clip('sheep', v), 'low', 9500);
 const neigh = (k: Kit, v: number, long: number): Sig => throat(k, HORSE, [1, 0.94, 1.05][v % 3], [1.65, 1.8, 1.5][v % 3] * long);
 
 /** Frustning: luft genom fladdrande läppar. */
@@ -78,11 +75,13 @@ function step(k: Kit): Sig {
 }
 
 export const CREATURES: Record<string, SoundSpec> = {
-  sheep: { label: 'Får', group: 'ambience', variants: 4, gain: -11, gap: 0.25, max: 2, bend: 0.06, make: baa },
-  sheepDeath: { label: 'Får slaktas', group: 'fight', variants: 2, gain: -13, gap: 0.2, max: 2, bend: 0.05, make: (k, v) => {
-    const a = k.empty(0.75);
-    k.add(a, k.shape(baa(k, v + 2), line([[0, 1], [0.24, 1], [0.34, 0]])));
-    return k.add(a, thud(k, 85, 0.13, 700), 0.36, 0.3);
+  sheep: { label: 'Får', group: 'ambience', variants: 5, gain: -11, gap: 0.25, max: 2, bend: 0.06, clip: 'sheep', make: baa },
+  sheepDeath: { label: 'Får slaktas', group: 'fight', variants: 2, gain: -13, gap: 0.2, max: 2, bend: 0.05, clip: 'sheep', make: (k, v) => {
+    // Bräket bryts av, sedan faller kroppen i gräset.
+    const a = k.empty(0.95);
+    const cry = baa(k, v ? 3 : 2).subarray(Math.round(0.15 * SR));
+    k.add(a, k.shape(cry, line([[0, 0], [0.012, 1], [0.43, 1], [0.55, 0]])));
+    return k.add(a, thud(k, 85, 0.13, 700), 0.54, 0.3);
   } },
   boar: { label: 'Vildsvin grymtar', group: 'ambience', variants: 3, gain: -12, gap: 0.3, max: 2, bend: 0.08, make: (k) => {
     const a = k.empty(0.75);

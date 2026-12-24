@@ -432,7 +432,7 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 - Alla provbilder finns i `tools/icon/utkast/` (används inte i spelet).
 
 ### Ljud (byggt – ägarens önskan)
-Allt som händer i spelet hörs: 100 ljud i 279 varianter. **Inga ljudfiler** – varje ljud räknas fram i kod när spelet startar, precis som modellerna. Musik och röster som svarar med ord ingår inte.
+Allt som händer i spelet hörs: 110 ljud i 302 varianter. Nästan alla räknas fram i kod när spelet startar, precis som modellerna. **Fåret är inspelat** (ägaren tyckte att det framräknade bräket lät konstgjort): fem riktiga bräk, ca 80 kB, också i slaktljudet. Musik och röster som svarar med ord ingår inte.
 
 - **Så låter vad:**
   - *Arbete:* yxa i stående och fällt träd, hacka i guld och sten, hammare på byggen, hacka på åkern, bär, slakt. Hugget hörs när verktyget träffar i bilden. Trädet knakar, faller och slår i marken samtidigt som i animationen. Lämnat trä, mat, guld och sten låter olika.
@@ -449,7 +449,8 @@ Allt som händer i spelet hörs: 100 ljud i 279 varianter. **Inga ljudfiler** �
 - **iPhone:** ljudet börjar vid första trycket (telefonens regel) och kommer tillbaka efter samtal eller appbyte. Ljudlösa läget på telefonen gäller, och spelarens egen musik fortsätter.
 - **Paus** tystar världen men inte knapparna.
 - **Teknik** (`src/audio/`): `dsp.ts` (byggstenar för syntes), `sounds/` (recepten – nytt ljud = en rad där), `worker.ts` (räknar fram ljuden vid sidan av spelet), `engine.ts` (uppspelning, högst 28 röster, viktiga ljud tar plats från oviktiga), `director.ts` (läser av världen varje bildruta). Simuleringen vet inget om ljud och är oförändrad. Uppmätt på datorn: cirka 25 MB minne, 0,5 ms per bildruta i en strid med 190 enheter, alla ljud klara inom 10 s från start (de vanligaste efter 4 s). Inte uppmätt på iPhone.
-- Ljuden är kontrollerade med mätningar och en automatisk ljudigenkännare, inte med öron. Ägarens omdöme gäller. Låter något konstgjort går det att byta just det ljudet mot en fri inspelning.
+- **Inspelade ljud** ligger i `src/audio/clips/` med källa och licens per fil i `README.md` där (bara CC0: fritt, utan krav på namn). `src/audio/clips.ts` läser dem i workern, sedan går de genom samma recept, volym och provlyssning som de andra. Går en fil inte att hämta är just det lätet tyst.
+- De framräknade ljuden är kontrollerade med mätningar och en automatisk ljudigenkännare, inte med öron. **Fårets gamla bräk fick höga poäng av igenkännaren men lät ändå fel**, så poängen säger bara vad ljudet liknar, inte om det låter äkta. Ägarens omdöme gäller: låter något konstgjort byts det mot en fri inspelning på samma sätt.
 
 ### Ikoner
 - **Genomgång av alla ikoner** (ägarens önskan): varje ikon ska föreställa det den står för, och två olika saker ska inte ha samma ikon (en uppgradering delar ikon med enheten den ger). Passar en vanlig emoji behålls den, annars ritas en egen SVG. Tecknen finns i `src/sim/icons.ts` (`ICON`), bilderna i `src/ui/icons.ts`. **Ny enhet, byggnad eller uppgradering: rita en ikon där om ingen emoji passar.**

@@ -1,5 +1,6 @@
 // Delar som flera ljud använder: trä, sten, metall, mynt, löv och dunsar.
 
+import type { ClipName } from '../clips';
 import { hit, hump, line, type Kit, type Mode, type Sig } from '../dsp';
 
 /** Vilken sorts ljud det är: styr volymen i kontrollpanelen. */
@@ -20,6 +21,8 @@ export interface SoundSpec {
   bend?: number;
   /** Rummets svans (0 = torrt). Utomhusljud får en kort, svag svans av sig själva. */
   air?: number;
+  /** Receptet bygger på en inspelning, som måste vara läst först. */
+  clip?: ClipName;
   make(k: Kit, variant: number): Sig;
 }
 
