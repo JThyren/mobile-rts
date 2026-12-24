@@ -374,6 +374,7 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 
 - **Riddaren till häst med lyft svärd framför borgen i solnedgång** (ägaren tyckte att den gamla, en platt ritad stuga, var för enkel). Bilden är renderad ur **spelets egna modeller** (pansarryttaren och imperietidens borg), med blankare stål och solnedgångsljus. Riddaren är stor och borgen en dämpad lila siluett, så att motivet går att läsa även i 60 punkter på hemskärmen.
 - Motivet ligger i `tools/icon/scene.ts` och bilderna (180, 192, 512) görs om med `node tools/icon/render.mjs`. Ändras modellerna mycket: kör om skriptet. **Byt filnamn när motivet ändras** (`index.html` och `manifest.webmanifest`), annars kan telefonen visa den gamla bilden ur sitt minne.
+- Alla provbilder finns i `tools/icon/utkast/` (används inte i spelet).
 
 ### Ljud (byggt – ägarens önskan)
 Allt som händer i spelet hörs: 100 ljud i 279 varianter. **Inga ljudfiler** – varje ljud räknas fram i kod när spelet startar, precis som modellerna. Musik och röster som svarar med ord ingår inte.
