@@ -1,5 +1,8 @@
 // Kontrollpanelen byggs automatiskt från SETTINGS. Öppnas med kugghjulet uppe till höger.
 
+import { audio } from '../audio/engine';
+import { SOUNDS, SOUND_LISTS } from '../audio/sounds';
+import { cue, CueRank } from '../audio/cues';
 import { SETTINGS, settings, setSetting, resetSettings, onSettingChange, settingRelevant, type SettingDef, type SettingKey } from '../settings';
 
 export interface PanelActions {
@@ -121,6 +124,7 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
       });
       body.appendChild(nm);
     }
+    if (key === 'soundReach') body.appendChild(soundList());
     if (key === 'mapSeed') {
       const rnd = document.createElement('button');
       rnd.className = 'panel-button';
@@ -174,6 +178,7 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
   });
 
   const setOpen = (open: boolean) => {
+    cue(open ? 'open' : 'close', CueRank.Menu);
     panel.hidden = !open;
     button.hidden = open;
   };
@@ -182,4 +187,46 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
 
   host.append(button, panel);
   return { isOpen: () => !panel.hidden };
+}
+
+/**
+ * Provlyssning: alla ljud i spelet, ett per knapp (ett tryck till = nästa variant). Så går det att säga
+ * precis vilket ljud som ska ändras.
+ */
+function soundList(): HTMLElement {
+  const box = document.createElement('details');
+  box.className = 'sound-list';
+  const head = document.createElement('summary');
+  head.textContent = `🎧 Provlyssna alla ljud (${Object.keys(SOUNDS).length})`;
+  box.appendChild(head);
+  // Knapparna skapas först när listan öppnas.
+  box.addEventListener('toggle', () => {
+    if (!box.open || box.childElementCount > 1) return;
+    for (const list of SOUND_LISTS) {
+      const title = document.createElement('div');
+      title.className = 'sound-list-title';
+      title.textContent = list.title;
+      const grid = document.createElement('div');
+      grid.className = 'sound-list-grid';
+      for (const name of list.names) {
+        const b = document.createElement('div');
+        b.className = 'sound-list-item';
+        b.setAttribute('role', 'button');
+        const { label, variants } = SOUNDS[name];
+        const count = document.createElement('small');
+        count.textContent = variants > 1 ? `${variants} varianter` : '';
+        b.append(label, count);
+        b.addEventListener('click', () => {
+          const v = audio.preview(name);
+          if (v < 0) count.textContent = settings.soundOn ? 'räknas fram…' : 'ljudet är avstängt';
+          else if (variants > 1) count.textContent = `variant ${v + 1} av ${variants}`;
+          for (const el of box.querySelectorAll('.on')) el.classList.remove('on');
+          b.classList.add('on');
+        });
+        grid.appendChild(b);
+      }
+      box.append(title, grid);
+    }
+  });
+  return box;
 }

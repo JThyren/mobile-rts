@@ -42,6 +42,17 @@ export const SETTINGS = [
   { key: 'doubleTapTime', section: 'Styrsystem', label: 'Dubbeltryck: max tid mellan trycken', type: 'range', min: 0.2, max: 0.6, step: 0.05, default: 0.35, unit: 's', help: 'Dubbeltryck på en egen enhet markerar alla av samma typ som syns på skärmen.' },
   { key: 'ghostOffset', section: 'Styrsystem', label: 'Spökbyggnad ovanför fingret', type: 'range', min: 0, max: 140, step: 5, default: 70, unit: 'px', help: 'Direkt-läget: när du drar spökbyggnaden hamnar den så här högt ovanför fingret, så att fingret inte skymmer.' },
 
+  // --- Ljud ---
+  { key: 'soundOn', section: 'Ljud', label: 'Ljud', type: 'toggle', default: true, help: 'Telefonens ljudlösa läge gäller också: hörs inget, kolla knappen på sidan. Din egen musik fortsätter spela.' },
+  { key: 'soundVolume', section: 'Ljud', label: 'Volym', type: 'range', min: 0, max: 100, step: 5, default: 70, unit: '%' },
+  { key: 'soundFight', section: 'Ljud', label: 'Strid', type: 'range', min: 0, max: 100, step: 5, default: 100, unit: '%', help: 'Vapen, skott, träffar och fallna.' },
+  { key: 'soundWork', section: 'Ljud', label: 'Arbete och byggnader', type: 'range', min: 0, max: 100, step: 5, default: 90, unit: '%', help: 'Hugg, hackor, hammare, lämnat byte, färdiga byggen och portar.' },
+  { key: 'soundMove', section: 'Ljud', label: 'Steg, hovar och hjul', type: 'range', min: 0, max: 100, step: 5, default: 80, unit: '%' },
+  { key: 'soundUi', section: 'Ljud', label: 'Knappar, markering och ordrar', type: 'range', min: 0, max: 100, step: 5, default: 90, unit: '%' },
+  { key: 'soundAlerts', section: 'Ljud', label: 'Varningar och fanfarer', type: 'range', min: 0, max: 100, step: 5, default: 100, unit: '%', help: 'Horn när du blir anfallen, ny epok, klar uppgradering, reliker.' },
+  { key: 'soundAmbience', section: 'Ljud', label: 'Fåglar, vind och djur', type: 'range', min: 0, max: 100, step: 5, default: 80, unit: '%' },
+  { key: 'soundReach', section: 'Ljud', label: 'Hörs utanför skärmen', type: 'range', min: 0, max: 20, step: 1, default: 6, unit: 'rutor', help: 'Ljuden tonar bort så här långt utanför bilden. 0 = bara det som syns hörs, som i AoE2.' },
+
   // --- Kantscroll (styrsystemet Kantscroll; spökbyggnaden scrollar vid kanten i båda direkt-lägena) ---
   { key: 'edgeWidth', section: 'Kantscroll', label: 'Kantzonens bredd', type: 'range', min: 20, max: 120, step: 2, default: 50, unit: 'px' },
   { key: 'edgeDelay', section: 'Kantscroll', label: 'Väntetid innan kameran åker', type: 'range', min: 0, max: 0.6, step: 0.05, default: 0.15, unit: 's', help: 'Så att ett snabbt tryck vid kanten fortfarande markerar, och en box kan dras från kanten.' },
@@ -253,6 +264,7 @@ export const SETTINGS = [
     ],
     help: 'Nere till vänster: all produktion och alla byggval på samma ställe vid vänster kant. Knapparna ligger ovanpå box-ytan; dra boxen eller tryck ovanför dem.',
   },
+  { key: 'tcRoofFade', section: 'Visning', label: 'Stadshusets tak när någon står under', type: 'range', min: 0, max: 1, step: 0.05, default: 0.1, help: 'Så mycket syns taket när en enhet är under det. 0 = taket försvinner, 1 = tonas aldrig.' },
   { key: 'dropButton', section: 'Visning', label: 'Knappen Lämna (villagers)', type: 'toggle', default: true, help: '📥 Lämna: markerade villagers går till närmaste avlämning med det de bär och fortsätter sedan. Syns bara när någon av dem bär något. Tryck på den när du byter resurs, före eller efter den nya ordern, så går inget förlorat.' },
   { key: 'gridCols', section: 'Visning', label: 'Rutnät: kolumner', type: 'range', min: 3, max: 7, step: 1, default: 5 },
   { key: 'gridCell', section: 'Visning', label: 'Rutnät: rutstorlek', type: 'range', min: 40, max: 76, step: 2, default: 56, unit: 'px' },

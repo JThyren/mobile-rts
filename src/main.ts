@@ -10,6 +10,9 @@ import { buildingModelTop } from './render/buildings';
 import { UnitsView } from './render/unitsView';
 import { RallyLines } from './render/rallyLines';
 import { CameraRig } from './render/cameraRig';
+import { audio } from './audio/engine';
+import { Director } from './audio/director';
+import { cue, CueRank } from './audio/cues';
 import { PALETTE } from './render/palette';
 import { Joystick } from './input/joystick';
 import { ThumbPan } from './input/thumbPan';
@@ -116,6 +119,12 @@ const waypoints = new Waypoints(world);
 scene.add(waypoints.root);
 const fog = new FogOfWar(world);
 unitsView.sees = (x, z) => fog.sees(x, z);
+// Ljuden räknas fram vid sidan av när spelet har kommit igång.
+window.setTimeout(() => audio.load(), 300);
+// Alla knappar tickar till. Ger knappen en order eller öppnar något hörs det ljudet i stället.
+window.addEventListener('pointerup', (e) => {
+  if (e.target instanceof Element && e.target.closest('button, select, input[type=checkbox]')) cue('tap', CueRank.Tap);
+}, { capture: true, passive: true });
 
 /** Kameran börjar över spelarens stadshus (som i AoE2). */
 const lookAtStart = () => {
@@ -136,6 +145,8 @@ const lookAtStart = () => {
   rig.lookAt(rig.target.x + ((p1.x - p0.x) / 100) * shift, rig.target.z + ((p1.z - p0.z) / 100) * shift);
 };
 const rig = new CameraRig(world.map);
+const director = new Director(rig.target, (x, z) => fog.sees(x, z));
+director.setWorld(world);
 lookAtStart();
 const ctrl = new Controller(world, rig);
 // Byggnader träffas på skärmen efter de riktiga modellernas höjd (tak och väggar, inte bara marken).
@@ -158,6 +169,7 @@ function rebuildWorld(fresh = true, keepCamera = false): void {
   if (!keepCamera) lookAtStart();
   floating.clear();
   banner.clear();
+  director.setWorld(world);
   overlay.classList.toggle('mode-battle', world.mode === 'battle');
   lab.setVisible(world.mode === 'battle');
   if (world.mode === 'battle') {
@@ -662,6 +674,7 @@ function frame(): void {
   }
 
   worldView.updateAges(world.age);
+  worldView.updateRoofs(world.units.filter((u) => u.garrisonedIn === null && world.canSeeUnit(0, u)), settings.tcRoofFade, dt);
   ctrl.update();
   // Följ-läget: kameran glider mjukt efter de följda enheterna.
   const follow = ctrl.followTarget();
@@ -676,6 +689,7 @@ function frame(): void {
   pause.update(world.mode !== 'battle');
   tcCards.update();
   buildingCancel.update(now);
+  director.frame(dt, alpha, world.mode === 'battle' ? lab.running && lab.paused : pause.active);
   // Stridslabbet: inga "Du blir anfallen!" (det är ju meningen).
   if (world.mode === 'battle') world.events.length = 0;
   banner.consume(world);
@@ -754,6 +768,6 @@ function updateTileMarker(tx: number, tz: number): void {
 }
 
 // Så att automatiska tester kan läsa spelets tillstånd.
-(window as unknown as { __game: unknown }).__game = { get world() { return world; }, ctrl, rig, direct };
+(window as unknown as { __game: unknown }).__game = { get world() { return world; }, ctrl, rig, direct, audio, director };
 
 requestAnimationFrame(frame);

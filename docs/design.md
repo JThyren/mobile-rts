@@ -136,6 +136,13 @@ Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 - **Minikarta** (byggd) uppe till höger under ⚙: terräng efter höjd, träd mörkgröna, bär/guld/sten i resursfärg, byggnader och enheter i lagfärg (markerade vita), kamerans synfält som vit fyrhörning. Dimman som i 3D: svart där man aldrig varit, mörkare där ingen ser. Fiender och djur syns bara där man ser (vilda djur som ljusa små prickar). Tryck eller dra på den = kameran dit. Rakt uppifrån med samma riktning som kameran (inte vriden som i AoE2, eftersom kameran inte vrids). Storlek och genomskinlighet i ⚙ Minikarta. Epok och matchtid står under minikartan.
 - Håll knappar utanför Android/iOS systemgester vid kanterna.
 
+### Stadshusets form: hus i hörnet, öppna tak och gård (ägarens önskan, som i AoE2)
+- **4×4 rutor, men bara huset (2×2 i bakre vänstra hörnet) stoppar enheter.** Två öppna tak på stolpar går ut från huset, ett åt höger och ett framåt, och hörnet mot kameran är en öppen gård. Alla enheter (egna, fiender, djur) går fritt under taken och över gården. Det går inte att bygga där. `solid` i `src/sim/defs.ts`.
+- **Inget borglikt:** inga tinnar, torn eller hörntorn (ägaren: såg ut som en borg i borg- och imperietiden). Mörka tiden timmer och halm · feodaltiden korsvirke med korsande gavlar · borgtiden stenbotten, korsvirke och tegel · imperietiden ljust stenhus med takkupor och stenpelare. Formen är densamma i alla epoker, så att de gångbara rutorna aldrig ändras. Huvudtaket och listen under vingtaken i lagfärg.
+- **Taken tonas när någon som spelaren ser står under dem** (⚙ Visning → *Stadshusets tak när någon står under*, standard 0,1) och tonas tillbaka en halv sekund efter att den sista gått.
+- **Tryck:** på taken eller huset = stadshuset. På gården eller marken som syns under taken = vanlig mark (gå dit). En enhet under taket träffas inom 24 px. En fiende där anfalls om man har enheter markerade.
+- Avlämning, skydd och pilarnas räckvidd räknas från hela ytans kant som förut. Pilarna skjuts från huset. En mur som slutar mot taken har alltså en öppning där.
+
 ### Knapparna uppe till vänster: stadshuset, snabbval och armén
 Kontrollgrupperna låg först under klockan till höger, där ägaren har tummen, och togs bort. Nu är de tillbaka som snabbval till vänster (ägarens önskan).
 - **Layout** (ägarens önskan): ett **stort stadshuskort** (88 px, förut 62) med egen ikon (timrad hall med blått tak och fana, som modellen på kartan; ikonen används för stadshuset överallt). Till höger om det **små knappar i samma storlek som korten för resursbyggnader** (40 px, ⚙ Stadshus → *Små knappar bredvid TC-kortet*): överst 💤 och snabbvalen, under 💤 vid kortets nedre hörn ⚔️. Bredvid ⚔️, rakt under snabbvalen 1–3 och i samma storlek, sitter korten för **kasern, skyttebana och stall**. Övriga byggnaders kort har en egen rad under stadshuskortet, från vänsterkanten och åt höger (ägarens önskan).
@@ -356,6 +363,24 @@ Bärbuskarna tar slut, så åkrar är den hållbara maten.
 | Tränings- och forskningstakt | 0,75× | villager 12 → 16 s |
 
 Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
+
+### Ljud (byggt – ägarens önskan)
+Allt som händer i spelet hörs: 100 ljud i 279 varianter. **Inga ljudfiler** – varje ljud räknas fram i kod när spelet startar, precis som modellerna. Musik och röster som svarar med ord ingår inte.
+
+- **Så låter vad:**
+  - *Arbete:* yxa i stående och fällt träd, hacka i guld och sten, hammare på byggen, hacka på åkern, bär, slakt. Hugget hörs när verktyget träffar i bilden. Trädet knakar, faller och slår i marken samtidigt som i animationen. Lämnat trä, mat, guld och sten låter olika.
+  - *Strid:* vapnet viner när slaget börjar och träffar när skadan landar. Ljudet beror på vem som slår och vem som träffas (svärd mot rustning, tyg, trä, spjut). Båge, armborst, kastspjut, ballista och katapult har egna skott och nedslag. Skott från samma byggnad på samma gång blir ett pilregn.
+  - *Fallna:* soldat, villager, ryttare, belägringsvapen, får, hjort och vildsvin.
+  - *Förflyttning:* steg, steg i rustning, hovar och knarrande hjul, i takt med benen.
+  - *Markering och ordrar:* varje sorts enhet och byggnad svarar med sitt eget ljud (stall = gnägg, smedja = städ, sågverk = såg, kloster = kör). Order, anfallsorder, samlingsplats, kö, avbryt och "går inte" låter olika. Ett tryck ger ett ljud: det viktigaste vinner (`src/audio/cues.ts`).
+  - *Varningar:* horn när man blir anfallen, fanfar vid ny epok, klar uppgradering, nytt stadshus, reliker, åker som tagit slut, fienden når en ny epok.
+  - *Omgivning:* fåglar i träden, gök, vind och löv, får och vildsvin. Fåglarna tystnar när det slåss i närheten.
+- **Bara det man ser hörs.** Fiender i krigsdimman är tysta. Ljud utanför bild tonar bort (⚙ Ljud → *Hörs utanför skärmen*, standard 6 rutor, 0 = bara i bild som i AoE2). Vänster och höger i bilden hörs åt rätt håll, och utzoomat låter allt lite svagare. Varningar hörs alltid.
+- **Inställningar** (⚙ Ljud): av/på, volym, och egen volym för strid, arbete, steg, knappar, varningar och omgivning. **Provlyssna** spelar varje ljud för sig med namn, så att det går att säga vilket som ska ändras.
+- **iPhone:** ljudet börjar vid första trycket (telefonens regel) och kommer tillbaka efter samtal eller appbyte. Ljudlösa läget på telefonen gäller, och spelarens egen musik fortsätter.
+- **Paus** tystar världen men inte knapparna.
+- **Teknik** (`src/audio/`): `dsp.ts` (byggstenar för syntes), `sounds/` (recepten – nytt ljud = en rad där), `worker.ts` (räknar fram ljuden vid sidan av spelet), `engine.ts` (uppspelning, högst 28 röster, viktiga ljud tar plats från oviktiga), `director.ts` (läser av världen varje bildruta). Simuleringen vet inget om ljud och är oförändrad. Uppmätt på datorn: cirka 25 MB minne, 0,5 ms per bildruta i en strid med 190 enheter, alla ljud klara inom 10 s från start (de vanligaste efter 4 s). Inte uppmätt på iPhone.
+- Ljuden är kontrollerade med mätningar och en automatisk ljudigenkännare, inte med öron. Ägarens omdöme gäller. Låter något konstgjort går det att byta just det ljudet mot en fri inspelning.
 
 ### Ikoner
 - **Inga emojis och inga tecken ur typsnittet** (ägarens önskan): alla ikoner är egna teckningar i samma stil (32 × 32, mörk kontur, platta färger, en ljus dager). Pilar i löptext (→) och + − × är text och får vara kvar.

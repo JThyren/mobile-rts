@@ -236,6 +236,50 @@ body {
   color: #8a7a5e;
 }
 
+.sound-list {
+  margin: 8px 0 4px;
+}
+
+.sound-list summary {
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sound-list-title {
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: #8a7a5e;
+}
+
+.sound-list-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sound-list-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(120, 90, 50, 0.12);
+  font-size: 13px;
+  line-height: 1.2;
+  touch-action: manipulation;
+}
+
+.sound-list-item.on {
+  background: rgba(120, 90, 50, 0.32);
+}
+
+.sound-list-item small {
+  font-size: 11px;
+  color: #8a7a5e;
+}
+
 .panel-button {
   display: block;
   width: 100%;
