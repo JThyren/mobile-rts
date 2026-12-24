@@ -149,6 +149,8 @@ export const ICON = {
   pointer: ch(127),
   info: ch(134),
   rotate: ch(135), // vrid telefonen
+  design: ch(136), // speldesign: ritning och penna
+  headphones: ch(137), // provlyssning
   // Stridslabbet
   tools: ch(128),
   teamBlue: ch(129),

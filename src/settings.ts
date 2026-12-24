@@ -1,6 +1,6 @@
-// Alla justerbara värden samlas här. Kontrollpanelen byggs automatiskt från listan,
-// och värdena sparas i webbläsaren så att de finns kvar efter omladdning.
-// Ny inställning = lägg till en rad i SETTINGS, inget mer.
+// Alla justerbara värden samlas här. Värdena sparas i webbläsaren så att de finns kvar efter omladdning.
+// Ny inställning = lägg till en rad i SETTINGS, inget mer: den syns då under ⚙ → Speldesign.
+// Ska spelaren kunna ändra den läggs den också till i src/ui/playerMenu.ts.
 
 export type SettingDef =
   | { key: string; section: string; label: string; type: 'range'; min: number; max: number; step: number; default: number; unit?: string; help?: string }
@@ -286,7 +286,7 @@ export const SETTINGS = [
       { value: 'test', label: 'Testläge: som en match, men oändliga resurser och allt går direkt' },
       { value: 'battle', label: 'Stridslabb: ställ upp två arméer, forma terrängen och tryck Starta' },
     ],
-    help: 'Byter du läge startar en ny match. I match och testläge spelar datorn fienden (se Motståndare); i sandlådan står fienden still. Stridslabbet har en egen panel (🛠️).',
+    help: 'Byter du läge startar en ny match. I match och testläge spelar datorn fienden (Motståndare i Inställningar); i sandlådan står fienden still. Stridslabbet har en egen panel (🛠️).',
   },
   {
     key: 'aiLevel', section: 'Match', label: 'Motståndare', type: 'select', default: 'hard',
@@ -449,11 +449,13 @@ function save(): void {
 // Sparar med det nya versionsnumret direkt, så att en återställning bara görs en gång.
 if (localStorage.getItem(STORAGE_KEY)) save();
 
-export function resetSettings(): void {
+/** Återställ de här inställningarna till standard. Bara de som faktiskt ändras meddelas (kartan byggs inte om i onödan). */
+export function resetSettings(keys: SettingKey[]): void {
   const d = defaults();
-  for (const k of Object.keys(d) as SettingKey[]) (settings as Record<string, unknown>)[k] = d[k];
-  localStorage.removeItem(STORAGE_KEY);
-  for (const k of Object.keys(d) as SettingKey[]) for (const l of listeners) l(k);
+  const changed = keys.filter((k) => settings[k] !== d[k]);
+  for (const k of changed) (settings as Record<string, unknown>)[k] = d[k];
+  save();
+  for (const k of changed) for (const l of listeners) l(k);
 }
 
 export function onSettingChange(l: Listener): () => void {

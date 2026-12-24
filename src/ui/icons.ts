@@ -402,7 +402,7 @@ const EMOJI: Record<string, IconName> = {
   '🗑️': 'demolish', '🧽': 'erase', '✋': 'stop', '📥': 'dropOff', '🛖': 'shelter', '🔁': 'auto', '🔀': 'mixed', '💤': 'idle', '🎥': 'follow', '🧭': 'explore',
   '🔒': 'lock', '🔓': 'unlock', '↩️': 'back', '⊘': 'deselect', '⇧': 'queue', '⬆': 'upgrade',
   '🌱': 'sprout', '🌲': 'tree', '⛰️': 'raise', '🕳️': 'lower', '➖': 'flatten', '〰️': 'smooth',
-  '✕': 'close', '✓': 'check', '○': 'ring', '▶': 'play', '❚❚': 'pause', '⚙': 'gear', '⛶': 'fullscreen', '↺': 'reset', '🎲': 'dice', '🏁': 'newMatch', '🧪': 'test', '➤': 'pointer',
+  '✕': 'close', '✓': 'check', '○': 'ring', '▶': 'play', '❚❚': 'pause', '⚙': 'gear', '🎧': 'headphones', '⛶': 'fullscreen', '↺': 'reset', '🎲': 'dice', '🏁': 'newMatch', '🧪': 'test', '➤': 'pointer',
   '🛠️': 'tools', '🔵': 'teamBlue', '🟣': 'teamPurple', '🤖': 'computer', '🎮': 'player', '✏️': 'edit',
 };
 

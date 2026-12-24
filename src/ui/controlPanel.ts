@@ -1,9 +1,20 @@
-// Kontrollpanelen byggs automatiskt från SETTINGS. Öppnas med kugghjulet uppe till höger.
+// Inställningarna. Kugghjulet uppe till höger öppnar spelarens korta meny (playerMenu.ts). Därifrån går
+// en knapp till Speldesign, där resten av SETTINGS byggs automatiskt, ett hopfällt avsnitt per område.
 
 import { audio } from '../audio/engine';
 import { SOUNDS, SOUND_LISTS } from '../audio/sounds';
 import { cue, CueRank } from '../audio/cues';
+import { ICON } from '../sim/icons';
 import { SETTINGS, settings, setSetting, resetSettings, onSettingChange, settingRelevant, type SettingDef, type SettingKey } from '../settings';
+import { PLAYER_KEYS, PLAYER_MENU, type PlayerRow } from './playerMenu';
+
+/** Sätt till false när spelet släpps: då försvinner knappen till Speldesign. */
+const SHOW_DESIGN_MENU = true;
+
+/** Avsnitten som används oftast ligger först i Speldesign, resten i samma ordning som i SETTINGS. */
+const DESIGN_FIRST = ['Match', 'Testläge', 'Karta', 'Tempo'];
+
+const DEFS = new Map((SETTINGS as readonly SettingDef[]).map((d) => [d.key as SettingKey, d]));
 
 export interface PanelActions {
   randomMap(): void;
@@ -11,54 +22,56 @@ export interface PanelActions {
   newMatch(): void;
 }
 
-export function createControlPanel(host: HTMLElement, actions: PanelActions): { isOpen(): boolean } {
-  const button = document.createElement('button');
-  button.className = 'panel-toggle';
-  button.textContent = '⚙';
-  button.setAttribute('aria-label', 'Kontrollpanel');
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
 
-  const panel = document.createElement('div');
-  panel.className = 'panel';
+function makeButton(text: string, onClick: () => void, className = 'panel-button'): HTMLButtonElement {
+  const b = make('button', className, text);
+  b.addEventListener('click', (e) => {
+    e.preventDefault();
+    onClick();
+  });
+  return b;
+}
+
+export function createControlPanel(host: HTMLElement, actions: PanelActions): { isOpen(): boolean } {
+  const button = make('button', 'panel-toggle', '⚙');
+  button.setAttribute('aria-label', 'Inställningar');
+
+  const panel = make('div', 'panel');
   panel.hidden = true;
 
-  const header = document.createElement('div');
-  header.className = 'panel-header';
-  header.innerHTML = '<strong>Kontrollpanel</strong>';
-  const close = document.createElement('button');
-  close.textContent = '✕';
-  close.className = 'panel-close';
-  header.appendChild(close);
-  panel.appendChild(header);
+  const header = make('div', 'panel-header');
+  const back = makeButton(ICON.back, () => show('player'), 'panel-close');
+  back.setAttribute('aria-label', 'Tillbaka till inställningarna');
+  const heading = make('strong', '');
+  const toDesign = makeButton(`${ICON.design} Speldesign`, () => show('design'), 'panel-design');
+  const close = makeButton('✕', () => setOpen(false), 'panel-close');
+  close.setAttribute('aria-label', 'Stäng');
+  header.append(back, heading, toDesign, close);
 
-  const body = document.createElement('div');
-  body.className = 'panel-body';
-  panel.appendChild(body);
+  // Två sidor med var sin rullning, så att man kommer tillbaka till samma ställe.
+  const playerBody = make('div', 'panel-body panel-player');
+  const designBody = make('div', 'panel-body');
+  panel.append(header, playerBody, designBody);
 
   const updaters = new Map<SettingKey, () => void>();
-  let currentSection = '';
-  // Rader och rubriker som döljs när inställningen inte gäller det valda styrsystemet.
+  // Rader och avsnitt som döljs när inställningen inte gäller det valda styrsystemet.
   const rows: { key: SettingKey; el: HTMLElement }[] = [];
-  const sections: { h: HTMLElement; keys: SettingKey[] }[] = [];
+  const groups: { el: HTMLElement; keys: SettingKey[] }[] = [];
 
-  for (const def of SETTINGS as readonly SettingDef[]) {
-    if (def.section !== currentSection) {
-      currentSection = def.section;
-      const h = document.createElement('h3');
-      h.textContent = def.section;
-      body.appendChild(h);
-      sections.push({ h, keys: [] });
-    }
-    sections[sections.length - 1].keys.push(def.key as SettingKey);
-    const row = document.createElement('label');
-    row.className = 'panel-row';
-    const title = document.createElement('div');
-    title.className = 'panel-label';
-    const valueEl = document.createElement('span');
-    valueEl.className = 'panel-value';
-    title.append(def.label, valueEl);
+  /** En rad för inställningen. I spelarens meny kan namn, hjälp och val ha kortare texter. */
+  const makeRow = (key: SettingKey, short?: PlayerRow): HTMLElement => {
+    const def = DEFS.get(key)!;
+    const row = make('label', 'panel-row');
+    const title = make('div', 'panel-label');
+    const valueEl = make('span', 'panel-value');
+    title.append(short?.label ?? def.label, valueEl);
     row.appendChild(title);
-
-    const key = def.key as SettingKey;
     const anySettings = settings as Record<string, unknown>;
 
     if (def.type === 'range') {
@@ -73,7 +86,7 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
         const v = anySettings[key] as number;
         input.value = String(v);
         const decimals = def.step < 1 ? String(def.step).split('.')[1].length : 0;
-        valueEl.textContent = `${v.toFixed(decimals)}${'unit' in def && def.unit ? ' ' + def.unit : ''}`;
+        valueEl.textContent = `${v.toFixed(decimals)}${def.unit ? ' ' + def.unit : ''}`;
       });
     } else if (def.type === 'number') {
       const input = document.createElement('input');
@@ -97,7 +110,7 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
       for (const o of def.options) {
         const opt = document.createElement('option');
         opt.value = o.value;
-        opt.textContent = o.label;
+        opt.textContent = short?.options?.[o.value] ?? o.label;
         select.appendChild(opt);
       }
       select.addEventListener('change', () => setSetting(key, select.value as never));
@@ -105,85 +118,93 @@ export function createControlPanel(host: HTMLElement, actions: PanelActions): { 
       updaters.set(key, () => (select.value = anySettings[key] as string));
     }
 
-    if (def.help) {
-      const help = document.createElement('div');
-      help.className = 'panel-help';
-      help.textContent = def.help;
-      row.appendChild(help);
-    }
-    body.appendChild(row);
+    const help = short ? short.help : def.help;
+    if (help) row.appendChild(make('div', 'panel-help', help));
     rows.push({ key, el: row });
+    return row;
+  };
+  const newMatch = () => makeButton('🏁 Ny match', () => actions.newMatch());
 
-    if (key === 'gameMode') {
-      const nm = document.createElement('button');
-      nm.className = 'panel-button';
-      nm.textContent = '🏁 Ny match';
-      nm.addEventListener('click', (e) => {
-        e.preventDefault();
-        actions.newMatch();
-      });
-      body.appendChild(nm);
+  // --- Spelarens meny ---
+  for (const sec of PLAYER_MENU) {
+    const box = make('section', '');
+    box.append(make('h3', '', sec.title), ...sec.rows.map((r) => makeRow(r.key, r)));
+    if (sec.more) {
+      const more = make('details', 'panel-more');
+      more.append(make('summary', '', sec.more.title), ...sec.more.rows.map((r) => makeRow(r.key, r)));
+      box.appendChild(more);
     }
-    if (key === 'soundReach') body.appendChild(soundList());
-    if (key === 'mapSeed') {
-      const rnd = document.createElement('button');
-      rnd.className = 'panel-button';
-      rnd.textContent = '🎲 Slumpa ny karta';
-      rnd.addEventListener('click', (e) => {
-        e.preventDefault();
-        actions.randomMap();
-      });
-      body.appendChild(rnd);
-    }
+    if (sec.rows.some((r) => r.key === 'aiLevel')) box.appendChild(newMatch());
+    playerBody.appendChild(box);
+    groups.push({ el: box, keys: sec.rows.map((r) => r.key) });
   }
 
-  const h = document.createElement('h3');
-  h.textContent = 'Övrigt';
-  body.appendChild(h);
+  // --- Speldesign: spelläget överst (byts ofta), sedan ett hopfällt avsnitt per område ---
+  designBody.append(makeRow('gameMode'), newMatch());
+  const sections = new Map<string, SettingKey[]>(DESIGN_FIRST.map((t) => [t, []]));
+  for (const [key, def] of DEFS) {
+    if (PLAYER_KEYS.has(key) || key === 'gameMode') continue;
+    if (!sections.has(def.section)) sections.set(def.section, []);
+    sections.get(def.section)!.push(key);
+  }
+  for (const [title, keys] of sections) {
+    const box = make('details', 'panel-section');
+    box.appendChild(make('summary', '', title));
+    for (const key of keys) {
+      box.appendChild(makeRow(key));
+      if (key === 'soundReach') box.appendChild(soundList());
+      if (key === 'mapSeed') box.appendChild(makeButton('🎲 Slumpa ny karta', () => actions.randomMap()));
+    }
+    designBody.appendChild(box);
+    groups.push({ el: box, keys });
+  }
 
-  const fs = document.createElement('button');
-  fs.className = 'panel-button';
-  fs.textContent = '⛶ Fullskärm';
-  fs.addEventListener('click', () => {
-    const el = document.documentElement;
+  // --- Knappar längst ner på sidorna ---
+  const canFull = !!document.documentElement.requestFullscreen;
+  const fs = makeButton(canFull ? '⛶ Fullskärm' : '⛶ Fullskärm (stöds inte här – lägg till på hemskärmen)', () => {
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void el.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+    else void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   });
-  if (!document.documentElement.requestFullscreen) {
-    fs.disabled = true;
-    fs.textContent = '⛶ Fullskärm (stöds inte här – lägg till på hemskärmen)';
-  }
-  body.appendChild(fs);
-
-  const reset = document.createElement('button');
-  reset.className = 'panel-button panel-button-danger';
-  reset.textContent = '↺ Återställ alla inställningar';
-  reset.addEventListener('click', () => {
-    if (confirm('Återställa alla inställningar till standard?')) resetSettings();
-  });
-  body.appendChild(reset);
+  fs.disabled = !canFull;
+  const reset = (label: string, question: string, keys: () => SettingKey[]) =>
+    makeButton(`↺ ${label}`, () => {
+      if (confirm(question)) resetSettings(keys());
+    }, 'panel-button panel-button-danger');
+  playerBody.append(
+    make('h3', '', 'Övrigt'),
+    fs,
+    reset('Återställ inställningarna', 'Återställa inställningarna i den här menyn till standard?', () => [...PLAYER_KEYS]),
+  );
+  designBody.append(
+    reset('Återställ speldesignen', 'Återställa allt under Speldesign till standard?', () => [...DEFS.keys()].filter((k) => !PLAYER_KEYS.has(k))),
+  );
 
   const refreshVisible = () => {
     for (const r of rows) r.el.style.display = settingRelevant(r.key) ? '' : 'none';
-    for (const sec of sections) sec.h.style.display = sec.keys.some(settingRelevant) ? '' : 'none';
+    for (const g of groups) g.el.style.display = g.keys.some(settingRelevant) ? '' : 'none';
   };
-  const refreshAll = () => {
-    updaters.forEach((u) => u());
-    refreshVisible();
-  };
-  refreshAll();
+  updaters.forEach((u) => u());
+  refreshVisible();
   onSettingChange((k) => {
     updaters.get(k)?.();
     if (k === 'controlScheme') refreshVisible();
   });
 
+  const show = (page: 'player' | 'design') => {
+    const design = page === 'design';
+    heading.textContent = design ? 'Speldesign' : 'Inställningar';
+    back.hidden = !design;
+    toDesign.hidden = design || !SHOW_DESIGN_MENU;
+    playerBody.hidden = design;
+    designBody.hidden = !design;
+  };
   const setOpen = (open: boolean) => {
     cue(open ? 'open' : 'close', CueRank.Menu);
+    if (open) show('player');
     panel.hidden = !open;
     button.hidden = open;
   };
   button.addEventListener('click', () => setOpen(true));
-  close.addEventListener('click', () => setOpen(false));
 
   host.append(button, panel);
   return { isOpen: () => !panel.hidden };

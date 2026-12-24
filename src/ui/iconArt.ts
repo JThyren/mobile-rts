@@ -370,6 +370,14 @@ export const ART = {
     bar('M17.5 5.4 Q24.6 5.6 25.2 11', GREEN, 2.4, 1.2) + p('M20.8 10.6 L25.4 16.6 L29.6 10.2Z', GREEN),
   pointer: p('M3.5 5 L29.5 16 L3.5 27 L9.5 16Z', CREAM, O, 2),
 
+  design:
+    // Ritning av ett torn, och en penna.
+    r(1.8, 4, 25, 23, BLUE, 1.4, O, 1.6) + l('M4 10.5 H24.6 M4 17 H24.6 M4 23 H24.6 M10 6 V25 M18.6 6 V25', BLUE_L, 0.7) +
+    l('M8.4 23.4 V11.6 H7 V7.6 H9.8 V9.4 H12.2 V7.6 H14.8 V9.4 H17.2 V7.6 H20 V11.6 H18.6 V17', '#fff', 1.7) +
+    p('M27.4 9.4 L31 13 L19.4 24.6 L14.2 26.2 L15.8 21Z', GOLD, O, 1.4) + p('M14.2 26.2 L15.3 22.7 L17.7 25.1Z', O, O, 0.6) + p('M25.2 11.6 L27.4 9.4 L31 13 L28.8 15.2Z', '#e58a7c', O, 1.2),
+  headphones:
+    bar('M5.5 21 V16 A10.5 10.5 0 0 1 26.5 16 V21', STEEL, 2.6, 1.3) + r(2.6, 17.4, 7, 11.4, RED, 2.6, O, 1.5) + r(22.4, 17.4, 7, 11.4, RED, 2.6, O, 1.5) + l('M5 20 V25.4 M24.8 20 V25.4', '#f08a7c', 1.6),
+
   // ---- Stridslabbet ----
   tools: rot(-42, swordV()) + rot(42, hammerV()),
   teamBlue: teamShield(BLUE, BLUE_L),

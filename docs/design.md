@@ -70,7 +70,7 @@ Nedan beskrivs korshårsmodellen, som finns kvar som val.
 Grundregel: **vänster tumme väljer *vad*, höger tumme väljer *var*.**
 
 ### Kamera
-- **Kamerazoom i inställningarna** (ägarens önskan, ersätter den låsta skalan): ⚙ Kamera → *Kamerazoom*, i procent där 100 % = 26 rutor på bredden (standard, samma vy som förut). **Lägsta zoom 50 %** (52 rutor, längst bort), **max zoom 200 %** (13 rutor, närmast). En tidigare sparad skala räknas om till närmaste zoom. Zoomen gäller alla styrsystem och ändras bara i kontrollpanelen, inte med nyp. Ingen rotation.
+- **Kamerazoom i inställningarna** (ägarens önskan, ersätter den låsta skalan): ⚙ → *Kamerazoom* (överst), i procent där 100 % = 26 rutor på bredden (standard, samma vy som förut). **Lägsta zoom 50 %** (52 rutor, längst bort), **max zoom 200 %** (13 rutor, närmast). En tidigare sparad skala räknas om till närmaste zoom. Zoomen gäller alla styrsystem och ändras bara i kontrollpanelen, inte med nyp. Ingen rotation.
 - **Fast korshår i skärmens mitt** = spelets markör. Man flyttar världen under korshåret.
 - **Joystickens panoreringshastighet** (⚙ Joystick → *Panoreringshastighet*, 4–80 rutor/s, standard 28): ägaren ville kunna ställa in den. Joystickens läge, kurva och mjukhet ligger i samma sektion (flyttade från Kamera).
 - **Kontrollpanelen visar bara det som gäller det valda styrsystemet:** två-fingers-panoreringen bara för Två fingrar, kantscrollen bara för Kantscroll, joystick, tumzoner och box-ytan bara för Korshår. Byts styrsystem uppdateras listan direkt.
@@ -655,7 +655,11 @@ Pipeline:
 - **TypeScript + Three.js + Vite**, körs i mobilens webbläsare. Publiceras automatiskt till GitHub Pages vid push till `main`.
 - Senare: paketeras med **Capacitor** för Android/iOS (ger bl.a. riktig haptik – iOS Safari saknar vibration).
 - **Simulering och rendering hålls isär.** `src/sim/` importerar aldrig Three.js eller DOM. Fast ticktakt, deterministisk slump (`src/sim/rng.ts`, aldrig `Math.random()` i simuleringen). Förbereder för multiplayer (lockstep) och replays.
-- Alla justerbara värden ligger i `src/settings.ts` och syns automatiskt i kontrollpanelen.
+- **Inställningarna är två menyer** (ägarens önskan: det var för mycket att rulla för att nå kamerazoomen). ⚙ öppnar alltid **Inställningar**, spelarens korta meny: kamera och styrning (zoomen överst), match, ljud, hjälp i spelet och skärmen. Knappen **Speldesign** i menyns huvud går till allt som bara behövs under utvecklingen (stadshuskortets storlek, tempo, pilar, zoner …): spelläget överst, sedan ett hopfällt avsnitt per område.
+  - Alla justerbara värden ligger i `src/settings.ts` och hamnar automatiskt under Speldesign. Det spelaren ska se läggs dessutom i `src/ui/playerMenu.ts`, med kortare namn. Varje inställning finns bara på ett ställe.
+  - Kartans storlek ligger under Speldesign, eftersom matchen startar om när den ändras.
+  - Varje meny har sin egen återställning. Spelarens rör varken matchen eller speldesignen.
+  - När spelet släpps: sätt `SHOW_DESIGN_MENU` till false i `src/ui/controlPanel.ts`, så försvinner knappen.
 
 ## 9. Färdplan för prototypen
 
