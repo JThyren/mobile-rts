@@ -9,7 +9,7 @@ import { findPath, findPathToAny, nearestFreeTile, isBlocked, GATE_OPEN, type Gr
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
-  MELEE_STRIKE_DELAY, TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED,
+  MELEE_STRIKE_DELAY, TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED, AIM_PATIENCE,
   TOWER_ARROWS_BASE, TOWER_ARROWS_MAX, TOWER_ARROW_DAMAGE, TOWER_ARROW_RANGE, TOWER_ARROW_RELOAD,
   CASTLE_ARROWS_BASE, CASTLE_ARROWS_MAX, CASTLE_ARROW_DAMAGE, CASTLE_ARROW_RANGE, CASTLE_ARROW_RELOAD,
   POP_CASTLE, AGE_UP_WEIGHT, CONSCRIPTION_BUILDINGS,
@@ -304,6 +304,8 @@ export type Command =
   | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'seekShelter'; unitIds: number[] }
   | { type: 'ungarrison'; unitIds: number[]; shelterId: number }
+  /** Stadshus, torn och borgar: skjut på just det här målet (även vildsvin och hjortar). null = välj själva igen. */
+  | { type: 'aim'; unitIds: number[]; owner: number; shelterIds: number[]; targetId: number | null }
   /** Skicka tillbaka villagers som söker skydd (eller sitter i ett skydd) till sina senaste arbeten. */
   | { type: 'backToWork'; unitIds: number[]; shelterId?: number }
   | { type: 'gather'; unitIds: number[]; nodeId: number; queue?: boolean }
@@ -487,6 +489,10 @@ export class World {
   castleArrowTuning = { base: CASTLE_ARROWS_BASE, perVillager: 1, max: CASTLE_ARROWS_MAX, damage: CASTLE_ARROW_DAMAGE, range: CASTLE_ARROW_RANGE, reload: CASTLE_ARROW_RELOAD };
   /** Omladdning kvar per stadshus, torn och borg (skyddets id). */
   private tcArrowCooldown = new Map<number, number>();
+  /** Utpekade mål (skyddets id → målet, och när det senast gick att skjuta på). */
+  private aims = new Map<number, { targetId: number; at: number }>();
+  /** Så länge (sekunder) minns en byggnad ett utpekat mål som är utom räckhåll. */
+  aimTuning = { patience: AIM_PATIENCE };
   /** Tempo (se Tuning). */
   tuning: Tuning = { ...DEFAULT_TUNING };
   /** Befolkningsplats per stadshus, per hus och per borg (från inställningarna). */
@@ -990,7 +996,7 @@ export class World {
       cmd.type === 'place' || cmd.type === 'placeWall' || cmd.type === 'cancelBuilding' || cmd.type === 'ungarrison' || cmd.type === 'deleteBuilding' || cmd.type === 'lockGate' ||
       (cmd.type === 'backToWork' && cmd.shelterId !== undefined) ||
       cmd.type === 'train' || cmd.type === 'research' || cmd.type === 'cancelQueue' || cmd.type === 'setRally' || cmd.type === 'trade' ||
-      cmd.type === 'setAuto' || cmd.type === 'setAutoRally';
+      cmd.type === 'setAuto' || cmd.type === 'setAutoRally' || cmd.type === 'aim';
     if (units.length === 0 && !unitless) return;
     // En vanlig order stänger av autospaningen (som i AoE2).
     if (cmd.type !== 'autoScout') for (const u of units) {
@@ -1154,6 +1160,14 @@ export class World {
         break;
       case 'ungarrison':
         this.ungarrison(cmd.shelterId);
+        break;
+      case 'aim':
+        for (const id of cmd.shelterIds) {
+          if (this.shelterById(id)?.owner !== cmd.owner) continue;
+          const t = cmd.targetId === null ? undefined : this.unitById(cmd.targetId);
+          if (!t) this.aims.delete(id);
+          else if (t.owner !== cmd.owner && this.hittable(t) && this.canShoot(id)) this.aims.set(id, { targetId: t.id, at: this.time });
+        }
         break;
       case 'backToWork':
         if (cmd.shelterId !== undefined) {
@@ -3424,6 +3438,48 @@ export class World {
     return Math.min(t.max, t.base + inside * t.perVillager);
   }
 
+  /** Kan byggnaden skjuta just nu, eller strax (en villager är på väg in)? */
+  canShoot(shelterId: number): boolean {
+    const sh = this.shelterById(shelterId);
+    if (!sh || !this.arrowInfo(sh.owner, sh.kind) || this.arrowTuning(sh.kind).max <= 0) return false;
+    return this.tcArrows(sh.id) > 0 || this.units.some((u) => u.kind === 'villager' && u.order.type === 'shelter' && u.order.shelterId === sh.id);
+  }
+
+  /** Hur många rutor utanför byggnadens pilräckvidd enheten står (0 eller mindre = inom räckhåll). */
+  beyondArrows(shelterId: number, u: Unit): number {
+    const sh = this.shelterById(shelterId);
+    return sh ? distToRect(u, sh) - UNIT_TYPES[u.kind].radius - this.arrowRange(sh.owner, sh.kind) : Infinity;
+  }
+
+  /** Målet som ägaren har pekat ut för byggnadens pilar, om något. */
+  aimOf(shelterId: number): Unit | undefined {
+    const a = this.aims.get(shelterId);
+    const t = a && this.unitById(a.targetId);
+    return t && this.hittable(t) ? t : undefined;
+  }
+
+  /** Skydden som har ett utpekat mål. */
+  aimingShelters(owner: number): number[] {
+    return [...this.aims.keys()].filter((id) => this.shelterById(id)?.owner === owner);
+  }
+
+  /** Det utpekade målet om det går att skjuta på nu. Glömmer mål som är borta, eller utom räckhåll för länge. */
+  private readyAim(sh: Shelter): Unit | undefined {
+    const a = this.aims.get(sh.id);
+    if (!a) return undefined;
+    const t = this.unitById(a.targetId);
+    if (!t || !this.hittable(t) || t.owner === sh.owner) {
+      this.aims.delete(sh.id);
+      return undefined;
+    }
+    if (this.tcArrows(sh.id) > 0 && this.beyondArrows(sh.id, t) <= 0 && this.visibleTo(sh.owner, t.x, t.z)) {
+      a.at = this.time;
+      return t;
+    }
+    if (this.time - a.at > this.aimTuning.patience) this.aims.delete(sh.id);
+    return undefined;
+  }
+
   /** Smedjans piluppgraderingar för torn och borgar (fjäderpilar, pansarpilar: +1 skada och +1 räckvidd per steg). */
   private towerTechBonus(owner: number): { attack: number; range: number } {
     let attack = 0;
@@ -3439,7 +3495,8 @@ export class World {
 
   /**
    * Stadshus (med villagers inne), färdiga torn och borgar skjuter pilar mot närmaste synliga fiende inom räckhåll.
-   * Borgen har så många pilar att de som inte behövs för den närmaste går vidare till nästa.
+   * Har ägaren pekat ut ett mål skjuts det först (även vildsvin och hjortar, som annars lämnas i fred).
+   * Borgen har så många pilar att de som inte behövs för det första målet går vidare till nästa.
    * Ingen minsta räckvidd: även fiender som står direkt intill väggen beskjuts.
    * Pilarna utgår från taket/torntoppen (nära mitten), så de alltid syns tydligt även på helt nära håll,
    * och skadan skalas inte ner av stridstempot.
@@ -3448,6 +3505,7 @@ export class World {
     for (const sh of this.shelters()) {
       const isTc = sh.id < 0;
       const t = this.arrowTuning(sh.kind);
+      const aim = this.readyAim(sh);
       const cd = (this.tcArrowCooldown.get(sh.id) ?? 0) - dt;
       if (cd > 0) {
         this.tcArrowCooldown.set(sh.id, cd);
@@ -3475,14 +3533,19 @@ export class World {
         inRange.push({ e, d });
       }
       inRange.sort((p, q) => p.d - q.d); // stabil: lika långt bort = ordningen i enhetslistan
+      if (aim) {
+        const at = inRange.findIndex((r) => r.e === aim);
+        if (at >= 0) inRange.splice(at, 1);
+        inRange.unshift({ e: aim, d: 0 });
+      }
       const best = inRange[0]?.e;
       if (!best) {
         this.tcArrowCooldown.set(sh.id, 0);
         continue;
       }
       const dmgTo = (e: Unit) => Math.max(1, attack - this.stats(e.owner, e.kind).pierceArmor);
-      // Ett mål per pil. Stadshus och torn: alla på den närmaste. Borgen: så många som dödar den närmaste,
-      // sedan nästa. Blir det pilar över får den närmaste resten.
+      // Ett mål per pil. Stadshus och torn: alla på det första (det utpekade, annars den närmaste). Borgen: så många
+      // som dödar det första, sedan nästa. Blir det pilar över får det första resten.
       const targets: Unit[] = [];
       if (sh.kind === 'castle') {
         for (const { e } of inRange) {
@@ -3644,6 +3707,7 @@ export class World {
     // Det som låg i kön betalas tillbaka (som i AoE2).
     for (const item of this.production.get(b.id)?.queue ?? []) this.refund(b.owner, itemCost(item));
     this.production.delete(b.id);
+    this.aims.delete(b.id);
     this.buildings = this.buildings.filter((o) => o !== b);
     this.freeFootprint(b);
   }

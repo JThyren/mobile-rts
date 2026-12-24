@@ -31,7 +31,7 @@ export type InfoTopic =
   | { type: 'unit'; kind: UnitKind }
   | { type: 'building'; kind: ProducerKind };
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver' | 'aim';
 
 /** Ikon och verb för att samla från en fyndighet. */
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
@@ -873,7 +873,7 @@ export class Controller {
       const queued = ps.reduce((n, q) => n + this.world.queueOf(q.id).queue.length, 0);
       const pop = this.pop();
       const housed = queued > 0 && pop.used >= pop.cap ? ` · 👥 fullt (${pop.used}/${pop.cap}), bygg hus` : '';
-      return `${icon} ${name} ×${ps.length} – ${queued ? `${queued} i kö` : 'alla markerade'}${housed} · tryck på kortet igen för en i taget`;
+      return `${icon} ${name} ×${ps.length} – ${queued ? `${queued} i kö` : 'alla markerade'}${housed}${this.aimText() || ' · tryck på kortet igen för en i taget'}`;
     }
     const b = this.building();
     if (b && b.clearing) return `${icon} ${name} – väntar tills platsen är fri`;
@@ -889,19 +889,20 @@ export class Controller {
     const first = st.queue[0];
     // Stadshuset: auto-läge och vart nya villagers går. Klostret: relikerna och guldet de ger.
     const relics = p.kind === 'monastery' ? this.world.relics.filter((r) => r.monastery === p.id).length : 0;
+    const aim = this.aimText();
     const tcInfo =
       p.kind === 'monastery'
         ? ` · ${RELIC_ICON} ${relics}${relics ? ` (+${(relics * this.world.relicTuning.goldPerSecond).toLocaleString('sv-SE')} ${RESOURCES.gold.icon}/s)` : ''}`
         : p.kind !== 'townCenter'
-          ? ''
-          : (st.auto ? ' · 🔁 auto' : '') + (st.rally ? ' · → 🚩' : st.autoRally ? ` · → ${RESOURCES[st.autoRally].icon}` : '');
+          ? aim
+          : aim + (st.auto ? ' · 🔁 auto' : '') + (st.rally ? ' · → 🚩' : st.autoRally ? ` · → ${RESOURCES[st.autoRally].icon}` : '');
     if (!first) {
       if (p.kind === 'townCenter' && st.auto) {
         const pop = this.pop();
         const why = pop.used >= pop.cap ? `👥 fullt (${pop.used}/${pop.cap}), bygg hus` : 'väntar på mat';
         return `${icon} ${name} – ${why}${tcInfo}`;
       }
-      const hint = this.peekBuilding !== null || p.kind === 'monastery' ? '' : TRAINS[p.kind] ? ' – tryck på marken för samlingsplats' : '';
+      const hint = this.peekBuilding !== null || p.kind === 'monastery' || aim ? '' : TRAINS[p.kind] ? ' – tryck på marken för samlingsplats' : '';
       return `${icon} ${name}${hint}${tcInfo}`;
     }
     const kind = first.unit ? this.world.trainKind(PLAYER, first.unit) : null;
@@ -924,6 +925,9 @@ export class Controller {
     if (!this.crosshairMode) return null; // direkt-läget: order ges genom att trycka på kartan
     const units = this.selectedUnits();
     if (units.length === 0) {
+      // Markerat stadshus, torn eller borg med ett mål under korshåret: skjut på det.
+      const aim = this.aimContext(window.innerWidth / 2, window.innerHeight / 2);
+      if (aim) return aim;
       // Markerad produktionsbyggnad: samlingsplatsen sätts precis som en Gå-order.
       return this.rallyProducer() ? { kind: 'rally', icon: '🚩', label: 'Samling' } : null;
     }
@@ -966,7 +970,8 @@ export class Controller {
   /** Kontextknappen / snabbt tryck på joystickytan. */
   executeContext(): void {
     // Inga enheter markerade och en fiende under korshåret: trycket granskar den (det finns inget som kan anfalla).
-    if (!this.ghost && this.crosshairMode && this.selection.size === 0 && this.inspectAt(window.innerWidth / 2, window.innerHeight / 2, !this.rallyProducer())) return;
+    const aiming = this.crosshairMode && !!this.aimContext(window.innerWidth / 2, window.innerHeight / 2);
+    if (!this.ghost && !aiming && this.crosshairMode && this.selection.size === 0 && this.inspectAt(window.innerWidth / 2, window.innerHeight / 2, !this.rallyProducer())) return;
     const ctx = this.resolveContext();
     if (!ctx || ctx.disabled) return;
     if (ctx.kind === 'place') {
@@ -999,6 +1004,10 @@ export class Controller {
    * en egen enhet under korshåret markerar fortfarande alla av sorten.
    */
   padTapSmart(now = performance.now()): void {
+    if (this.aimContext(window.innerWidth / 2, window.innerHeight / 2)) {
+      this.executeContext();
+      return;
+    }
     if (!this.ghost && this.rallyProducer()) {
       // Markerad produktionsbyggnad: egen enhet/byggnad under korshåret markeras, annars samlingsplats dit.
       const cx = window.innerWidth / 2;
@@ -1068,7 +1077,7 @@ export class Controller {
     if (this.ghost || !settings.thumbTapSelect) return false;
     // Markerad produktionsbyggnad: tummens tryck sätter samlingsplatsen vid korshåret. Det som råkar
     // ligga under tummen (stadshuset, ett får) ska inte stjäla trycket.
-    if (this.crosshairMode && this.rallyProducer()) return false;
+    if (this.crosshairMode && (this.rallyProducer() || this.aimContext(window.innerWidth / 2, window.innerHeight / 2))) return false;
     // Enheter och byggnader markeras bara med korshåret (ägarens önskan): tummen markerar inget.
     if (this.onlyCrosshairSelect) return false;
     if (this.tapSelectUnit(sx, sy, this.unitTapRadius(sx, sy, 30), now, true, 'tumme: ')) return true;
@@ -1160,6 +1169,13 @@ export class Controller {
         this.lastTap = `${huntCtx.label.toLowerCase()} (${UNIT_TYPES[t.kind].name.toLowerCase()})`;
         return;
       }
+    }
+    // Markerat stadshus med villagers inne, torn eller borg: tryck på ett mål = skjut på det.
+    const aim = this.aimContext(sx, sy, !this.onlyCrosshairSelect);
+    if (aim && ground) {
+      this.executeAt(aim, ground.x, ground.z);
+      this.lastUnitTap = null;
+      return;
     }
     // Markerat stadshus: tryck på ett djur (även egna får) = samlingsplats där, inte markera djuret.
     const rp = this.rallyProducer();
@@ -1635,10 +1651,89 @@ export class Controller {
     this.lastTap = animal ? `samlingsplats: ${UNIT_TYPES[animal.kind].name.toLowerCase()}` : 'samlingsplats';
   }
 
+  // ---------- Byggnadernas pilar ----------
+
+  /** Markerade byggnader som kan skjuta (stadshus med villagers inne eller på väg in, torn, borgar). */
+  private shooters(): Producer[] {
+    if (this.selection.size > 0) return [];
+    return this.selectedProducers().filter((p) => p.owner === PLAYER && this.world.canShoot(p.id));
+  }
+
+  /**
+   * Ett mål för de markerade byggnadernas pilar nära skärmpunkten: en synlig fiende, eller ett levande
+   * vildsvin eller en hjort inom (eller strax utanför) räckhåll. Djur längre bort är som förut en samlingsplats.
+   * Är en egen enhet närmare punkten gäller trycket den (ownFirst).
+   */
+  private aimContext(sx: number, sy: number, ownFirst = true): ContextInfo | null {
+    if (this.ghost) return null;
+    const from = this.shooters();
+    if (!from.length) return null;
+    const radius = Math.max(30, settings.aimAssist);
+    const t = this.unitNearScreen(sx, sy, radius, (u) => {
+      if (u.owner === PLAYER || u.hp <= 0 || u.carcass) return false;
+      if (!isAnimal(u.kind)) return this.world.visibleTo(PLAYER, u.x, u.z);
+      return u.kind !== 'sheep' && this.world.canSeeUnit(PLAYER, u) && from.some((p) => this.world.beyondArrows(p.id, u) <= AIM_ANIMAL_MARGIN);
+    });
+    if (!t) return null;
+    const own = ownFirst ? this.unitNearScreen(sx, sy, radius, (u) => u.owner === PLAYER && !u.carcass && !isAnimal(u.kind)) : undefined;
+    if (own) {
+      const [a, b] = [this.screenPos(own), this.screenPos(t)];
+      if (Math.hypot(a.x - sx, a.y - sy) < Math.hypot(b.x - sx, b.y - sy)) return null;
+    }
+    return { kind: 'aim', icon: '🎯', label: 'Skjut', targetId: t.id };
+  }
+
+  /** Alla markerade byggnader som kan skjuta tar målet. */
+  private aimAt(t: Unit | undefined): void {
+    const from = this.shooters();
+    if (!t || !from.length) return;
+    this.issue({ type: 'aim', unitIds: [], owner: PLAYER, shelterIds: from.map((p) => p.id), targetId: t.id });
+    this.ping(t.x, t.z, 0xff5a4a);
+    const name = UNIT_TYPES[t.kind].name.toLowerCase();
+    if (!from.some((p) => this.world.beyondArrows(p.id, t) <= 0)) notify(`🎯 Utom räckhåll – skjuter när ${name} kommer nära`);
+    this.lastTap = `skjut på ${name}`;
+  }
+
+  /** Målen som egna byggnader skjuter på (ringen på marken). */
+  aimedIds(): Set<number> {
+    const out = new Set<number>();
+    for (const id of this.world.aimingShelters(PLAYER)) {
+      const t = this.world.aimOf(id);
+      if (t && this.world.canSeeUnit(PLAYER, t)) out.add(t.id);
+    }
+    return out;
+  }
+
+  /** Har någon markerad byggnad ett utpekat mål? */
+  aiming(): boolean {
+    return this.selectedProducers().some((p) => this.world.aimOf(p.id));
+  }
+
+  /** 🏹 Fri eld: byggnaderna väljer mål själva igen. */
+  freeFire(): void {
+    this.issue({ type: 'aim', unitIds: [], owner: PLAYER, shelterIds: this.selectedProducers().map((p) => p.id), targetId: null });
+    this.clearInspect();
+  }
+
+  /** Vad de markerade byggnaderna skjuter på, eller hur man väljer mål. */
+  private aimText(): string {
+    const ps = this.selectedProducers();
+    const p = ps.find((q) => this.world.aimOf(q.id));
+    const t = p && this.world.aimOf(p.id);
+    if (t && p) {
+      const max = this.world.stats(t.owner, t.kind).hp;
+      const far = ps.every((q) => this.world.beyondArrows(q.id, t) > 0);
+      return ` · 🎯 ${UNIT_TYPES[t.kind].name} ${Math.max(0, Math.ceil(t.hp))}/${max}${far ? ' (utom räckhåll)' : ''}`;
+    }
+    const from = this.shooters();
+    const arrows = from.reduce((n, q) => n + this.world.tcArrows(q.id), 0);
+    return from.length ? ` · 🏹 ${arrows || 'villagers på väg in'}, tryck på ett mål` : '';
+  }
+
   private executeAt(ctx: ContextInfo, x: number, z: number): void {
     const ids = this.selectedIds();
     // Anfallsmålet granskas (man ser vad man slåss mot), andra ordrar släpper den man tittade på.
-    if (ctx.kind !== 'attack' && ctx.kind !== 'hunt') this.clearInspect();
+    if (ctx.kind !== 'attack' && ctx.kind !== 'hunt' && ctx.kind !== 'aim') this.clearInspect();
     else {
       this.inspectId = ctx.targetId ?? null;
       this.inspectBuildingId = null;
@@ -1651,6 +1746,9 @@ export class Controller {
       }
       case 'place':
         this.placeGhost();
+        return;
+      case 'aim':
+        this.aimAt(this.world.unitById(ctx.targetId!));
         return;
       case 'attack':
         this.issue({ type: 'attack', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
@@ -1943,6 +2041,9 @@ export class Controller {
   }
 }
 
+/** Djur så här många rutor utanför pilarnas räckhåll går att peka ut (ett vildsvin som är på väg in). */
+const AIM_ANIMAL_MARGIN = 4;
+
 /** Går inte: låst, för dyrt eller fel plats. */
 function refuse(): void {
   buzz([20, 40, 20]);
@@ -1954,6 +2055,7 @@ function orderSound(cmd: Command): string {
   switch (cmd.type) {
     case 'move': return cmd.attackMove ? 'orderAttack' : 'order';
     case 'attack': return 'orderAttack';
+    case 'aim': return cmd.targetId === null ? 'order' : 'orderAttack';
     case 'place': case 'placeWall': return 'place';
     case 'train': case 'research': return 'queued';
     case 'cancelQueue': case 'cancelBuilding': case 'deleteBuilding': return 'cancel';

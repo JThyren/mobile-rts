@@ -636,6 +636,7 @@ function frame(): void {
   world.castleArrowTuning.damage = settings.castleArrowDamage;
   world.castleArrowTuning.range = settings.castleArrowRange;
   world.castleArrowTuning.reload = settings.castleArrowReload;
+  world.aimTuning.patience = settings.aimPatience;
   world.cheats = settings.gameMode === 'test'
     ? { resources: settings.testResources, instant: settings.testInstant, build: settings.testBuild, noReqs: settings.testNoReqs }
     : null;
@@ -733,7 +734,7 @@ function frame(): void {
   updateTileMarker(tx, tz);
 
   fog.update(dt, scene, now, true);
-  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureIds(), ctrl.inspectedId());
+  unitsView.sync(alpha, ctrl.selection, ctrl.hover, rig.camera, ctrl.ghost, ctrl.pings, ctrl.shownStructureIds(), ctrl.inspectedId(), ctrl.aimedIds());
   rallyLines.sync(ctrl.shownStructureIds());
   waypoints.sync(ctrl.selection, queueHint.visible);
   hud.update(dt, { x: tx, z: tz, h: heightAt(world.map, tx + 0.5, tz + 0.5) }, settings.touchDebug ? direct.lastGesture : '');

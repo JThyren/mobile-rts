@@ -557,6 +557,8 @@ export const TC_ARROW_DAMAGE = 8;
 export const TC_ARROW_RANGE = 6;
 export const TC_ARROW_RELOAD = 2;
 export const TC_ARROW_SPEED = 9;
+/** Så länge (sekunder) minns en byggnad ett utpekat mål som är utom räckhåll. */
+export const AIM_PATIENCE = 15;
 /**
  * Tornets pilar (som AoE2:s vakttorn, men utan minsta räckvidd – ägarens önskan).
  * Skjuter 1 pil även utan någon inne, plus en pil per villager inne upp till TOWER_ARROWS_MAX.

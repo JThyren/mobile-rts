@@ -221,7 +221,7 @@ export class UnitsView {
     return y;
   }
 
-  sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuildings: readonly number[] = [], inspected: number | null = null): void {
+  sync(alpha: number, selection: Set<number>, hover: Set<number>, camera: THREE.Camera, ghost: Ghost | null, pings: Ping[], selectedBuildings: readonly number[] = [], inspected: number | null = null, aimed: ReadonlySet<number> = new Set()): void {
     const map = this.world.map;
     const time = this.world.time;
     WIND.value = time - (1 - alpha) * TICK_SECONDS;
@@ -281,7 +281,7 @@ export class UnitsView {
       }
 
       const selected = selection.has(u.id);
-      const looked = u.id === inspected;
+      const looked = u.id === inspected || aimed.has(u.id);
       o.ring.visible = selected || looked || hover.has(u.id);
       o.ring.material = selected ? MAT.ring : looked ? MAT.inspectRing : MAT.hoverRing;
 

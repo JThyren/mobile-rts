@@ -175,7 +175,7 @@ export class InfoPanel {
       const load = costText(this.ctrl.carriedBy(units));
       parts.push(`🎒${unit ? `${unit.carryKind ? Math.floor(unit.carry + 1e-6) : 0}/${plus(CARRY_CAPACITY, this.world.carryCap(Math.max(0, owner)))}${load && unit.carryKind ? RESOURCES[unit.carryKind].icon : ''}` : load || '0'}`);
     }
-    if (d.food && unit) parts.push(`${RESOURCES.food.icon}${Math.ceil(unit.food)}`);
+    if (d.food && unit) parts.push(`${RESOURCES.food.icon}${Math.ceil(unit.carcass ? unit.food : d.food)}`);
     const n = this.techCount(kind, owner);
     if (n) parts.push(`⬆${n}`);
     // De egna står redan i markeringstexten ovanför; fiendens namn behövs här.
@@ -276,7 +276,7 @@ export class InfoPanel {
     }
     if (s.speed > 0) stats += row('🏃 Fart, rutor/s', plusSum(b.speed * w.tuning.move, s.speed * w.tuning.move, 2));
     stats += row('👁️ Synvidd', num(d.sight));
-    if (d.food) stats += row(`${RESOURCES.food.icon} Mat`, String(Math.ceil(unit ? unit.food : d.food)));
+    if (d.food) stats += row(`${RESOURCES.food.icon} Mat`, String(Math.ceil(unit?.carcass ? unit.food : d.food)));
     if (kind === 'villager' && owner >= 0) {
       const load = costText(this.ctrl.carriedBy(unit ? [unit] : own ? this.current()?.units ?? [] : []));
       if (unit || own) stats += row('🎒 Bär nu', load || 'inget');
@@ -377,7 +377,7 @@ export class InfoPanel {
     const a = w.arrowInfo(owner, kind);
     if (a) {
       body += section('Pilar', row('⚔️ Skada per pil', plusSum(a.damage, a.damage + a.upDamage)) + row('🎯 Räckvidd', plusSum(a.range, a.range + a.upRange)) +
-        row('🏹 Pilar per salva', `${a.base ? `${a.base} + ` : ''}en per villager inne, högst ${a.max}`) + row('⏱️ Skjuter var', `${num(a.reload)} s`));
+        row('🏹 Pilar per salva', `${a.base ? `${a.base} + ` : ''}en per villager inne, högst ${a.max}`) + row('⏱️ Skjuter var', `${num(a.reload)} s`) + (owner === PLAYER ? row('👆 Välj mål', 'markera och tryck på en fiende, ett vildsvin eller en hjort') : ''));
     }
     let facts = '';
     const pop = kind === 'house' ? w.popTuning.house : kind === 'townCenter' ? w.popTuning.townCenter : kind === 'castle' ? w.popTuning.castle : 0;

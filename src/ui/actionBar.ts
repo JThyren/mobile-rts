@@ -147,7 +147,7 @@ export class ActionBar {
     // Portens lås byter knappen (🔒 Lås / 🔓 Öppna). Söker villagern skydd byts Skydd mot Tillbaka till arbete.
     const seeking = mode === 'villager' && this.ctrl.villagersSeekingShelter();
     const shelterWork = !!p && this.ctrl.world_().shelterHasWork(p.id);
-    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}`;
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}|${mode === 'building' && this.ctrl.aiming()}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -405,6 +405,8 @@ export class ActionBar {
           }
           out.push({ id: 'ungarrison', icon: '⬆️', label: 'Släpp ut', action: () => this.ctrl.ungarrison(p.id) });
         }
+        // Byggnaden skjuter på ett utpekat mål: låt den välja själv igen.
+        if (this.ctrl.aiming()) out.push({ id: 'freeFire', icon: '🏹', label: 'Fri eld', action: () => this.ctrl.freeFire() });
         if (p?.kind === 'townCenter' && p.done) {
           out.push({ id: 'auto', icon: '🔁', label: 'Auto', action: () => this.ctrl.toggleAuto() });
           // Samlingsplatsen sätts som en Gå-order (tryck på kartan / joysticken med stadshuset markerat).
