@@ -389,6 +389,42 @@ const DRAWN: Record<IconName, string> = {
   ),
   scaleBarding: barding('#c9974a', SCALES('#6e4b1c')),
   chainBarding: barding('#bfc8d1', RINGS('#55606b')),
+  damaskSteel:
+    `<path d="M4 31 Q-0.5 23 5 17.5 Q5.5 21 8 21.5 Q6.5 14 12.5 9.5 Q12 14.5 15.5 16.5 Q17.5 13.5 17 10.5 Q23.5 16 21.5 23 Q24 22.5 24.5 20 Q28 26 24 31Z" fill="#e2601f" stroke="#7a2508" stroke-width="1"/>` +
+    `<path d="M8.5 31 Q6 26 10 22 Q11 25 13.5 25 Q14 21 16.5 19.5 Q19.5 25 18.5 31Z" fill="${GOLD_L}"/>` +
+    rot(
+      40,
+      `<path d="M13.6 21.5 V4.5 L16 0.6 L18.4 4.5 V21.5Z" fill="${STEEL}" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/>` +
+        `<path d="M14.6 19.5 Q17.6 17.5 14.8 15.2 Q17.6 13 14.8 10.8 Q17.4 8.6 15 6.4 M17.4 19 Q15.2 17.2 17.5 14.9 Q15.2 12.8 17.5 10.4" fill="none" stroke="#5c6875" stroke-width="0.8"/>` +
+        `<rect x="10.4" y="21.3" width="11.2" height="2.6" rx="1.1" fill="${GOLD}" stroke="${O}" stroke-width="1"/>` +
+        `<rect x="14.7" y="23.8" width="2.6" height="5" fill="${WOOD_D}" stroke="${O}" stroke-width="0.9"/><circle cx="16" cy="29.8" r="1.7" fill="${GOLD}" stroke="${O}" stroke-width="0.9"/>`,
+    ),
+  // Harnesk: blanka plåtar med bröstkant, bukband och nitar.
+  plateMail: armor(
+    '#e3e9f0',
+    `<pattern id="p" width="32" height="32" patternUnits="userSpaceOnUse"/>`,
+    `<path d="M16 4 V20" stroke="#8b98a6" stroke-width="1.1"/><path d="M8 19.6 Q16 23 24 19.6 M8 23.4 Q16 26.6 24 23.4 M8 27 Q16 30 24 27" fill="none" stroke="#6b7886" stroke-width="1.2"/>` +
+      `<path d="M10.5 8 Q9.6 13 11.5 17.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>` +
+      `<path d="M10 5.5 Q16 11 22 5.5" fill="none" stroke="${GOLD}" stroke-width="1.5"/>`,
+  ),
+  plateBarding: barding(
+    '#e3e9f0',
+    `<pattern id="p" width="32" height="5.2" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)"><path d="M0 0.6 H32" stroke="#6b7886" stroke-width="1.1"/><path d="M0 1.9 H32" stroke="#fff" stroke-width="0.8"/></pattern>`,
+  ),
+  // Armskena i läder: underarm med skena, spännen och bågsträngen bredvid.
+  bracer:
+    `<path d="M28.5 1.5 Q32.5 16 28.5 30.5" fill="none" stroke="${WOOD}" stroke-width="2"/><path d="M28.5 1.5 V30.5" stroke="#efe6cc" stroke-width="0.9"/>` +
+    `<path d="M8.4 1.5 H16.4 Q18 4.5 17 7.5 L16.4 9 H8 Q6 5 8.4 1.5Z" fill="#e3b48c" stroke="${O}" stroke-width="1.2" stroke-linejoin="round"/>` +
+    `<path d="M7.2 25.5 L8.6 31 H17 L18.4 25.5Z" fill="#e3b48c" stroke="${O}" stroke-width="1.2" stroke-linejoin="round"/>` +
+    `<path d="M7 7.5 H17.6 L20 26 Q12.6 29 4.6 26Z" fill="#8a4f24" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/>` +
+    `<path d="M10.8 9.5 H15.4 L16.6 24.6 Q12.8 25.8 9.4 24.6Z" fill="${STEEL}" stroke="${STEEL_L}" stroke-width="0.8"/>` +
+    `<path d="M6.4 12.4 H18.3 M5.4 20.6 H19.3" stroke="#3d210c" stroke-width="2"/>` +
+    `<g fill="none" stroke="${GOLD}" stroke-width="1"><rect x="11.2" y="10.9" width="3.4" height="3"/><rect x="11" y="19.1" width="3.6" height="3"/></g>`,
+  brigandine: armor(
+    '#8f2f33',
+    `<pattern id="p" width="4.6" height="4.4" patternUnits="userSpaceOnUse"><circle cx="1.3" cy="1.2" r="0.85" fill="${GOLD_L}"/><circle cx="3.6" cy="3.4" r="0.85" fill="${GOLD_L}"/></pattern>`,
+    `<path d="M16 3 V31" stroke="#4d1417" stroke-width="1.3"/>`,
+  ),
   bodkinArrow: rot(
     45,
     bar('M16 9 V29.5', WOOD_L, 1.5, 1.1) +

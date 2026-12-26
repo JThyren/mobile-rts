@@ -91,6 +91,11 @@ const SMITH: { tech: TechId; cls: 'infantry' | 'archer' | 'cavalry' | 'melee' }[
   { tech: 'chainBarding', cls: 'cavalry' },
   { tech: 'chainMail', cls: 'infantry' },
   { tech: 'leatherArmor', cls: 'archer' },
+  { tech: 'bracer', cls: 'archer' },
+  { tech: 'blastFurnace', cls: 'melee' },
+  { tech: 'plateBarding', cls: 'cavalry' },
+  { tech: 'plateMail', cls: 'infantry' },
+  { tech: 'ringArmor', cls: 'archer' },
 ];
 
 const LINE_UPS: TechId[] = ['crossbowmanUp', 'eliteSkirmisherUp', 'pikemanUp', 'longswordsmanUp', 'lightCavalryUp', 'eliteDrabantUp'];
@@ -195,6 +200,7 @@ export class Ai {
     this.dropSites(w);
     this.ecoTechs(w);
     this.militaryBuildings(w);
+    this.smithFirst(w);
     this.trainArmy(w);
     this.militaryTechs(w);
     this.lateTechs(w);
@@ -1074,17 +1080,31 @@ export class Ai {
     for (const t of ECO_TECHS) if (t.when(this) && this.research(w, t.tech)) return;
   }
 
+  /** Hur många i armén som har nytta av en smedjeuppgradering. */
+  private smithUsers(cls: (typeof SMITH)[number]['cls']): number {
+    return this.army.filter((u) => {
+      const c = UNIT_TYPES[u.kind].class;
+      return cls === 'melee' ? c === 'infantry' || c === 'cavalry' : c === cls;
+    }).length;
+  }
+
+  /**
+   * Från borgtiden: är armén stor nog går nästa uppgradering i smedjan före fler soldater, och datorn sparar till den.
+   * Annars äter soldaterna upp allt och de dyra nivåerna blir aldrig av.
+   */
+  private smithFirst(w: World): void {
+    const o = this.owner;
+    const age = ageIndex(w.age[o]);
+    if (age < 2 || this.saving || this.underAttack || this.army.length < this.lv.minArmy[age]) return;
+    const free = w.producers().some((p) => p.owner === o && p.done && p.kind === 'blacksmith' && !w.queueOf(p.id).queue.length);
+    if (!free) return;
+    const next = SMITH.find((s) => this.smithUsers(s.cls) >= 6 && w.canResearch(o, s.tech) && !w.techLock(o, s.tech));
+    if (next && !this.research(w, next.tech)) this.reserve(w.techCost(o, next.tech));
+  }
+
   private militaryTechs(w: World): void {
     if (this.army.length < 4) return;
-    const cls = { infantry: 0, archer: 0, cavalry: 0 };
-    for (const u of this.army) {
-      const c = UNIT_TYPES[u.kind].class;
-      if (c === 'infantry' || c === 'archer' || c === 'cavalry') cls[c]++;
-    }
-    for (const s of SMITH) {
-      const n = s.cls === 'melee' ? cls.infantry + cls.cavalry : cls[s.cls];
-      if (n >= 4 && this.research(w, s.tech)) return;
-    }
+    for (const s of SMITH) if (this.smithUsers(s.cls) >= 4 && this.research(w, s.tech)) return;
     if (this.army.length >= 10 && this.research(w, 'conscription')) return;
     for (const t of LINE_UPS) {
       const from = TECHS[t].upgrade!.from;

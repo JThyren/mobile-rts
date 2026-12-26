@@ -44,7 +44,7 @@ export const unitName = (k: UnitKind): string => `${UNIT_TYPES[k].icon} ${UNIT_T
 
 /**
  * Kort effekt, t.ex. "+1⚔️ +1🎯". Tom för epoker och linjeuppgraderingar (de har egna namn).
- * short = på knappen: bara det som väger tyngst när allt inte får plats (vävstol: hälsan, skottkärra: lasten).
+ * short = på knappen: bara det som väger tyngst när allt inte får plats (vävstol: hälsan, skottkärra: lasten, pilar: inte synvidden).
  */
 export function techTag(id: TechId, short = false): string {
   const t = TECHS[id];
@@ -58,7 +58,7 @@ export function techTag(id: TechId, short = false): string {
   for (const r of RESOURCE_KINDS) if (t.gather?.[r]) out.push(`+${pct(t.gather[r]!)}${RESOURCES[r].icon}`);
   if (t.farmFood) out.push(`+${t.farmFood}${RESOURCES.food.icon}`);
   if (t.trainRate) out.push(`+${pct(t.trainRate)}⏱️`);
-  if (t.sight && !t.convertRange) out.push(`+${t.sight}👁️`);
+  if (t.sight && !t.convertRange && !(short && t.range)) out.push(`+${t.sight}👁️`);
   if (t.convertRange) out.push(`+${t.convertRange}🎯`);
   if (t.faithRate) out.push(`+${pct(t.faithRate)}🙏`);
   if (t.resist) out.push(`+${t.resist}🙏`);
@@ -113,8 +113,12 @@ export function effectLines(e: TechEffects, tempo: { move: number; gather: numbe
     for (const [stat, list] of byStat) out.push({ label: STAT_NAME[stat], text: list.join('<br>') });
   }
   if (e.arrows) {
-    const parts = [e.arrows.attack ? `+${e.arrows.attack} skada` : '', e.arrows.range ? `+${e.arrows.range} räckvidd` : ''].filter(Boolean);
-    out.push({ label: 'Torn och borg', text: `<b class="up">${parts.join(', ')}</b> på pilarna` });
+    const { attack, range, sight } = e.arrows;
+    const parts = (reach: boolean) => [attack ? `+${attack} skada` : '', reach && range ? `+${range} räckvidd` : '', sight ? `+${sight} synvidd` : ''].filter(Boolean).join(', ');
+    if (range) {
+      out.push({ label: 'Torn och borg', text: `<b class="up">${parts(true)}</b>` });
+      out.push({ label: 'Stadshus', text: `<b class="up">${parts(false)}</b>` });
+    } else out.push({ label: 'Torn, borg och stadshus', text: `<b class="up">${parts(true)}</b>` });
   }
   for (const s of e.structures) {
     const same = s.from.meleeArmor === s.to.meleeArmor && s.from.pierceArmor === s.to.pierceArmor;

@@ -15,7 +15,7 @@ import {
   POP_CASTLE, AGE_UP_WEIGHT, CONSCRIPTION_BUILDINGS,
   NODE_TYPES, GATHER_RATE, CARRY_CAPACITY, RETASK_RADIUS, AUTO_BUILD_RADIUS, AUTO_RALLY_RADIUS, AUTO_RALLY_DANGER, isMilitary, START_STOCK, RESOURCE_KINDS, canAfford,
   GATHER_SPOTS_TREE, GATHER_SPOTS_NODE, GATHER_SPOTS_CARCASS, GATHER_WAIT, GATHER_SEARCH, GATHER_TRAVEL_WEIGHT, GATHER_CROWD_PENALTY, GATHER_ORDER_PER_NODE,
-  DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, TOWN_CENTER_SIGHT, BUILDING_SIGHT,
+  DEFENSIVE_AGGRO_FACTOR, DEFENSIVE_LEASH, SMITH_TIERS, buildingSight,
   TRAINS, RESEARCHES, TECHS, QUEUE_MAX, POP_TOWN_CENTER, POP_HOUSE, POP_MAX, TEST_STOCK, unitStats, hitDamage, upgradedKind, baseKind,
   SANDBOX_POP_BONUS, MATCH_START_STOCK, AGE_INFO, AGE_UP_BUILDINGS, AGE_UP_BUILDINGS_NEEDED, AGES, ageIndex,
   type Age, type GameMode,
@@ -537,6 +537,8 @@ export class World {
   events: SimEvent[] = [];
   /** Färdiga uppgraderingar per spelare. */
   readonly techs: Set<TechId>[] = [new Set(), new Set()];
+  /** Sorters byggnader som spelaren har haft färdiga men förlorat: det de låste upp (smedjan → verkstaden) förblir upplåst. */
+  private readonly known: Set<BuildingKind>[] = [new Set(), new Set()];
   /** Marknadens priser i guld per parti (gemensamma för alla). */
   readonly marketPrices: Record<Tradeable, number> = { food: MARKET_START_PRICE, wood: MARKET_START_PRICE, stone: MARKET_START_PRICE };
   /** Köer och samlingsplatser, per producent-id. */
@@ -733,10 +735,10 @@ export class World {
       }
       for (const b of this.buildings) {
         if (!sees(b.owner)) continue;
-        mark(b.tx + b.size / 2, b.tz + b.size / 2, (BUILDING_TYPES[b.kind].sight ?? BUILDING_SIGHT) + b.size / 2);
+        mark(b.tx + b.size / 2, b.tz + b.size / 2, buildingSight(b.kind, this.techs[b.owner] ?? NO_TECHS) + b.size / 2);
       }
       for (const o of this.map.objects) {
-        if (o.kind === 'townCenter' && sees(o.owner)) mark(o.tx + o.size / 2, o.tz + o.size / 2, TOWN_CENTER_SIGHT + o.size / 2);
+        if (o.kind === 'townCenter' && sees(o.owner)) mark(o.tx + o.size / 2, o.tz + o.size / 2, buildingSight('townCenter', this.techs[o.owner] ?? NO_TECHS) + o.size / 2);
       }
       this.rememberNodes(owner);
     }
@@ -1137,11 +1139,11 @@ export class World {
     }
   }
 
-  /** Finns byggnaden som krävs (t.ex. kvarn för åker), färdig? */
+  /** Finns byggnaden som krävs (t.ex. kvarn för åker), färdig? Den som har haft en behåller tillgången även om den rivs (som i AoE2). */
   hasRequirement(owner: number, kind: BuildingKind): boolean {
     const req = BUILDING_TYPES[kind].requires;
     if (this.cheat(owner, 'noReqs')) return true;
-    return !req || this.buildings.some((b) => b.owner === owner && b.kind === req && b.progress >= 1);
+    return !req || this.known[owner]?.has(req) || this.buildings.some((b) => b.owner === owner && b.kind === req && b.progress >= 1);
   }
 
   /** Villagern som odlar åkern (eller är på väg dit / bygger den för att sedan odla), om någon. */
@@ -1539,12 +1541,8 @@ export class World {
       this.buildings.push(b);
       this.blockFootprint(b);
     }
-    const tiers: TechId[][] = [
-      ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor'],
-      ['ironCasting', 'chainMail', 'chainBarding', 'bodkinArrow', 'leatherArmor'],
-    ];
     setup.teams.forEach((team, owner) => {
-      for (let i = 0; i < team.smith; i++) for (const t of tiers[i]) this.techs[owner].add(t);
+      for (let i = 0; i < team.smith; i++) for (const t of SMITH_TIERS[i]) this.techs[owner].add(t);
     });
     this.statsCache.clear();
     this.structureCache.clear();
@@ -3737,8 +3735,7 @@ export class World {
 
   /** Räckvidden för en byggnads pilar från väggen, med ägarens piluppgraderingar. */
   arrowRange(owner: number, kind: ProducerKind): number {
-    if (kind === 'bombardTower') return this.cannonTuning.range;
-    return this.arrowTuning(kind).range + (kind === 'townCenter' ? 0 : this.towerTechBonus(owner).range);
+    return (kind === 'bombardTower' ? this.cannonTuning : this.arrowTuning(kind)).range + this.towerTechBonus(owner, kind).range;
   }
 
   /**
@@ -3746,10 +3743,10 @@ export class World {
    * null = byggnaden skjuter inte.
    */
   arrowInfo(owner: number, kind: ProducerKind): { damage: number; range: number; upDamage: number; upRange: number; base: number; max: number; reload: number } | null {
-    if (kind === 'bombardTower') return { damage: this.cannonTuning.damage, range: this.cannonTuning.range, upDamage: 0, upRange: 0, base: 1, max: 1, reload: this.cannonTuning.reload };
+    const up = this.towerTechBonus(owner, kind);
+    if (kind === 'bombardTower') return { damage: this.cannonTuning.damage, range: this.cannonTuning.range, upDamage: up.attack, upRange: up.range, base: 1, max: 1, reload: this.cannonTuning.reload };
     if (kind !== 'townCenter' && kind !== 'castle' && kind !== 'tower') return null;
     const t = this.arrowTuning(kind);
-    const up = kind === 'townCenter' ? { attack: 0, range: 0 } : this.towerTechBonus(owner, kind);
     return { damage: t.damage, range: t.range, upDamage: up.attack, upRange: up.range, base: t.base, max: t.max, reload: t.reload };
   }
 
@@ -3806,10 +3803,10 @@ export class World {
   }
 
   /**
-   * Uppgraderingarna för torn och borgar: smedjans pilar (fjäderpilar, pansarpilar: +1 skada och +1 räckvidd per steg),
-   * krutlära (+1 skada), och för torn också nivån (vakttorn, kastal) och skottgluggarna.
+   * Uppgraderingarna för byggnader som skjuter: smedjans pilar (+1 skada och +1 räckvidd per steg, stadshuset bara
+   * skadan), krutlära (+1 skada), och för torn också nivån (vakttorn, kastal) och skottgluggarna.
    */
-  private towerTechBonus(owner: number, kind?: ProducerKind): { attack: number; range: number } {
+  private towerTechBonus(owner: number, kind: ProducerKind): { attack: number; range: number } {
     let attack = 0;
     let range = 0;
     if (kind === 'tower') {
@@ -3823,7 +3820,8 @@ export class World {
       attack += td.attack ?? 0;
       range += td.range ?? 0;
     }
-    return { attack, range };
+    // Stadshuset får skadan men inte räckvidden (som i AoE2 DE).
+    return { attack, range: kind === 'townCenter' ? 0 : range };
   }
 
   /**
@@ -3853,7 +3851,7 @@ export class World {
         this.tcArrowCooldown.set(sh.id, 0);
         continue;
       }
-      const bonus = isTc ? { attack: 0, range: 0 } : this.towerTechBonus(sh.owner, sh.kind);
+      const bonus = this.towerTechBonus(sh.owner, sh.kind);
       // Hett beck: mer skada på dem som står intill väggen.
       const foot = isTc ? 0 : techSum(this.techs[sh.owner] ?? NO_TECHS, (x) => x.footDamage);
       const range = this.arrowRange(sh.owner, sh.kind);
@@ -4643,7 +4641,8 @@ export class World {
     if (cd > 0) return;
     // Det utpekade målet först, annars det närmaste.
     let best = aim;
-    let bd = this.cannonTuning.range;
+    const bonus = this.towerTechBonus(sh.owner, sh.kind);
+    let bd = this.cannonTuning.range + bonus.range;
     for (const e of aim ? [] : this.units) {
       if (e.owner === sh.owner || e.owner < 0 || !this.hittable(e) || isAnimal(e.kind) || e.kind === 'dummy') continue;
       const d = distToRect(e, sh) - UNIT_TYPES[e.kind].radius;
@@ -4663,7 +4662,7 @@ export class World {
     }
     this.projectiles.push({
       id: this.nextId++, owner: sh.owner, x, z, px: x, pz: z, fromX: x, fromZ: z, fromY: 2.6,
-      targetId: best.id, damage: this.cannonTuning.damage, speed: CANNON_SPEED, shooter: 'cannon', shooterId: -1,
+      targetId: best.id, damage: this.cannonTuning.damage + bonus.attack, speed: CANNON_SPEED, shooter: 'cannon', shooterId: -1,
       mode: 'ground', tx, tz, radius: CANNON_SPLASH,
     });
     this.events.push({ type: 'cannon', owner: sh.owner, x, z });
@@ -4734,6 +4733,7 @@ export class World {
 
   /** Byggnaden försvinner (rivs, förstörs eller byter ägare): folk släpps ut, reliker hamnar bredvid och kön betalas tillbaka. */
   private emptyBuilding(b: Building): void {
+    if (b.progress >= 1) this.known[b.owner]?.add(b.kind);
     this.ungarrison(b.id);
     for (const r of this.relics) {
       if (r.monastery !== b.id) continue;

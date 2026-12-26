@@ -7,8 +7,8 @@
 
 import { settings } from '../settings';
 import {
-  AGE_UP_BUILDINGS, BUILDING_SIGHT, BUILDING_TYPES, CARRY_CAPACITY, CONVERT_ICON, GATHER_RATE, HEAL_RANGE, RELIC_ICON, RESEARCHES, RESOURCES, RESOURCE_KINDS, TECHS,
-  TOWN_CENTER_GARRISON, TOWN_CENTER_SIGHT, TRAINS, UNIT_TYPES, buildingBonus, isAnimal, repairPrice, structureStats, unitStats,
+  AGE_UP_BUILDINGS, BUILDING_TYPES, CARRY_CAPACITY, CONVERT_ICON, GATHER_RATE, HEAL_RANGE, RELIC_ICON, RESEARCHES, RESOURCES, RESOURCE_KINDS, TECHS,
+  TOWN_CENTER_GARRISON, TRAINS, UNIT_TYPES, buildingBonus, buildingSight, isAnimal, repairPrice, structureStats, unitStats,
   type BuildingKind, type Cost, type ProducerKind, type TechId, type UnitKind,
 } from '../sim/defs';
 import { ageName, bonusAgainst, duel, kindsOfClass, techEffects, techsFor } from '../sim/unitInfo';
@@ -427,7 +427,7 @@ export class InfoPanel {
     if (kind === 'market') facts += row('Handel', 'köp och sälj resurser mot guld');
     if (d.gate) facts += row('Port', 'släpper bara igenom dina enheter');
     if (d.wall) facts += row('Mur', 'stänger vägen för alla enheter');
-    facts += row('👁️ Synvidd', num(kind === 'townCenter' ? TOWN_CENTER_SIGHT : d.sight ?? BUILDING_SIGHT));
+    facts += row('👁️ Synvidd', plusSum(buildingSight(kind, NO_TECHS), buildingSight(kind, w.techs[owner] ?? NO_TECHS)));
     const facts2 = section('Byggnaden', facts);
 
     // Fiendens byggnader: bara det man ser utifrån.

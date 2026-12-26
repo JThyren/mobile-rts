@@ -41,8 +41,8 @@ Fem styrsystem finns och väljs i kontrollpanelen: Två fingrar (direkt), Kantsc
 - **Riv byggnad:** tryck på en egen byggnad → den markeras (vit ram på marken) och fältet visar 🗑️ Riv. Två tryck på Riv (första gör knappen röd, inom 2 s; går att stänga av). Ofärdig byggnad = som avbryt (allt tillbaka). Färdig = försvinner utan återbetalning, folk inne släpps ut, marken blir fri.
 - **Sök skydd och Tillbaka till arbete** (villagers, 🛖 i fältet): villagers sparar sitt pågående arbete (och kö), springer till närmaste egna skydd med plats och går in – osynliga och osårbara. Skydd: stadshuset (15 platser), färdiga torn (5) och borgen (20). Fullt → nästa skydd med plats. **Medan villagern springer mot skyddet byts 🛖 Skydd i fältet direkt till ⚒️ Tillbaka till arbete** (grönmarkerad): ett tryck där skickar tillbaka den till sitt senaste arbete (samla, odla, jaga, bygga). Inne i skyddet visas både **⚒️ Tillbaka till arbete** och **⬆️ Släpp ut** i byggnadens fält, och ovanför skyddet visas "🛖 n (· 🏹 a) ⬆" tillsammans med en snabb ⚒️-knapp för att skicka ut alla tillbaka till sina senaste arbeten. Senare: stadsklocka för alla villagers på en gång.
 - **Stadshuset och torn skjuter pilar** (ägarens önskan, inspirerat av AoE2 DE, **ingen minsta räckvidd**):
-  - **Stadshus:** en pil per villager inne, **högst 10 pilar** per salva (som i AoE2; höjt från 5), 0 utan någon inne (går att slå på). **8 skada** per pil (minus målets pilrustning, **skalas inte ner av stridstempot** – tidigare halverades 5 till 2,5 så att närstridare kunde stå under stadshuset länge). Räckvidd 6 rutor från väggen, en salva var 2:a s.
-  - **Torn (färdiga):** skjuter **1 pil även tomt** plus en pil per villager inne, **högst 5 pilar** per salva. **8 skada** per pil (plus smedjans fjäderpilar/pansarpilar: +1 skada och +1 räckvidd per steg), räckvidd 8 rutor från väggen, synvidd 10, en salva var 2:a s. **Ingen minsta räckvidd** (ägarens önskan – skjuter ända intill väggen).
+  - **Stadshus:** en pil per villager inne, **högst 10 pilar** per salva (som i AoE2; höjt från 5), 0 utan någon inne (går att slå på). **8 skada** per pil (minus målets pilrustning, **skalas inte ner av stridstempot** – tidigare halverades 5 till 2,5 så att närstridare kunde stå under stadshuset länge). Räckvidd 6 rutor från väggen, en salva var 2:a s. Smedjans piluppgraderingar ger +1 skada och +1 synvidd per steg, men **ingen räckvidd** (som i AoE2 DE); krutlära ger +1 skada.
+  - **Torn (färdiga):** skjuter **1 pil även tomt** plus en pil per villager inne, **högst 5 pilar** per salva. **8 skada** per pil (plus smedjans piluppgraderingar: +1 skada, +1 räckvidd och +1 synvidd per steg), räckvidd 8 rutor från väggen, synvidd 10, en salva var 2:a s. **Ingen minsta räckvidd** (ägarens önskan – skjuter ända intill väggen).
   - **Peka ut mål** (ägarens önskan: hoppa in i stadshuset med villagers och skjuta ner ett vildsvin): markera stadshuset, tornet eller borgen och **tryck på en fiende, ett vildsvin eller en hjort** (i korshårslägena: med korshåret på målet) = pilarna går dit först. Stadshuset kan göra det när någon är inne eller **på väg in**; är det tomt är ett tryck på ett djur en samlingsplats som förut. Djur går att peka ut inom räckhåll och 4 rutor utanför, längre bort är de också samlingsplats. Får är alltid samlingsplats. Är alla av en sort markerade (kortet) skjuter alla på målet.
     - Målet har röd ring och hälsostapel, och raden visar `🎯 Vildsvin 40/75`. **🏹 Fri eld** i fältet släpper målet. Dör målet väljer byggnaden själv igen (djur skjuts aldrig utan order).
     - Utom räckhåll: byggnaden minns målet i 15 s (⚙ Stadshus → *Utpekat mål*), skjuter på andra så länge och tar målet när det kommer nära.
@@ -259,7 +259,7 @@ Uppmätt i simuleringen: en villager som hugger 9 rutor från stadshuset ger ca 
 | Borgtiden (III) | 800 mat · 200 guld | 80 s | 2 av: skyttebana, stall, smedja, marknad |
 | Imperietiden (IV) | 1000 mat · 800 guld | 95 s | 2 av borgtidens byggnader (kloster, belägringsverkstad, akademi), eller **en borg** (räcker ensam, som i AoE2) |
 
-- **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana och stall (**kräver en färdig kasern**, som i AoE2 – ägarens önskan; knappen visar "🔒 Kasern" och placeringen vägras), smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare, linjeuppgraderingarna i kasern/skyttebana/stall och smedjans andra nivå (se *Borgtiden* nedan).
+- **Vad som låses upp:** mörka tiden: hus, kvarn, åker, sågverk, gruvläger, kasern, villager, svärdsman. Feodaltiden: skyttebana och stall (**kräver en färdig kasern**, som i AoE2 – ägarens önskan; knappen visar "🔒 Kasern" och placeringen vägras), smedja, marknad, torn, spjutbärare, bågskytt, kastare, spejare (en spejare finns från start), smedjans uppgraderingar. Borgtiden: pansarryttare, linjeuppgraderingarna i kasern/skyttebana/stall och smedjans andra nivå (se *Borgtiden* nedan). Imperietiden: bland annat smedjans tredje nivå.
 - **Låsta knappar** är grå med 🔒 och vad som saknas under namnet ("🔒 Feodaltiden", "🔒 Kvarn", "🔒 1/2 byggn."). Ett tryck visar en rad överst, t.ex. "Skyttebana: kräver feodaltiden".
 - **Texter:** "Du har avancerat till feodaltiden!" som stor banderoll (tid i ⚙ Match). Under minikartan: "Mörka tiden · 3:12", och medan nästa epok forskas "Mörka tiden → Feodaltiden 45 % · 3:12" med en stapel. Klar uppgradering: "🛒 Skottkärra klar".
 - **Uppgraderingar i nivåer, som i AoE2** (ägarens önskan; gäller smedjan, sågverk, kvarn, gruvläger och stadshuset): bara **nästa nivå** i varje kedja syns. Det man redan har visas inte (ingen grön ✓-knapp längre), och nivå 2 syns först när nivå 1 är klar – t.ex. Fjällbrynja → Ringbrynja. Saknas epoken visas nästa nivå låst ("🔒 Borgtiden"), så man ser vad som kommer. Epokerna visas som förut: bara nästa.
@@ -356,7 +356,7 @@ Alla byggnader och stadshus har hälsa och rustning som i AoE2 DE, per epok (`DU
 
 - **Pilar kan missa** mål som rör sig tills Siktlära är klar, som i AoE2 (⚙ *Pilar kan missa mål som rör sig*). Den som står still träffas alltid.
 - **Hett beck** är anpassat: i AoE2 tar det bort tornens minsta räckvidd, men här har tornen ingen (ägarens tidigare önskan).
-- **Kanontorn:** 125 sten · 100 guld, 27 s, 120 skada på alla runt nedslaget var 6:e sekund, räckvidd 8. Siktar på det utpekade målet först, som de andra tornen.
+- **Kanontorn:** 125 sten · 100 guld, 27 s, 120 skada på alla runt nedslaget var 6:e sekund, räckvidd 8. Smedjans piluppgraderingar och krutlära gäller också (som i AoE2). Siktar på det utpekade målet först, som de andra tornen.
 - **Utelämnat:** glödgade kulor och kölhalning (Heated Shot, Careening med flera), de gäller bara skepp.
 
 ### Murar: palissad och stenmur (byggt – ägarens önskan, kostnader som i AoE2 DE)
@@ -533,14 +533,21 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
   - Kastarlinjen (mot-skytt): Kastare (feodal) → Elitkastare (borg) → Tungkastare (sista epoken). Räknas som skytt och får skyttarnas uppgraderingar i smedjan.
   - Spjutlinjen: Spjutbärare → Pikenerare (borg) → Hellebardiär (sista epoken).
   - Svärdslinjen: Svärdsman (mörk och feodal) → Långsvärdsman (borg) → två steg i sista epoken: Tvåhandssvärdsman → Mästersvärdsman.
-- **Smedjan** (⚒️, 150 trä, ekonomimenyn som i AoE2 DE, feodaltiden), första nivån av uppgraderingarna (kostnader som AoE2, tider halva AoE2:s). En uppgradering i taget per byggnad, aldrig två gånger. Klar uppgradering försvinner ur menyn och nästa nivå tar dess plats (se *Uppgraderingar i nivåer*).
+- **Smedjan** (⚒️, 150 trä, byggtid 13 s = en tredjedel av AoE2:s 40 s, ekonomimenyn som i AoE2 DE, feodaltiden). **Fungerar som i AoE2 DE** (ägarens önskan):
+  - **Tre nivåer, fem uppgraderingar per nivå:** feodaltiden (tabellen nedan), borgtiden och imperietiden (se *Borgtiden*). Varje nivå kräver den förra i samma kedja.
+  - **Piluppgraderingarna** (fjäderpilar, pansarpilar, armskena) ger skyttar, torn, kanontorn och borgar +1 skada, +1 räckvidd och +1 synvidd var. Stadshuset får skadan och synvidden, inte räckvidden. Belägringsvapen, villagers och munkar påverkas inte av smedjan.
+  - **Härdat stål, gjutjärn och damaskstål** gäller bara närstridsskada.
+  - **Smedjan krävs för belägringsverkstaden**, men den som har haft en färdig smedja får bygga verkstaden även om smedjan rivs eller förstörs. Samma regel gäller alla byggnader som kräver en annan (t.ex. kasern → skyttebana).
+  - Flera smedjor kan forska samtidigt på olika saker.
+  - På knappen visas bara skada och räckvidd för pilarna (synvidden får inte plats), allt står i infobladet.
+- Första nivån av uppgraderingarna (kostnader som AoE2, tider halva AoE2:s). En uppgradering i taget per byggnad, aldrig två gånger. Klar uppgradering försvinner ur menyn och nästa nivå tar dess plats (se *Uppgraderingar i nivåer*).
 
 | Uppgradering | Effekt | Kostnad | Tid |
 |---|---|---|---|
 | ⚒️ Härdat stål | +1 närstridsskada fotfolk och ryttare | 150 mat | 25 s |
 | 🥋 Fjällbrynja | +1/+1 rustning fotfolk | 100 mat | 20 s |
 | 🐎 Hästpansar | +1/+1 rustning ryttare | 150 mat | 23 s |
-| 🪶 Fjäderpilar | +1 skada, +1 räckvidd skyttar | 100 mat · 50 guld | 15 s |
+| 🪶 Fjäderpilar | +1 skada, +1 räckvidd, +1 synvidd skyttar och torn | 100 mat · 50 guld | 15 s |
 | 🧥 Vadderad jacka | +1/+1 rustning skyttar | 100 mat | 20 s |
 
 ### Borgtiden (byggt – som i AoE2 DE)
@@ -563,8 +570,18 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 | 🔨 Gjutjärn | härdat stål | +1 närstridsskada fotfolk och ryttare | 220 mat · 120 guld | 38 s |
 | ⛓️ Ringbrynja | fjällbrynja | +1/+1 rustning fotfolk | 200 mat · 100 guld | 28 s |
 | 🛡️ Ringpansar för häst | hästpansar | +1/+1 rustning ryttare | 250 mat · 150 guld | 30 s |
-| 🎯 Pansarpilar | fjäderpilar | +1 skada, +1 räckvidd skyttar | 200 mat · 100 guld | 18 s |
+| 🎯 Pansarpilar | fjäderpilar | +1 skada, +1 räckvidd, +1 synvidd skyttar och torn | 200 mat · 100 guld | 18 s |
 | 🦺 Läderrustning | vadderad jacka | +1/+1 rustning skyttar | 150 mat · 150 guld | 28 s |
+
+- **Smedjans tredje nivå** (imperietiden, kräver andra nivån, kostnader som AoE2 DE, tider halva, egna ikoner). Rustningarna ger dubbelt mot pilar:
+
+| Uppgradering | AoE2 DE | Kräver | Effekt | Kostnad | Tid |
+|---|---|---|---|---|---|
+| Damaskstål | Blast Furnace | gjutjärn | **+2** närstridsskada fotfolk och ryttare | 275 mat · 225 guld | 50 s |
+| Harnesk | Plate Mail Armor | ringbrynja | +1/+2 rustning fotfolk | 300 mat · 150 guld | 35 s |
+| Hästharnesk | Plate Barding Armor | ringpansar för häst | +1/+2 rustning ryttare | 350 mat · 200 guld | 38 s |
+| Armskena | Bracer | pansarpilar | +1 skada, +1 räckvidd, +1 synvidd skyttar och torn | 300 mat · 200 guld | 20 s |
+| Brigantin | Ring Archer Armor | läderrustning | +1/+2 rustning skyttar | 250 mat · 250 guld | 35 s |
 
 - **Egna modeller** för långsvärdsman, pikenerare, armborstskytt, elitkastare och lätt ryttare (se *Stil*). Modellen byts direkt när uppgraderingen blir klar.
 - **Byggnaderna byter utseende med epoken** (alla spelarens byggnader på en gång, som i AoE2, och spökbyggnaden): *mörka tiden* timmerstockar och plank; *feodaltiden* kalkat korsvirke på stensockel; *borgtiden* huggen sten med hörnkedjor, tinnar och fanor med guldkant; *imperietiden* ljusare slät sten och guldknoppar. Taken är alltid i lagfärg så att ägaren syns uppifrån. **Storleken är densamma i alla epoker** (ägarens beslut): bredd, väggar, torn och takhöjd ändras aldrig, bara material, takform och detaljer; det enda som får sticka upp olika högt är flaggor och knoppar. Gäller även stadshuset och borgen.
@@ -585,7 +602,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 
 ### Borgen (byggt – ägarens önskan, inspirerad av AoE2 DE)
 - **Borg** 🏰 i militärmenyn: borgtiden, **650 sten**, 4×4 rutor, byggtid 67 s (en tredjedel av AoE2:s 200 s), synvidd 11. Flera villagers bygger fortare.
-- **Pilar** (AoE2 DE: 11 skada, räckvidd 8, var 2 s): **5 pilar tom**, plus en per villager inne, högst 21. Smedjans fjäderpilar/pansarpilar gäller (+1 skada, +1 räckvidd per steg). Ingen minsta räckvidd, som torn och stadshus. Till skillnad från dem **delas salvan**: så många pilar som dödar den närmaste fienden, resten på nästa. Alla värden är inställningar (⚙ Stadshus → *Borg*).
+- **Pilar** (AoE2 DE: 11 skada, räckvidd 8, var 2 s): **5 pilar tom**, plus en per villager inne, högst 21. Smedjans piluppgraderingar gäller (+1 skada, +1 räckvidd, +1 synvidd per steg). Ingen minsta räckvidd, som torn och stadshus. Till skillnad från dem **delas salvan**: så många pilar som dödar den närmaste fienden, resten på nästa. Alla värden är inställningar (⚙ Stadshus → *Borg*).
 - **Skydd för 20** villagers (samma Skydd/Släpp ut/Tillbaka till arbete som stadshus och torn). **+20 befolkning** (⚙ Match → *Befolkning per borg*).
 - **Räknas ensam som de två byggnader** som krävs för imperietiden (som i AoE2).
 - **📯 Värnplikt** (AoE2:s Conscription, imperietiden): 150 mat · 150 guld, 30 s. Kasern, skyttebana och stall tränar 33 % fortare.
@@ -614,7 +631,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Ekonomi:** villagers hela tiden (stadshusens auto-produktion) upp till ett mål per epok (svår: 22/36/72/85). Andelar mat/trä/guld/sten efter epok och lager (mycket guld på lager = nästan ingen på guld). Lediga villagers får jobb, och var 6:e sekund flyttas två från en resurs med för många till en med för få. Mat: får vid stadshuset (spejaren hittar dem, AI:n driver hem dem), bär, sedan åkrar runt stadshus och kvarnar; en ny kvarn när åkrarna inte får plats. Sågverk vid tätaste skogen när närmsta tar slut, gruvläger vid guld och sten, hus i tid (marginal efter antal produktionsbyggnader), ekonomiuppgraderingar efter hur många som jobbar med något.
 - **Budget:** turordningen är prioriteten (villagers → åkrar → hus → epok → avlämningar → militära byggnader → armé → uppgraderingar). Det som inte har råd **reserverar** sin kostnad så att det som kommer efter får vänta, men armén får alltid tränas upp till en minsta storlek per epok (och när basen anfalls).
 - **Epoker:** feodal vid 19 villagers, borg vid 30, imperie vid 60 (svår). Byggnaderna som krävs byggs i tid.
-- **Armé:** kasern, skyttebanor, stall, smedja, belägringsverkstad, kloster (munkar hämtar reliker), marknad (säljer överskott, köper mat/trä för guld som ligger) och fler stadshus i borgtiden. Enheterna **kontrar det den sett**: spjut mot ryttare, kastare mot skyttar, pansarryttare och armborst annars, katapulter mot klumpar; utan guld blir det spjut, kastare och spejare. Smedjans och linjernas uppgraderingar när det finns nog av klassen.
+- **Armé:** kasern, skyttebanor, stall, smedja, belägringsverkstad, kloster (munkar hämtar reliker), marknad (säljer överskott, köper mat/trä för guld som ligger) och fler stadshus i borgtiden. Enheterna **kontrar det den sett**: spjut mot ryttare, kastare mot skyttar, pansarryttare och armborst annars, katapulter mot klumpar; utan guld blir det spjut, kastare och spejare. Smedjans och linjernas uppgraderingar när det finns nog av klassen. Från borgtiden går smedjans nästa uppgradering **före fler soldater** när armén är stor nog och ingen anfaller, och datorn sparar till den (annars åt soldaterna upp allt och nivå 2 och 3 blev aldrig av).
 - **Strid:** armén samlas framför basen. Anfall när styrkan (summa √(hälsa × skada/s)) är 1,3 × det den sett av fienden och över ett minimum per epok; mål är där flest fiendevillagers setts, annars stadshuset. Förstärkningar går efter, reträtt när gruppen förlorar lokalt (under 0,55) eller har tappat två tredjedelar. Anfalls basen går hela armén hem; villagers nära fienden söker skydd och går ut så fort ingen står nära byggnaden. En ensam spejare möts av tre villagers i stället.
 - **Mikro (svår):** skyttar backar från långsammare närstridare direkt efter ett skott; katapulten siktar där flest fiender står tätt och inga egna, och backar från närstridare.
 - **Svårighetsgrader:** *Normal* tänker hälften så ofta, har lägre villagermål och ingen mikro. *Lätt* tänker var 2:a sekund, har ett tak för armén (10 i feodaltiden, 20 i borgtiden), tidigaste epoker 8/18/30 min och kontrar inte.
@@ -627,7 +644,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 ### Stridslabbet (byggt – ägarens önskan)
 ⚙ Match → *Spelläge: Stridslabb*. En egen liten karta (48×48) där man ställer upp två arméer, formar terrängen och trycker **▶ Starta** för att se hur en strid går och ser ut. Uppställningen är ren data (`src/sim/battle.ts`): världen byggs om från den vid varje ändring och vid **↺ Igen**, så samma strid går att köra om och om igen. Den sparas i telefonen (localStorage).
 - **Panelen (🛠️ uppe till höger):**
-  - *Arméer:* välj lag (🔵/🟣) och antal per enhetstyp (−, +, +5, högst 60 per typ). Enheterna ställs upp i rader vända mot fienden: fotfolk längst fram, sedan ryttare, skyttar, belägring och villagers. *📍 Flytta* flyttar lagets position med ett tryck på kartan. *Smedja:* ingen, nivå 1 eller båda nivåerna. *🤖 Datorn styr:* laget anfaller med AI:ns mikro (skyttar backar, katapulter siktar). Av: blått lag står still tills du ger order (du styr som vanligt), lila står kvar och försvarar sig.
+  - *Arméer:* välj lag (🔵/🟣) och antal per enhetstyp (−, +, +5, högst 60 per typ). Enheterna ställs upp i rader vända mot fienden: fotfolk längst fram, sedan ryttare, skyttar, belägring och villagers. *📍 Flytta* flyttar lagets position med ett tryck på kartan. *Smedja:* ingen, nivå 1, 2 eller 3 (allt till och med den nivån). *🤖 Datorn styr:* laget anfaller med AI:ns mikro (skyttar backar, katapulter siktar). Av: blått lag står still tills du ger order (du styr som vanligt), lila står kvar och försvarar sig.
   - *Terräng:* pensel som höjer, sänker, plattar till (mot höjden där draget började) och jämnar, plus träd och sudd, liten eller stor. Färdiga terränger: slätt, kulle i mitten, höjd på ena sidan och pass genom skog.
   - *Bygg:* byggnaderna i valt lags färg, färdiga och gratis. Murar och portar dras med fingret; en port på en mur ersätter murbiten.
 - **På kartan:** medan ett verktyg är valt ritar ett finger; två fingrar panorerar som vanligt. Tryck på verktyget igen för vanlig styrning.
@@ -754,7 +771,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, snäpp vid placering, stor avmarkera-knapp (kö-knappen togs bort igen) | 🟡 Byggd – testas |
 | **M2f** | Större karta (120×120), kontrollgrupper (borttagna igen, ersatta av ⚔️ arméknapp), Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
 | **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers, 🧭 autospaning för spejaren, styrsystemet Korshår + panorera med höger tumme | 🟡 Byggd – testas |
-| **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · belägringsverkstad med katapult och ballista byggd · borg med drabant, sprängare och blida byggd · akademi byggd · munkar omvänder och helar · byggnader kan rivas och lagas · kvar: murbräcka, belägringstorn |
+| **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra och tredje nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · belägringsverkstad med katapult och ballista byggd · borg med drabant, sprängare och blida byggd · akademi byggd · munkar omvänder och helar · byggnader kan rivas och lagas · kvar: murbräcka, belägringstorn |
 | **M2i** | Skriptad motståndar-AI med tre svårighetsgrader (ekonomi, epoker, kontringar, anfall/försvar/reträtt, mikro), varning när man blir anfallen | 🟡 Byggd – testas |
 | **M2j** | Stridslabb: ställ upp arméer från en meny, forma terräng (höjd, träd), bygg och mura, starta, kör om | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |

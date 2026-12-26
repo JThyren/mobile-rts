@@ -55,8 +55,8 @@ export const kindsOfClass = (c: UnitClass): UnitKind[] => ALL_LINES.filter((k) =
 export interface TechEffects {
   /** Enheter som får nya värden: från → till (olika typer vid en linjeuppgradering). */
   units: { from: UnitKind; to: UnitKind; changes: StatChange[] }[];
-  /** Torn och borgar får bättre pilar (smedjans piluppgraderingar). */
-  arrows?: { attack: number; range: number };
+  /** Torn, borgar och stadshus skjuter bättre (smedjans piluppgraderingar, krutlära). Stadshuset får inte räckvidden. */
+  arrows?: { attack: number; range: number; sight: number };
   /** Villagerns last. */
   carry?: { from: number; to: number };
   /** Insamling per sekund, före tempot. */
@@ -102,7 +102,7 @@ export function techEffects(id: TechId, techs: Techs, age: Age = 'imperial'): Te
     const changes = diff(from, before, to, after);
     if (changes.length) out.units.push({ from, to, changes });
   }
-  if (t.classes?.includes('archer') && (t.attack || t.range)) out.arrows = { attack: t.attack ?? 0, range: t.range ?? 0 };
+  if (t.classes?.includes('archer') && (t.attack || t.range)) out.arrows = { attack: t.attack ?? 0, range: t.range ?? 0, sight: t.sight ?? 0 };
   if (t.carry) {
     const f = CARRY_CAPACITY * (1 + sum(before, (x) => TECHS[x].carry));
     out.carry = { from: f, to: f + CARRY_CAPACITY * t.carry };

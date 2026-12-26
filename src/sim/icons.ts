@@ -66,6 +66,12 @@ export const ICON = {
   hoardings: ch(51), // skyttegång av trä på borgmur
   // Ordrar
   convert: ch(52), // munkens stav med strålar (omvänd)
+  // Smedjans tredje nivå
+  damaskSteel: ch(53), // glödande klinga med vågmönster
+  plateMail: ch(54),
+  plateBarding: ch(55),
+  bracer: ch(56), // skyttens armskena med spännen
+  brigandine: ch(57), // nitad jacka
 } as const;
 
 export type IconName = keyof typeof ICON;

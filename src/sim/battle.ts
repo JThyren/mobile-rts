@@ -34,7 +34,7 @@ export interface BattleTeam {
   /** Datorn styr laget (anfaller med AI:ns mikro). Av = laget står kvar (blått lag: du styr). */
   ai: boolean;
   /** Smedjans uppgraderingar: 0 = inga, 1 = första nivån, 2 = båda nivåerna. */
-  smith: 0 | 1 | 2;
+  smith: 0 | 1 | 2 | 3;
 }
 
 export interface BattleSetup {
@@ -79,7 +79,7 @@ export function parseBattleSetup(json: string | null): BattleSetup {
         x: clampNum(t?.x, 1, d.size - 1, def.x),
         z: clampNum(t?.z, 1, d.size - 1, def.z),
         ai: typeof t?.ai === 'boolean' ? t.ai : def.ai,
-        smith: t?.smith === 1 || t?.smith === 2 ? t.smith : 0,
+        smith: t?.smith === 1 || t?.smith === 2 || t?.smith === 3 ? t.smith : 0,
       };
     };
     return {

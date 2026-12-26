@@ -337,6 +337,8 @@ export type TechId =
   | 'goldMining' | 'goldShaft' | 'stoneMining' | 'stoneShaft'
   // Smedjans borgtidsnivå
   | 'ironCasting' | 'chainMail' | 'chainBarding' | 'bodkinArrow' | 'leatherArmor'
+  // Smedjans tredje nivå (imperietiden)
+  | 'blastFurnace' | 'plateMail' | 'plateBarding' | 'bracer' | 'ringArmor'
   // Linjeuppgraderingar i produktionsbyggnaderna (borgtiden)
   | 'longswordsmanUp' | 'pikemanUp' | 'crossbowmanUp' | 'eliteSkirmisherUp' | 'lightCavalryUp'
   // Borgen (imperietiden)
@@ -430,6 +432,9 @@ export interface TechDef {
   upgrade?: { from: UnitKind; to: UnitKind };
 }
 
+/** Smedjans tre piluppgraderingar (som i AoE2 DE: stadshuset får skadan och synvidden, men inte räckvidden). */
+const ARROW_HELP = '+1 skada, +1 räckvidd och +1 synvidd för skyttar, torn och borgar. Stadshuset: +1 skada och +1 synvidd.';
+
 // Kostnader som i AoE2, tider ungefär halva AoE2:s (som enheternas), före tempot.
 export const TECHS: Record<TechId, TechDef> = {
   // Epoker (stadshuset). Blockerar stadshusets kö medan de forskas, som i AoE2.
@@ -455,14 +460,20 @@ export const TECHS: Record<TechId, TechDef> = {
   forging: { name: 'Härdat stål', icon: '⚒️', help: '+1 närstridsskada för fotfolk och ryttare', cost: { food: 150 }, time: 25, age: 'feudal', classes: ['infantry', 'cavalry'], attack: 1, meleeOnly: true },
   scaleMail: { name: 'Fjällbrynja', icon: ICON.scaleMail, help: '+1/+1 rustning för fotfolk', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
   scaleBarding: { name: 'Hästpansar', icon: ICON.scaleBarding, help: '+1/+1 rustning för ryttare', cost: { food: 150 }, time: 23, age: 'feudal', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
-  fletching: { name: 'Fjäderpilar', icon: '🪶', help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 100, gold: 50 }, time: 15, age: 'feudal', classes: ['archer'], attack: 1, range: 1 },
+  fletching: { name: 'Fjäderpilar', icon: '🪶', help: ARROW_HELP, cost: { food: 100, gold: 50 }, time: 15, age: 'feudal', classes: ['archer'], attack: 1, range: 1, sight: 1 },
   paddedArmor: { name: 'Vadderad jacka', icon: ICON.paddedArmor, help: '+1/+1 rustning för skyttar', cost: { food: 100 }, time: 20, age: 'feudal', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
   // Smedjan (borgtiden), kräver feodaltidens steg
   ironCasting: { name: 'Gjutjärn', icon: '🔨', help: '+1 närstridsskada för fotfolk och ryttare', cost: { food: 220, gold: 120 }, time: 38, age: 'castle', requiresTech: 'forging', classes: ['infantry', 'cavalry'], attack: 1, meleeOnly: true },
   chainMail: { name: 'Ringbrynja', icon: ICON.chainMail, help: '+1/+1 rustning för fotfolk', cost: { food: 200, gold: 100 }, time: 28, age: 'castle', requiresTech: 'scaleMail', classes: ['infantry'], meleeArmor: 1, pierceArmor: 1 },
   chainBarding: { name: 'Ringpansar för häst', icon: ICON.chainBarding, help: '+1/+1 rustning för ryttare', cost: { food: 250, gold: 150 }, time: 30, age: 'castle', requiresTech: 'scaleBarding', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 1 },
-  bodkinArrow: { name: 'Pansarpilar', icon: ICON.bodkinArrow, help: '+1 skada och +1 räckvidd för skyttar', cost: { food: 200, gold: 100 }, time: 18, age: 'castle', requiresTech: 'fletching', classes: ['archer'], attack: 1, range: 1 },
+  bodkinArrow: { name: 'Pansarpilar', icon: ICON.bodkinArrow, help: ARROW_HELP, cost: { food: 200, gold: 100 }, time: 18, age: 'castle', requiresTech: 'fletching', classes: ['archer'], attack: 1, range: 1, sight: 1 },
   leatherArmor: { name: 'Läderrustning', icon: ICON.leatherArmor, help: '+1/+1 rustning för skyttar', cost: { food: 150, gold: 150 }, time: 28, age: 'castle', requiresTech: 'paddedArmor', classes: ['archer'], meleeArmor: 1, pierceArmor: 1 },
+  // Smedjans tredje nivå (imperietiden). Rustningarna ger dubbelt mot pilar.
+  blastFurnace: { name: 'Damaskstål', icon: ICON.damaskSteel, help: '+2 närstridsskada för fotfolk och ryttare', cost: { food: 275, gold: 225 }, time: 50, age: 'imperial', requiresTech: 'ironCasting', classes: ['infantry', 'cavalry'], attack: 2, meleeOnly: true },
+  plateMail: { name: 'Harnesk', icon: ICON.plateMail, help: '+1/+2 rustning för fotfolk', cost: { food: 300, gold: 150 }, time: 35, age: 'imperial', requiresTech: 'chainMail', classes: ['infantry'], meleeArmor: 1, pierceArmor: 2 },
+  plateBarding: { name: 'Hästharnesk', icon: ICON.plateBarding, help: '+1/+2 rustning för ryttare', cost: { food: 350, gold: 200 }, time: 38, age: 'imperial', requiresTech: 'chainBarding', classes: ['cavalry'], meleeArmor: 1, pierceArmor: 2 },
+  bracer: { name: 'Armskena', icon: ICON.bracer, help: ARROW_HELP, cost: { food: 300, gold: 200 }, time: 20, age: 'imperial', requiresTech: 'bodkinArrow', classes: ['archer'], attack: 1, range: 1, sight: 1 },
+  ringArmor: { name: 'Brigantin', icon: ICON.brigandine, help: '+1/+2 rustning för skyttar', cost: { food: 250, gold: 250 }, time: 35, age: 'imperial', requiresTech: 'leatherArmor', classes: ['archer'], meleeArmor: 1, pierceArmor: 2 },
   // Linjeuppgraderingar (borgtiden). Alla enheter i linjen byter modell, namn och värden.
   longswordsmanUp: { name: 'Långsvärdsman', icon: '⚔️', help: 'Svärdsmän blir långsvärdsmän: 60 hälsa, 9 skada, 1/1 rustning. Gäller också de som redan finns.', cost: { food: 200, gold: 65 }, time: 23, age: 'castle', upgrade: { from: 'swordsman', to: 'longswordsman' } },
   pikemanUp: { name: 'Pikenerare', icon: ICON.pikes, help: 'Spjutbärare blir pikenerare: 55 hälsa, 4 skada, +22 mot ryttare, längre pik. Gäller också de som redan finns.', cost: { food: 215, gold: 90 }, time: 23, age: 'castle', upgrade: { from: 'spearman', to: 'pikeman' } },
@@ -537,7 +548,7 @@ export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
   lumber: ['doubleBitAxe', 'bowSaw'],
   mill: ['horseCollar', 'heavyPlow'],
   mine: ['goldMining', 'goldShaft', 'stoneMining', 'stoneShaft'],
-  blacksmith: ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor', 'ironCasting', 'chainMail', 'chainBarding', 'bodkinArrow', 'leatherArmor'],
+  blacksmith: ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor', 'ironCasting', 'chainMail', 'chainBarding', 'bodkinArrow', 'leatherArmor', 'blastFurnace', 'plateMail', 'plateBarding', 'bracer', 'ringArmor'],
   barracks: ['longswordsmanUp', 'pikemanUp'],
   archery: ['crossbowmanUp', 'eliteSkirmisherUp'],
   stable: ['lightCavalryUp'],
@@ -548,6 +559,13 @@ export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
 
 /** Byggnader som tränar fortare med värnplikt (som i AoE2). */
 export const CONSCRIPTION_BUILDINGS: ReadonlySet<ProducerKind> = new Set<ProducerKind>(['barracks', 'archery', 'stable', 'castle']);
+
+/** Smedjans nivåer (för stridslabbet). */
+export const SMITH_TIERS: readonly (readonly TechId[])[] = [
+  ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor'],
+  ['ironCasting', 'chainMail', 'chainBarding', 'bodkinArrow', 'leatherArmor'],
+  ['blastFurnace', 'plateMail', 'plateBarding', 'bracer', 'ringArmor'],
+];
 
 /** En enhets värden med spelarens uppgraderingar. */
 export interface UnitStats {
@@ -795,6 +813,13 @@ export const DEFENSIVE_LEASH = 4;
 /** Stadshusets och tornets synvidd; övriga byggnader ser lite runt sig. */
 export const TOWN_CENTER_SIGHT = 8;
 export const BUILDING_SIGHT = 3;
+/** Byggnader som skjuter ser längre med smedjans piluppgraderingar. */
+const SHOOTS: ReadonlySet<BuildingKind> = new Set<BuildingKind>(['townCenter', 'castle', 'tower', 'bombardTower']);
+/** En byggnads synvidd från väggen, med ägarens uppgraderingar. */
+export function buildingSight(kind: BuildingKind, techs: ReadonlySet<TechId>): number {
+  const base = kind === 'townCenter' ? TOWN_CENTER_SIGHT : BUILDING_TYPES[kind].sight ?? BUILDING_SIGHT;
+  return SHOOTS.has(kind) ? base + techSum(techs, (t) => (t.classes?.includes('archer') ? t.sight : 0)) : base;
+}
 
 /** Höjdbonus: anfallare som står minst så här mycket högre gör extra skada. */
 export const HEIGHT_BONUS_MIN_DIFF = 0.4;
@@ -908,7 +933,7 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   // Som i AoE2: skyttebana och stall kräver en färdig kasern.
   archery: { name: 'Skyttebana', category: 'mil', size: 3, buildTime: 16, icon: ICON.archery, cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
   stable: { name: 'Stall', category: 'mil', size: 3, buildTime: 16, icon: ICON.stable, cost: { wood: 175 }, age: 'feudal', requires: 'barracks' },
-  blacksmith: { name: 'Smedja', category: 'eco', size: 3, buildTime: 16, icon: ICON.blacksmith, cost: { wood: 150 }, age: 'feudal' },
+  blacksmith: { name: 'Smedja', category: 'eco', size: 3, buildTime: 13, icon: ICON.blacksmith, cost: { wood: 150 }, age: 'feudal' },
   tower: { name: 'Torn', category: 'mil', size: 1, buildTime: 12, icon: ICON.tower, garrison: 5, cost: { wood: 35, stone: 125 }, sight: 10, age: 'feudal' },
   // Klostret (som i AoE2 DE: 175 trä, borgtiden). Munkar tränas här och relikerna ställs in här.
   // Fler stadshus i borgtiden, som i AoE2 DE (275 trä + 100 sten; byggtid ~1/3 av AoE2:s 150 s).

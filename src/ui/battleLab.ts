@@ -231,8 +231,8 @@ export class BattleLab {
       });
       const smith = el('div', 'lab-row lab-opts');
       el('span', 'lab-label', `${BUILDING_TYPES.blacksmith.icon} Smedja`, smith);
-      for (const lvl of [0, 1, 2] as const) {
-        button(smith, ['Ingen', 'Nivå 1', 'Nivå 2'][lvl], () => {
+      for (const lvl of [0, 1, 2, 3] as const) {
+        button(smith, ['Ingen', 'Nivå 1', 'Nivå 2', 'Nivå 3'][lvl], () => {
           team.smith = lvl;
           this.changed();
         }, team.smith === lvl);
