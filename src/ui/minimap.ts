@@ -3,6 +3,7 @@
 // varit, mörkare där ingen ser just nu. Fiender och djur syns bara där spelaren ser. Kartan ses rakt uppifrån med samma riktning
 // som kameran (norr = bort från spelaren), så att det som är uppåt på minikartan är uppåt på skärmen.
 
+import { tilesOf } from '../sim/gates';
 import type { World } from '../sim/world';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
@@ -149,7 +150,8 @@ export class Minimap {
     for (const b of world.buildings) {
       g.globalAlpha = b.kind === 'farm' ? 0.55 : b.progress < 1 ? 0.6 : 1;
       g.fillStyle = b.kind === 'farm' ? hex(PALETTE.dirt) : hex(TEAM_COLORS[b.owner] ?? 0x888888);
-      g.fillRect(b.tx * k, b.tz * k, b.size * k, b.size * k);
+      if (b.gateAxis) for (const t of tilesOf(b)) g.fillRect(t.x * k, t.z * k, k, k);
+      else g.fillRect(b.tx * k, b.tz * k, b.size * k, b.size * k);
     }
     g.globalAlpha = 1;
 

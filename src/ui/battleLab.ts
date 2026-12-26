@@ -272,7 +272,7 @@ export class BattleLab {
           this.setTool('build');
         }, this.tool === 'build' && this.buildKind === k);
       }
-      el('div', 'lab-help', 'Byggnaderna är färdiga och gratis, i det valda lagets färg. Murar och portar: dra med fingret. Portar sätts på en mur.');
+      el('div', 'lab-help', 'Byggnaderna är färdiga och gratis, i det valda lagets färg. Murar: dra med fingret. Portar: tryck på muren.');
       button(el('div', 'lab-row'), '🗑️ Riv alla byggnader', () => {
         setup.buildings = [];
         this.changed();

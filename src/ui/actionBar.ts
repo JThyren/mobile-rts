@@ -3,6 +3,7 @@
 // Ekonomi ⇄ Militär i fasta rutor längst ner till höger. Alternativ (inställning): den gamla raden där
 // Ekonomi/Militär öppnar byggmenyn (solfjäder eller rad) och hållning/samlingsplats en rad ovanför.
 
+import { tilesOf } from '../sim/gates';
 import { settings, directScheme } from '../settings';
 import { cue, CueRank } from '../audio/cues';
 import {
@@ -150,7 +151,7 @@ export class ActionBar {
     // Portens lås byter knappen (🔒 Lås / 🔓 Öppna). Söker villagern skydd byts Skydd mot Tillbaka till arbete.
     const seeking = mode === 'villager' && this.ctrl.villagersSeekingShelter();
     const shelterWork = !!p && this.ctrl.world_().shelterHasWork(p.id);
-    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}|${mode === 'building' && this.ctrl.aiming()}`;
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}|${mode === 'building' && this.ctrl.aiming()}|${!!this.ctrl.ghost?.gateAxis}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -272,9 +273,9 @@ export class ActionBar {
           : `${name}: tryck där den slutar · ${n} ${n === 1 ? 'ruta' : 'rutor'} · ${costText(plan?.cost ?? {})}` +
             (plan && plan.count < plan.total ? ` · ${plan.total - plan.count} går inte` : '');
       } else if (BUILDING_TYPES[g.kind].gate) {
-        // Port: ställs på en egen mur (ersätter murbiten) eller på fri mark.
-        const onWall = !!this.ctrl.world_().ownWallAt(g.tx, g.tz);
-        this.summary.textContent = `${name}: ${onWall ? 'på muren – ersätter murbiten' : 'ställ den i en mur'}${direct ? ', tryck där den ska stå' : ''}`;
+        // Port: ställs på en egen mur (ersätter murbitarna) eller på fri mark.
+        const n = tilesOf({ tx: g.tx, tz: g.tz, size: 1, gateAxis: g.gateAxis }).filter((t) => this.ctrl.world_().ownWallAt(t.x, t.z)).length;
+        this.summary.textContent = `${name} (4 rutor): ${n ? `på muren – ersätter ${n} ${n === 1 ? 'murbit' : 'murbitar'}` : 'ställ den i en mur'}${direct ? ', tryck där den ska stå' : ''}`;
       } else this.summary.textContent = direct ? `${name}: tryck där den ska stå, eller dra den och tryck 🔨` : `Placera: ${name}`;
     } else if (this.deleteArmedAt >= 0) {
       this.summary.textContent = 'Tryck 🗑️ igen för att riva';
@@ -428,7 +429,10 @@ export class ActionBar {
         return out;
       }
       case 'ghost':
-        return [{ icon: '✕', label: 'Avbryt', action: () => this.ctrl.cancelGhost() }];
+        return [
+          { icon: '✕', label: 'Avbryt', action: () => this.ctrl.cancelGhost() },
+          ...(this.ctrl.ghost?.gateAxis ? [{ icon: '🔄', label: 'Vrid', action: () => this.ctrl.turnGate() }] : []),
+        ];
       default:
         return [];
     }

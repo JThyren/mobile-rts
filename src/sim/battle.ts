@@ -2,6 +2,7 @@
 // byggnader, murar) och trycker Starta. Uppställningen är ren data: världen byggs om från den vid varje
 // ändring och vid "Igen", så att samma strid går att köra om och om igen (simuleringen är deterministisk).
 
+import { bestGate, covers, gateTiles, type GateAxis } from './gates';
 import type { GameMap, MapObject } from './testMap';
 import { UNIT_TYPES, BUILDING_TYPES, type BuildingKind, type UnitKind } from './defs';
 
@@ -43,7 +44,7 @@ export interface BattleSetup {
   heights: number[];
   /** Rutor med träd (index tz*size+tx). */
   trees: number[];
-  buildings: { kind: BuildingKind; tx: number; tz: number; owner: number }[];
+  buildings: { kind: BuildingKind; tx: number; tz: number; owner: number; gateAxis?: GateAxis }[];
   teams: [BattleTeam, BattleTeam];
 }
 
@@ -245,10 +246,7 @@ function tilesIn(setup: BattleSetup, x: number, z: number, radius: number): numb
 
 /** Byggnaden som står på rutan (index i listan), annars −1. */
 export function buildingIndexAt(setup: BattleSetup, tx: number, tz: number): number {
-  return setup.buildings.findIndex((b) => {
-    const s = BUILDING_TYPES[b.kind].size;
-    return tx >= b.tx && tx < b.tx + s && tz >= b.tz && tz < b.tz + s;
-  });
+  return setup.buildings.findIndex((b) => covers({ ...b, size: BUILDING_TYPES[b.kind].size }, tx, tz));
 }
 
 /** Planterar träd (eller tar bort dem med add = false). Inte där det står byggnader. */
@@ -281,21 +279,37 @@ export function eraseAt(setup: BattleSetup, x: number, z: number, radius: number
 
 /**
  * Lägger en byggnad (gratis och färdig). Får inte gå utanför kartan, över träd eller andra byggnader –
- * utom en port, som ersätter en murbit (som i spelet).
+ * utom en port, som ersätter murbitarna den hamnar på och vänds längs muren (som i spelet).
  */
 export function placeBattleBuilding(setup: BattleSetup, kind: BuildingKind, tx: number, tz: number, owner: number): boolean {
   const def = BUILDING_TYPES[kind];
   const s = def.size;
   if (tx < 0 || tz < 0 || tx + s > setup.size || tz + s > setup.size) return false;
   const trees = new Set(setup.trees);
+  if (def.gate) {
+    const at = (x: number, z: number) => setup.buildings[buildingIndexAt(setup, x, z)];
+    const isWall = (x: number, z: number) => {
+      const b = at(x, z);
+      return !!b && b.owner === owner && !!(BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate);
+    };
+    const free = (t: { x: number; z: number }) => {
+      const b = at(t.x, t.z);
+      return t.x >= 0 && t.z >= 0 && t.x < setup.size && t.z < setup.size && !trees.has(t.z * setup.size + t.x) &&
+        (!b || (b.owner === owner && !!BUILDING_TYPES[b.kind].wall));
+    };
+    const g = bestGate(tx, tz, isWall, (tiles) => tiles.every(free));
+    if (!g) return false;
+    for (const t of gateTiles(g.tx, g.tz, g.axis)) {
+      const i = buildingIndexAt(setup, t.x, t.z);
+      if (i >= 0) setup.buildings.splice(i, 1);
+    }
+    setup.buildings.push({ kind, tx: g.tx, tz: g.tz, owner, gateAxis: g.axis });
+    return true;
+  }
   for (let z = tz; z < tz + s; z++) {
     for (let x = tx; x < tx + s; x++) {
       if (trees.has(z * setup.size + x)) return false;
-      const b = buildingIndexAt(setup, x, z);
-      if (b < 0) continue;
-      const other = setup.buildings[b];
-      if (def.gate && BUILDING_TYPES[other.kind].wall) setup.buildings.splice(b, 1);
-      else return false;
+      if (buildingIndexAt(setup, x, z) >= 0) return false;
     }
   }
   setup.buildings.push({ kind, tx, tz, owner });

@@ -1,6 +1,7 @@
 // Spelvärlden: enheter, byggnader, ordrar. Körs i fast takt (tick) och är oberoende
 // av rendering. Allt som ändrar spelet går via issue(command) – förberett för multiplayer.
 
+import { bestGate, covers, gateOpening, gateTiles, midX, midZ, tilesAround, tilesOf, type Footprint, type GateAxis } from './gates';
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { battleMap, formation, type BattleSetup } from './battle';
 import { ANIMAL_FOREST_GAP, flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
@@ -248,6 +249,8 @@ export interface Producer {
   tx: number;
   tz: number;
   size: number;
+  /** Port: riktningen (se gates.ts). */
+  gateAxis?: GateAxis;
   /** Färdigbyggd (stadshuset är alltid färdigt). */
   done: boolean;
 }
@@ -317,6 +320,7 @@ export interface Ruin {
   tx: number;
   tz: number;
   size: number;
+  gateAxis?: GateAxis;
   kind: BuildingKind;
   time: number;
 }
@@ -344,8 +348,7 @@ export interface Building {
   locked?: boolean;
 }
 
-/** Riktningen för en port: längs x, längs z, längs (+x,+z) = d1 eller längs (+x,-z) = d2. */
-export type GateAxis = 'x' | 'z' | 'd1' | 'd2';
+export type { GateAxis };
 
 export type Command =
   // queue = lägg ordern sist i enheternas kö (håll-knappen, som shift i AoE2).
@@ -353,7 +356,7 @@ export type Command =
   | { type: 'attack'; unitIds: number[]; targetId: number; queue?: boolean }
   | { type: 'stop'; unitIds: number[] }
   // owner saknas = spelare 0 (spelaren vid skärmen). AI:n anger sitt eget nummer.
-  | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean; owner?: number }
+  | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean; owner?: number; gateAxis?: GateAxis }
   /** Mur: rutorna i ordning (från wallLine). */
   | { type: 'placeWall'; unitIds: number[]; kind: BuildingKind; tiles: { tx: number; tz: number }[]; queue: boolean; owner?: number }
   | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean }
@@ -521,7 +524,7 @@ export class World {
   /** Rutnät per ägare (samma rutor, men ägarens öppna portar går att passera). */
   private readonly ownerGrids: Grid[] = [];
   /** Rutor där det står en port (uppdateras varje tick). */
-  private readonly gateTiles = new Set<number>();
+  private readonly gateOpenings = new Set<number>();
   /** Färdiga stadshusbyggen (bygg-id → bygget och stadshusets producent-id). */
   private readonly promotedSites = new Map<number, { site: Building; tcId: number }>();
   /** Fyndigheter, index = index i map.objects (null för stadshusen). */
@@ -739,10 +742,10 @@ export class World {
       }
       for (const b of this.buildings) {
         if (!sees(b.owner)) continue;
-        mark(b.tx + b.size / 2, b.tz + b.size / 2, buildingSight(b.kind, this.techs[b.owner] ?? NO_TECHS) + b.size / 2);
+        mark(midX(b), midZ(b), buildingSight(b.kind, this.techs[b.owner] ?? NO_TECHS) + b.size / 2);
       }
       for (const o of this.map.objects) {
-        if (o.kind === 'townCenter' && sees(o.owner)) mark(o.tx + o.size / 2, o.tz + o.size / 2, buildingSight('townCenter', this.techs[o.owner] ?? NO_TECHS) + o.size / 2);
+        if (o.kind === 'townCenter' && sees(o.owner)) mark(midX(o), midZ(o), buildingSight('townCenter', this.techs[o.owner] ?? NO_TECHS) + o.size / 2);
       }
       this.rememberNodes(owner);
     }
@@ -800,7 +803,7 @@ export class World {
       if (o.kind === 'townCenter' && (owner === undefined || o.owner === owner)) out.push({ id: -(i + 1), kind: 'townCenter', owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, done: true });
     });
     for (const b of this.buildings) {
-      if (owner === undefined || b.owner === owner) out.push({ id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, done: b.progress >= 1 });
+      if (owner === undefined || b.owner === owner) out.push({ id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, gateAxis: b.gateAxis, done: b.progress >= 1 });
     }
     return out;
   }
@@ -835,7 +838,7 @@ export class World {
       // Ett stadshusbygge producerar inget förrän det blivit ett stadshus (då med eget id).
       if (b.kind === 'townCenter') continue;
       if (TRAINS[b.kind] || RESEARCHES[b.kind] || b.kind === 'market') {
-        out.push({ id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, done: b.progress >= 1 });
+        out.push({ id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, gateAxis: b.gateAxis, done: b.progress >= 1 });
       }
     }
     return out;
@@ -847,7 +850,7 @@ export class World {
       return o && o.kind === 'townCenter' ? { id, kind: 'townCenter', owner: o.owner, tx: o.tx, tz: o.tz, size: o.size, done: true } : undefined;
     }
     const b = this.buildingById(id);
-    return b ? { id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, done: b.progress >= 1 } : undefined;
+    return b ? { id: b.id, kind: b.kind, owner: b.owner, tx: b.tx, tz: b.tz, size: b.size, gateAxis: b.gateAxis, done: b.progress >= 1 } : undefined;
   }
 
   /** Stadshuset på rutan, som producent. */
@@ -880,8 +883,8 @@ export class World {
     const p = this.producerById(producerId);
     const st = this.production.get(producerId);
     if (!p || !st || !st.autoRally || st.rally) return undefined;
-    const cx = p.tx + p.size / 2;
-    const cz = p.tz + p.size / 2;
+    const cx = midX(p);
+    const cz = midZ(p);
     const t = this.pickAutoRally({ owner: p.owner, x: cx, z: cz + p.size / 2 + 0.6 }, st.autoRally, cx, cz);
     if (!t) return undefined;
     if (t.hunt) return { x: t.hunt.x, z: t.hunt.z };
@@ -1070,21 +1073,23 @@ export class World {
   }
 
   buildingAtTile(tx: number, tz: number): Building | undefined {
-    return this.buildings.find((b) => tx >= b.tx && tx < b.tx + b.size && tz >= b.tz && tz < b.tz + b.size);
+    return this.buildings.find((b) => covers(b, tx, tz));
   }
 
-  canPlace(kind: BuildingKind, tx: number, tz: number, owner = 0): boolean {
+  canPlace(kind: BuildingKind, tx: number, tz: number, owner = 0, gateAxis?: GateAxis): boolean {
     if (this.buildingLock(owner, kind)) return false;
-    return this.fits(kind, tx, tz, owner);
+    return this.fits(kind, tx, tz, owner, gateAxis);
   }
 
   /** Ledigt på marken (utan att bry sig om lås). */
-  fits(kind: BuildingKind, tx: number, tz: number, owner = 0): boolean {
-    const s = BUILDING_TYPES[kind].size;
+  fits(kind: BuildingKind, tx: number, tz: number, owner = 0, gateAxis: GateAxis = 'x'): boolean {
+    if (BUILDING_TYPES[kind].gate) return gateTiles(tx, tz, gateAxis).every((t) => this.gateTileFree(t.x, t.z, owner));
+    return this.fitsRect(tx, tz, BUILDING_TYPES[kind].size, owner);
+  }
+
+  private fitsRect(tx: number, tz: number, s: number, owner: number): boolean {
     // Bara på mark som spelaren har utforskat (som i AoE2).
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (!this.isExplored(owner, x, z)) return false;
-    // En port får ställas på en egen murbit (den ersätts, som i AoE2).
-    if (BUILDING_TYPES[kind].gate && this.ownWallAt(tx, tz, owner)) return true;
     // Åkrar blockerar inte rutnätet, så byggnader kollas också för sig.
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (isBlocked(this.grid, x, z) || this.buildingAtTile(x, z)) return false;
     // Under stadshusets tak och på gården går det att gå men inte att bygga.
@@ -1101,21 +1106,21 @@ export class World {
   }
 
   /**
-   * Åt vilket håll en port på rutan skulle gå: längs muren den sitter i (egna murar och portar
-   * rakt intill, eller diagonalt om muren går diagonalt). Utan murar runt omkring: längs x.
+   * Var en port som ska täcka rutan hamnar (se bestGate): den vänds längs muren den sitter i och glider längs den så att
+   * den får plats. axis låser riktningen. fits = får den stå där? (Annars porten rakt på rutan, som ett rött spöke.)
    */
-  gateAxisAt(tx: number, tz: number, owner = 0): GateAxis {
+  gateSpot(tx: number, tz: number, owner = 0, axis: GateAxis | null = null): { tx: number; tz: number; axis: GateAxis } {
     const isWall = (x: number, z: number) => {
       const b = this.buildingAtTile(x, z);
       return !!b && b.owner === owner && !!(BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate);
     };
-    const nx = +isWall(tx - 1, tz) + +isWall(tx + 1, tz);
-    const nz = +isWall(tx, tz - 1) + +isWall(tx, tz + 1);
-    if (nx > 0 || nz > 0) return nz > nx ? 'z' : 'x';
-    const nd1 = +isWall(tx - 1, tz - 1) + +isWall(tx + 1, tz + 1);
-    const nd2 = +isWall(tx - 1, tz + 1) + +isWall(tx + 1, tz - 1);
-    if (nd1 > 0 || nd2 > 0) return nd2 > nd1 ? 'd2' : 'd1';
-    return 'x';
+    return bestGate(tx, tz, isWall, (tiles) => tiles.every((t) => this.gateTileFree(t.x, t.z, owner)), axis) ??
+      { tx, tz, axis: axis ?? bestGate(tx, tz, isWall, () => true)!.axis };
+  }
+
+  /** Får en del av en port stå på rutan: en egen murbit (den ersätts, som i AoE2) eller fri mark. */
+  private gateTileFree(x: number, z: number, owner: number): boolean {
+    return this.isExplored(owner, x, z) && (!!this.ownWallAt(x, z, owner) || this.fitsRect(x, z, 1, owner));
   }
 
   /** Rutnätet som ägarens enheter går efter: egna öppna portar går att passera. */
@@ -1127,19 +1132,23 @@ export class World {
   }
 
   /**
-   * Portarnas rutor i rutnätet: färdig och olåst = öppen för ägaren (GATE_OPEN + ägare), annars
-   * blockerad. Låses en port där någon står flyttas den ut.
+   * Portarnas öppningar i rutnätet: färdig och olåst = öppen för ägaren (GATE_OPEN + ägare), annars
+   * blockerad. Stolparna i ändarna är alltid blockerade. Låses en port där någon står flyttas den ut.
    */
   private updateGates(): void {
-    this.gateTiles.clear();
+    this.gateOpenings.clear();
     for (const b of this.buildings) {
-      if (!BUILDING_TYPES[b.kind].gate) continue;
-      const i = b.tz * this.grid.size + b.tx;
-      this.gateTiles.add(i);
+      if (!b.gateAxis) continue;
       const want = b.progress >= 1 && !b.locked ? GATE_OPEN + b.owner : 1;
-      if (this.grid.blocked[i] === want) continue;
-      this.grid.blocked[i] = want;
-      if (want === 1) this.pushOutOf(b);
+      let changed = false;
+      for (const t of gateOpening(b.tx, b.tz, b.gateAxis)) {
+        const i = t.z * this.grid.size + t.x;
+        this.gateOpenings.add(i);
+        if (this.grid.blocked[i] === want) continue;
+        this.grid.blocked[i] = want;
+        changed = true;
+      }
+      if (changed && want === 1) this.pushOutOf(b);
     }
   }
 
@@ -1288,7 +1297,7 @@ export class World {
         break;
       case 'place': {
         if (BUILDING_TYPES[cmd.kind].wall) return; // murar läggs ut med placeWall
-        const b = this.placeBuilding(cmd.kind, cmd.tx, cmd.tz, cmd.owner ?? 0);
+        const b = this.placeBuilding(cmd.kind, cmd.tx, cmd.tz, cmd.owner ?? 0, cmd.gateAxis);
         if (!b) return;
         for (const u of units) {
           if (u.kind === 'villager') this.setOrder(u, { type: 'build', buildingId: b.id }, cmd.queue);
@@ -1332,7 +1341,7 @@ export class World {
             this.setOrder(u, { type: 'farm', buildingId: b.id, phase: 'go' }, false);
             return;
           }
-          const other = this.freeFarm(u.owner, b.tx + b.size / 2, b.tz + b.size / 2, RETASK_RADIUS, u);
+          const other = this.freeFarm(u.owner, midX(b), midZ(b), RETASK_RADIUS, u);
           if (other) this.setOrder(u, { type: 'farm', buildingId: other.id, phase: 'go' }, false);
           else if (b.progress < 1) this.setOrder(u, { type: 'build', buildingId: b.id }, false);
         });
@@ -1537,10 +1546,16 @@ export class World {
     const order = [...setup.buildings].sort((a, b) => +!!BUILDING_TYPES[a.kind].gate - +!!BUILDING_TYPES[b.kind].gate);
     for (const s of order) {
       const def = BUILDING_TYPES[s.kind];
-      if (!this.fits(s.kind, s.tx, s.tz)) continue;
+      const gate = def.gate ? (s.gateAxis ? { tx: s.tx, tz: s.tz, axis: s.gateAxis } : this.gateSpot(s.tx, s.tz, s.owner)) : null;
+      const { tx, tz } = gate ?? s;
+      if (!this.fits(s.kind, tx, tz, s.owner, gate?.axis)) continue;
+      if (gate) for (const t of gateTiles(tx, tz, gate.axis)) {
+        const wall = this.ownWallAt(t.x, t.z, s.owner);
+        if (wall) this.buildings = this.buildings.filter((o) => o !== wall);
+      }
       const b: Building = {
-        id: this.nextId++, kind: s.kind, owner: s.owner, tx: s.tx, tz: s.tz, size: def.size, progress: 1,
-        ...(def.gate ? { gateAxis: this.gateAxisAt(s.tx, s.tz, s.owner) } : {}),
+        id: this.nextId++, kind: s.kind, owner: s.owner, tx, tz, size: def.size, progress: 1,
+        ...(gate ? { gateAxis: gate.axis } : {}),
       };
       this.buildings.push(b);
       this.blockFootprint(b);
@@ -1637,15 +1652,15 @@ export class World {
   }
 
   /** Lägger ut en byggnad om den får stå där och spelaren har råd. Betalas direkt. */
-  private placeBuilding(kind: BuildingKind, tx: number, tz: number, owner = 0): Building | null {
-    if (!this.canPlace(kind, tx, tz, owner)) return null;
+  private placeBuilding(kind: BuildingKind, tx: number, tz: number, owner = 0, gateAxis: GateAxis = 'x'): Building | null {
+    const axis = BUILDING_TYPES[kind].gate ? gateAxis : undefined;
+    if (!this.canPlace(kind, tx, tz, owner, axis)) return null;
     const cost = BUILDING_TYPES[kind].cost;
     if (!canAfford(this.stock[owner], cost)) return null;
-    // Port på en egen murbit: muren tas bort (ofärdig mur betalas tillbaka, som när ett bygge avbryts).
-    const gate = !!BUILDING_TYPES[kind].gate;
-    const axis = gate ? this.gateAxisAt(tx, tz, owner) : undefined;
-    const wall = gate ? this.ownWallAt(tx, tz, owner) : undefined;
-    if (wall) {
+    // Port på egna murbitar: de tas bort (ofärdig mur betalas tillbaka, som när ett bygge avbryts).
+    if (axis) for (const t of gateTiles(tx, tz, axis)) {
+      const wall = this.ownWallAt(t.x, t.z, owner);
+      if (!wall) continue;
       if (wall.progress < 1) this.cancelBuilding(wall.id);
       else this.buildings = this.buildings.filter((o) => o !== wall);
     }
@@ -1656,7 +1671,8 @@ export class World {
       ...(kind === 'farm' ? { food: this.farmFood(owner), foodMax: this.farmFood(owner) } : {}),
       ...(axis ? { gateAxis: axis } : {}),
     };
-    this.clearFelledUnder(b.tx, b.tz, b.size);
+    if (axis) for (const t of gateTiles(tx, tz, axis)) this.clearFelledUnder(t.x, t.z, 1);
+    else this.clearFelledUnder(b.tx, b.tz, b.size);
     this.buildings.push(b);
     this.blockTiles(b);
     // Står någon på platsen går de undan först, och bygget börjar när den är fri (som i AoE2).
@@ -1680,7 +1696,7 @@ export class World {
       const w = this.wounds.get(b.id);
       if (w) this.wounds.set(tcId, w);
       this.wounds.delete(b.id);
-      this.events.push({ type: 'townCenterBuilt', owner: b.owner, x: b.tx + b.size / 2, z: b.tz + b.size / 2 });
+      this.events.push({ type: 'townCenterBuilt', owner: b.owner, x: midX(b), z: midZ(b) });
     }
     if (this.promotedSites.size > 0) this.buildings = this.buildings.filter((b) => !(b.kind === 'townCenter' && b.progress >= 1));
   }
@@ -1723,16 +1739,11 @@ export class World {
 
   private blockTiles(b: Building): void {
     if (BUILDING_TYPES[b.kind].walkable) return;
-    const s = solidPart(b);
-    for (let z = s.tz; z < s.tz + s.size; z++) {
-      for (let x = s.tx; x < s.tx + s.size; x++) this.grid.blocked[z * this.grid.size + x] = 1;
-    }
+    for (const t of tilesOf(solidPart(b))) this.grid.blocked[t.z * this.grid.size + t.x] = 1;
   }
 
   private standsOn(u: Unit, b: FootprintRect): boolean {
-    const tx = Math.floor(u.x);
-    const tz = Math.floor(u.z);
-    return u.garrisonedIn === null && tx >= b.tx && tz >= b.tz && tx < b.tx + b.size && tz < b.tz + b.size;
+    return u.garrisonedIn === null && covers(b, Math.floor(u.x), Math.floor(u.z));
   }
 
   /** Står en fiende till ägaren på platsen? (Fiender går inte undan, så bygget skulle få vänta.) */
@@ -1782,9 +1793,10 @@ export class World {
     const g = this.gridOf(u.owner);
     let best: Point[] | null = null;
     let bs = Infinity;
-    for (let z = b.tz - 1; z <= b.tz + b.size; z++) {
-      for (let x = b.tx - 1; x <= b.tx + b.size; x++) {
-        if (x >= b.tx && z >= b.tz && x < b.tx + b.size && z < b.tz + b.size) continue;
+    const own = b.gateAxis ? tilesOf(b).map((t) => ({ x: t.x + 0.5, z: t.z + 0.5 })) : null;
+    const around = tilesAround(b);
+    {
+      for (const { x, z } of [...around.sides, ...around.corners]) {
         if (isBlocked(g, x, z)) continue;
         const to = { x: x + 0.5, z: z + 0.5 };
         let others = 0;
@@ -1798,7 +1810,7 @@ export class World {
         if (score >= bs) continue;
         bs = score;
         // Ut genom rutan innanför, så att den inte skär genom grannrutans hörn.
-        const inner = {
+        const inner = own ? own.reduce((p, q) => (dist(q, to) < dist(p, to) ? q : p)) : {
           x: Math.min(b.tx + b.size - 0.5, Math.max(b.tx + 0.5, to.x)),
           z: Math.min(b.tz + b.size - 0.5, Math.max(b.tz + 0.5, to.z)),
         };
@@ -2091,7 +2103,7 @@ export class World {
           u.path = [];
           if (b.clearing) break; // någon står i vägen: vänta
           u.isBuilding = true;
-          u.facing = Math.atan2(b.tx + b.size / 2 - u.x, b.tz + b.size / 2 - u.z);
+          u.facing = Math.atan2(midX(b) - u.x, midZ(b) - u.z);
           // Som i AoE2: varje byggare utöver den första ger bara en tredjedel så mycket.
           const crew = b.workedAt === this.time ? this.tuning.crew : 1;
           b.workedAt = this.time;
@@ -2637,8 +2649,8 @@ export class World {
       } else {
         this.followPath(u, dt);
         if (u.path.length === 0) {
-          const cx = b.tx + b.size / 2;
-          const cz = b.tz + b.size / 2;
+          const cx = midX(b);
+          const cz = midZ(b);
           u.path = findPath(this.gridOf(u.owner), u.x, u.z, cx, cz) ?? [];
           if (u.path.length === 0) this.stepToward(u, cx, cz, this.stats(u.owner, u.kind).speed * this.tuning.move * dt);
         }
@@ -2709,8 +2721,8 @@ export class World {
     const exp = this.explored[u.owner];
     const reach = flood(this.grid.blocked, size, Math.floor(u.x), Math.floor(u.z));
     const home = this.townCenters(u.owner)[0];
-    const hx = home ? home.tx + home.size / 2 : u.x;
-    const hz = home ? home.tz + home.size / 2 : u.z;
+    const hx = home ? midX(home) : u.x;
+    const hz = home ? midZ(home) : u.z;
     let best: { x: number; z: number } | null = null;
     let bs = Infinity;
     for (let z = 1; z < size - 1; z += AUTO_SCOUT_STEP) {
@@ -3030,7 +3042,7 @@ export class World {
   /** Åkern är slut: sås om (bonden bygger upp den igen) om träet räcker, annars försvinner den. */
   private farmEmpty(b: Building): void {
     const stock = this.stock[b.owner];
-    const at = { owner: b.owner, x: b.tx + b.size / 2, z: b.tz + b.size / 2 };
+    const at = { owner: b.owner, x: midX(b), z: midZ(b) };
     if (this.autoReseed[b.owner] && canAfford(stock, FARM_RESEED_COST)) {
       for (const k of RESOURCE_KINDS) stock[k] -= FARM_RESEED_COST[k] ?? 0;
       b.progress = 0;
@@ -3128,8 +3140,8 @@ export class World {
     if (distToRect(u, m) <= def.radius + BUILD_REACH) {
       r.carrier = null;
       r.monastery = m.id;
-      r.x = m.tx + m.size / 2;
-      r.z = m.tz + m.size / 2;
+      r.x = midX(m);
+      r.z = midZ(m);
       u.path = [];
       this.events.push({ type: 'relicStored', owner: u.owner, x: r.x, z: r.z, count: this.relicsHeld(u.owner) });
       this.nextOrder(u);
@@ -3345,8 +3357,8 @@ export class World {
   private autoGatherNear(u: Unit, b: Building): boolean {
     const kinds = BUILDING_TYPES[b.kind].dropoff;
     if (!kinds) return false;
-    const cx = b.tx + b.size / 2;
-    const cz = b.tz + b.size / 2;
+    const cx = midX(b);
+    const cz = midZ(b);
     let best: ResourceNode | undefined;
     let bd = Infinity;
     for (const nk of Object.keys(NODE_TYPES) as NodeKind[]) {
@@ -3429,7 +3441,7 @@ export class World {
       const b = this.buildingById(o.buildingId);
       if (b && this.farmerOf(b, u)) {
         // Någon annan tog över åkern medan villagern var i skydd: ta en ledig åker intill.
-        const other = this.freeFarm(u.owner, b.tx + b.size / 2, b.tz + b.size / 2, RETASK_RADIUS, u);
+        const other = this.freeFarm(u.owner, midX(b), midZ(b), RETASK_RADIUS, u);
         if (other) o.buildingId = other.id;
         else {
           this.nextOrder(u);
@@ -3454,7 +3466,7 @@ export class World {
       u.order = { type: 'idle' };
       u.path = [];
       if (sh) {
-        const t = nearestFreeTile(this.grid, Math.floor(sh.tx + sh.size / 2), Math.floor(sh.tz + sh.size / 2));
+        const t = nearestFreeTile(this.grid, Math.floor(midX(sh)), Math.floor(midZ(sh)));
         if (t) {
           // Lite spridning så att de inte står i varandra (knuffningen sköter resten).
           const a = i * 2.39996;
@@ -3545,8 +3557,8 @@ export class World {
 
   /** Ny enhet vid byggnaden; går till samlingsplatsen (villagers på en fyndighet börjar samla). */
   private spawnFrom(p: Producer, st: ProducerState, kind: UnitKind): void {
-    const cx = p.tx + p.size / 2;
-    const cz = p.tz + p.size / 2;
+    const cx = midX(p);
+    const cz = midZ(p);
     // Ut på den sida som vetter mot samlingsplatsen, annars framsidan (+z, mot kameran).
     const r = st.rally;
     let ax = 0;
@@ -3622,7 +3634,7 @@ export class World {
       const hunt = this.nextHuntTarget(u.owner, cx, cz, HUNT_RALLY_RADIUS, 'sheep', -1, (t) => !threats.some((e) => dist(e, t) <= AUTO_RALLY_DANGER));
       if (hunt) return { hunt };
       const farm = this.freeFarm(u.owner, cx, cz, AUTO_RALLY_RADIUS, undefined, (b) => {
-        const p = { x: b.tx + b.size / 2, z: b.tz + b.size / 2 };
+        const p = { x: midX(b), z: midZ(b) };
         return !threats.some((e) => dist(e, p) <= AUTO_RALLY_DANGER);
       });
       if (farm) return { farm };
@@ -3865,8 +3877,8 @@ export class World {
       const attack = t.damage + bonus.attack;
       // Pilarna utgår från husets mitt (stadshusets hus står i hörnet).
       const house = solidPart(sh);
-      const cx = house.tx + house.size / 2;
-      const cz = house.tz + house.size / 2;
+      const cx = midX(house);
+      const cz = midZ(house);
       const inRange: { e: Unit; d: number }[] = [];
       for (const e of this.units) {
         if (e.owner === sh.owner || e.owner < 0 || e.hp <= 0 || e.carcass || e.garrisonedIn !== null) continue;
@@ -4025,7 +4037,7 @@ export class World {
     this.wounds.set(id, w);
     if (s.owner >= 0 && by >= 0 && this.time - (this.lastAttackAlert[s.owner] ?? -1e9) >= UNDER_ATTACK_SECONDS) {
       this.lastAttackAlert[s.owner] = this.time;
-      this.events.push({ type: 'underAttack', owner: s.owner, x: s.tx + s.size / 2, z: s.tz + s.size / 2, villager: false, building: true });
+      this.events.push({ type: 'underAttack', owner: s.owner, x: midX(s), z: midZ(s), villager: false, building: true });
     }
   }
 
@@ -4054,13 +4066,14 @@ export class World {
       this.map.objects[-s.id - 1].kind = 'ruin';
     }
     this.freeFootprint(s);
-    if (!BUILDING_TYPES[s.kind].walkable) this.ruins.push({ tx: s.tx, tz: s.tz, size: s.size, kind: s.kind, time: this.time });
-    this.events.push({ type: 'razed', owner: s.owner, by, kind: s.kind, x: s.tx + s.size / 2, z: s.tz + s.size / 2, size: s.size });
+    if (!BUILDING_TYPES[s.kind].walkable) this.ruins.push({ tx: s.tx, tz: s.tz, size: s.size, gateAxis: s.gateAxis, kind: s.kind, time: this.time });
+    this.events.push({ type: 'razed', owner: s.owner, by, kind: s.kind, x: midX(s), z: midZ(s), size: s.size });
   }
 
   /** Ser ägaren någon del av byggnaden (mitten eller den sida som är närmast punkten)? */
   private seesStructure(owner: number, s: FootprintRect, from: { x: number; z: number }): boolean {
-    if (this.visibleTo(owner, s.tx + s.size / 2, s.tz + s.size / 2)) return true;
+    if (this.visibleTo(owner, midX(s), midZ(s))) return true;
+    if (s.gateAxis) return tilesOf(s).some((t) => this.visibleTo(owner, t.x + 0.5, t.z + 0.5));
     return this.visibleTo(owner, Math.max(s.tx, Math.min(s.tx + s.size - 0.01, from.x)), Math.max(s.tz, Math.min(s.tz + s.size - 0.01, from.z)));
   }
 
@@ -4134,8 +4147,8 @@ export class World {
       return;
     }
     const rect = solidPart(s);
-    const cx = rect.tx + rect.size / 2;
-    const cz = rect.tz + rect.size / 2;
+    const cx = midX(rect);
+    const cz = midZ(rect);
     const range = this.stats(u.owner, u.kind).range;
     const reach = range >= 1 ? range + 0.05 : BUILD_REACH;
     const edge = distToRect(u, rect) - def.radius;
@@ -4187,7 +4200,7 @@ export class World {
         const i = Math.floor(v.z) * this.grid.size + Math.floor(v.x);
         crowd.set(i, (crowd.get(i) ?? 0) + 1);
       }
-      const free = sideTiles(rect).filter((t) => (crowd.get(t.z * this.grid.size + t.x) ?? 0) < 2);
+      const free = tilesAround(rect).sides.filter((t) => (crowd.get(t.z * this.grid.size + t.x) ?? 0) < 2);
       const way = findPathToAny(this.gridOf(u.owner), u.x, u.z, free);
       if (way) return way;
     }
@@ -4273,13 +4286,13 @@ export class World {
     const size = this.grid.size;
     const walls = this.buildings
       .filter((b) => b.owner !== u.owner && (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate))
-      .map((b) => ({ b, d: dist(u, { x: b.tx + 0.5, z: b.tz + 0.5 }) + dist(goal, { x: b.tx + 0.5, z: b.tz + 0.5 }) }))
+      .map((b) => ({ b, d: dist(u, { x: midX(b), z: midZ(b) }) + dist(goal, { x: midX(b), z: midZ(b) }) }))
       .sort((p, q) => p.d - q.d || p.b.id - q.b.id)
       .slice(0, 24);
     if (walls.length === 0) return false;
     const beside = new Map<number, Building>();
     const goals: Point[] = [];
-    for (const { b } of walls) for (const t of sideTiles(b)) {
+    for (const { b } of walls) for (const t of tilesAround(b).sides) {
       if (beside.has(t.z * size + t.x)) continue;
       beside.set(t.z * size + t.x, b);
       goals.push(t);
@@ -4337,7 +4350,7 @@ export class World {
     }
     for (const k of RESOURCE_KINDS) stock[k] -= (cost[k] ?? 0) * share;
     u.isBuilding = true;
-    u.facing = Math.atan2(rect.tx + rect.size / 2 - u.x, rect.tz + rect.size / 2 - u.z);
+    u.facing = Math.atan2(midX(rect) - u.x, midZ(rect) - u.z);
     w.fixedAt = this.time;
     w.damage -= hp;
     if (w.damage <= 1e-6) this.wounds.delete(s.id);
@@ -4485,7 +4498,7 @@ export class World {
       return;
     }
     u.path = [];
-    const at = t ?? { x: s!.tx + s!.size / 2, z: s!.tz + s!.size / 2 };
+    const at = t ?? { x: midX(s!), z: midZ(s!) };
     u.facing = Math.atan2(at.x - u.x, at.z - u.z);
     if (u.faith < 1) return; // väntar på tron
     if (o.prayed === 0 && o.prayers === 0) {
@@ -4534,7 +4547,7 @@ export class World {
         const from = b.owner;
         this.emptyBuilding(b);
         b.owner = u.owner;
-        this.events.push({ type: 'converted', owner: u.owner, from, x: b.tx + b.size / 2, z: b.tz + b.size / 2, building: b.kind, died: false });
+        this.events.push({ type: 'converted', owner: u.owner, from, x: midX(b), z: midZ(b), building: b.kind, died: false });
       }
     }
     this.nextOrder(u);
@@ -4604,8 +4617,8 @@ export class World {
     const s = this.producerById(p.targetId);
     if (!s) return false;
     const rect = solidPart(s);
-    const cx = rect.tx + rect.size / 2;
-    const cz = rect.tz + rect.size / 2;
+    const cx = midX(rect);
+    const cz = midZ(rect);
     const d = Math.hypot(cx - p.x, cz - p.z);
     const step = p.speed * dt;
     if (d > 1e-6) {
@@ -4658,8 +4671,8 @@ export class World {
       best = e;
     }
     if (!best) return;
-    const x = sh.tx + sh.size / 2;
-    const z = sh.tz + sh.size / 2;
+    const x = midX(sh);
+    const z = midZ(sh);
     let tx = best.x;
     let tz = best.z;
     if (!this.arrowsMiss || techHas(this.techs[sh.owner] ?? NO_TECHS, (t) => t.ballistics)) {
@@ -4759,13 +4772,10 @@ export class World {
   }
 
   /** Rutorna under en borttagen byggnad blir fria (byggnader kan bara stå på fria rutor). */
-  private freeFootprint(b: { id?: number; kind: BuildingKind; tx: number; tz: number; size: number }): void {
+  private freeFootprint(b: { id?: number; kind: BuildingKind } & FootprintRect): void {
     if (b.id !== undefined) this.wounds.delete(b.id);
     if (BUILDING_TYPES[b.kind].walkable) return;
-    const s = solidPart(b);
-    for (let z = s.tz; z < s.tz + s.size; z++) {
-      for (let x = s.tx; x < s.tx + s.size; x++) this.grid.blocked[z * this.grid.size + x] = 0;
-    }
+    for (const t of tilesOf(solidPart(b))) this.grid.blocked[t.z * this.grid.size + t.x] = 0;
   }
 
   private engage(u: Unit, enemy: Unit, resume: Order): void {
@@ -4814,12 +4824,12 @@ export class World {
       }
       if (d > 1e-4) u.facing = Math.atan2(dx, dz);
       // Vägen går genom en port som låsts (eller inte är enhetens egen): leta en ny väg till målet.
-      if (this.gateTiles.size > 0) {
+      if (this.gateOpenings.size > 0) {
         const k = Math.min(1, step / Math.max(d, 1e-6));
         const tx = Math.floor(u.x + dx * k);
         const tz = Math.floor(u.z + dz * k);
         const g = this.gridOf(u.owner);
-        if (this.gateTiles.has(tz * this.grid.size + tx) && isBlocked(g, tx, tz) && !isBlocked(g, Math.floor(u.x), Math.floor(u.z))) {
+        if (this.gateOpenings.has(tz * this.grid.size + tx) && isBlocked(g, tx, tz) && !isBlocked(g, Math.floor(u.x), Math.floor(u.z))) {
           const goal = u.path[u.path.length - 1];
           u.path = findPath(g, u.x, u.z, goal.x, goal.z) ?? [];
           return;
@@ -4842,16 +4852,7 @@ export class World {
     // Närmaste ruta runt byggnaden som går att nå. Rutor i en ficka (t.ex. bakom en mur mot skogen
     // eller kartkanten) hoppas över – förr valdes närmaste rutan fågelvägen och gick den inte att nå
     // gav villagern upp, fast andra sidan gick bra.
-    const sides: Point[] = [];
-    const corners: Point[] = [];
-    for (let z = b.tz - 1; z <= b.tz + b.size; z++) {
-      for (let x = b.tx - 1; x <= b.tx + b.size; x++) {
-        const sideX = x === b.tx - 1 || x === b.tx + b.size;
-        const sideZ = z === b.tz - 1 || z === b.tz + b.size;
-        if (sideX && sideZ) corners.push({ x, z });
-        else if (sideX || sideZ) sides.push({ x, z });
-      }
-    }
+    const { sides, corners } = tilesAround(b);
     // Helst rakt intill en sida. Går ingen sida att nå (en murbit inklämd mellan träd) räcker
     // villagern fram även från ett hörn snett intill. Går byggnaden att gå på (åker) duger också dess egna rutor.
     const grid = this.gridOf(u.owner);
@@ -4940,24 +4941,11 @@ interface HeldSpot extends Point {
 }
 
 /** Rutor en byggnad (eller ett skydd) täcker. */
-interface FootprintRect {
-  tx: number;
-  tz: number;
-  size: number;
-}
+type FootprintRect = Footprint;
 
 /** Ett grovt värde för en kostnad (alla resurser lika). */
 function costValue(c: Cost): number {
   return (c.food ?? 0) + (c.wood ?? 0) + (c.gold ?? 0) + (c.stone ?? 0);
-}
-
-/** Rutorna längs sidorna på en byggnad (inte hörnen). */
-function sideTiles(b: FootprintRect): Point[] {
-  const out: Point[] = [];
-  for (let i = 0; i < b.size; i++) {
-    out.push({ x: b.tx + i, z: b.tz - 1 }, { x: b.tx + i, z: b.tz + b.size }, { x: b.tx - 1, z: b.tz + i }, { x: b.tx + b.size, z: b.tz + i });
-  }
-  return out;
 }
 
 /** Avstånd från punkten (x, z) till sträckan a–b. */
@@ -5031,10 +5019,11 @@ function animalSpots(t: Unit): Point[] {
 }
 
 function inRect(r: FootprintRect, tx: number, tz: number): boolean {
-  return tx >= r.tx && tz >= r.tz && tx < r.tx + r.size && tz < r.tz + r.size;
+  return covers(r, tx, tz);
 }
 
 function distToRect(u: { x: number; z: number }, b: FootprintRect): number {
+  if (b.gateAxis) return Math.min(...tilesOf(b).map((t) => distToRect(u, { tx: t.x, tz: t.z, size: 1 })));
   const dx = Math.max(b.tx - u.x, 0, u.x - (b.tx + b.size));
   const dz = Math.max(b.tz - u.z, 0, u.z - (b.tz + b.size));
   return Math.hypot(dx, dz);

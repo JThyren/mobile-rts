@@ -1,5 +1,6 @@
 // Enhets- och byggnadsdata. Egna namn och siffror – bara platshållare för prototypen.
 
+import type { Footprint } from './gates';
 import { ICON } from './icons';
 
 export type UnitKind =
@@ -870,7 +871,7 @@ export interface BuildingDef {
   age?: Age;
   /** Mur: läggs ut som en rad rutor (start och slut), kostnaden gäller per ruta. */
   wall?: boolean;
-  /** Port: muren den hör till (utseende). Kan ställas på en egen murruta och ersätter den då. */
+  /** Port: muren den hör till (utseende). Fyra rutor lång (se gates.ts; size är 1). Kan ställas på egna murrutor och ersätter dem då. */
   gate?: BuildingKind;
 }
 
@@ -1029,8 +1030,8 @@ export const RESOURCES: Record<ResourceKind, ResourceDef> = {
 
 /** Stadshusets ikon (🏰 är reserverad för borgen som kommer senare). */
 /** Rutorna i en byggnad som stoppar enheter (hela byggnaden, utom stadshuset där bara huset i hörnet är solitt). */
-export function solidPart(b: { kind: BuildingKind | 'townCenter'; tx: number; tz: number; size: number }): { tx: number; tz: number; size: number } {
-  return { tx: b.tx, tz: b.tz, size: BUILDING_TYPES[b.kind].solid ?? b.size };
+export function solidPart(b: { kind: BuildingKind | 'townCenter' } & Footprint): Footprint {
+  return { tx: b.tx, tz: b.tz, size: BUILDING_TYPES[b.kind].solid ?? b.size, gateAxis: b.gateAxis };
 }
 export const TOWN_CENTER_ICON = ICON.townCenter;
 

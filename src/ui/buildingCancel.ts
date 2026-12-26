@@ -1,6 +1,7 @@
 // Flytande ✕ ovanför varje egen byggnad som inte är färdig. Tryck = avbryt bygget.
 // Med "Avbryt kräver två tryck" blir knappen röd efter första trycket och avbryter vid andra.
 
+import { midX, midZ } from '../sim/gates';
 import { settings } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
 import type { Controller } from '../game/controller';
@@ -40,8 +41,8 @@ export class BuildingCancel {
           this.buttons.set(b.id, btn);
         }
         // Till höger om byggets förloppsmätare (kameran tittar längs -z, så höger = +x).
-        const cx = b.tx + b.size / 2;
-        const cz = b.tz + b.size / 2;
+        const cx = midX(b);
+        const cz = midZ(b);
         const right = 0.3 * buildBarScale(b.kind) + 0.32;
         const p = this.rig.worldToScreen(cx + right, heightAt(w.map, cx, cz) + buildBarY(b.kind), cz);
         const onScreen = p.x > -20 && p.y > -20 && p.x < window.innerWidth + 20 && p.y < window.innerHeight + 20;

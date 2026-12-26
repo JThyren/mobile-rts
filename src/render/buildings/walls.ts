@@ -1,12 +1,13 @@
 // Murar, palissader och portar. En bit per ruta som går från rutans mitt mot varje granne (rakt eller
-// diagonalt), så att raden hänger ihop. En ensam bit ligger längs x. Portar ritas längs x och vrids.
+// diagonalt), så att raden hänger ihop. En ensam bit ligger längs x. Portar är fyra rutor långa (stolpar eller torn
+// i de två yttersta, öppning i de två mittersta), ritas längs x med mitten i origo och vrids.
 
 import * as THREE from 'three';
 import type { BuildingKind } from '../../sim/defs';
 import type { Draft } from './index';
 import { Mason, type Built } from './mason';
 import * as B from './parts';
-import { LOOKS, P, mul, type Hole } from './parts';
+import { LOOKS, P, mul } from './parts';
 
 /** Grannbit i masken, riktning x och z. */
 const DIRS: [number, number, number][] = [
@@ -28,30 +29,32 @@ export function drawWalls(kind: BuildingKind, d: Draft): boolean {
 export function drawWallSite(gate: boolean, mask: number): Built {
   const k = new Mason(mask + 41);
   k.phase = 'base';
-  const diagGate = gate && mask >= 2;
   let dirs = gate ? [] : DIRS.filter(([bit]) => mask & bit).map(([, x, z]) => [x, z]);
   if (!dirs.length) dirs = [[1, 0], [-1, 0]];
   const W = 0.27;
   for (const [dx, dz] of dirs) k.at(0, 0, 0, Math.atan2(-dz, dx), () => {
-    const L = diagGate ? Math.SQRT1_2 : Math.hypot(dx, dz) * 0.5;
+    const L = gate ? gateLength(mask) / 2 : Math.hypot(dx, dz) * 0.5;
     k.box(L / 2, -0.5, 0, L, 0.53, 2 * W, k.tint(P.earth, 0.06), { bottom: true, top: k.tint(mul(P.earth, 1.05), 0.06) });
     for (const s of [-1, 1]) {
       k.rod([L - 0.06, -0.2, s * (W + 0.03)], [L - 0.05, 0.26, s * (W + 0.03)], 0.02, 5, P.plankPale, { cap: P.logEnd });
       k.rod([0, 0.2, s * (W + 0.03)], [L - 0.05, 0.2, s * (W + 0.03)], 0.007, 4, P.white);
     }
-    for (let i = 0; i < 2; i++) k.rock(L * (0.3 + i * 0.4), 0.05, (k.rnd() - 0.5) * W, 0.045, P.quoin);
+    for (let i = 0; i < (gate ? 5 : 2); i++) k.rock(L * (gate ? 0.12 + i * 0.19 : 0.3 + i * 0.4), 0.05, (k.rnd() - 0.5) * W, 0.045, P.quoin);
   });
   return k.build();
 }
+
+/** Portens längd: fyra rutor, eller fyra rutors diagonal. */
+export const gateLength = (mask: number): number => 4 * (mask >= 2 ? Math.SQRT2 : 1);
 
 /** Portens vridning: 0 = längs x, 1 = längs z, 2 = diagonalt (+x,+z), 3 = diagonalt (+x,−z). */
 export const gateTurn = (mask: number): number => [0, Math.PI / 2, -Math.PI / 4, Math.PI / 4][mask] ?? 0;
 
 /** Spetsad stock: barkad stam, ljus huggen topp. order skjuter upp den så att stockarna reses en i taget. */
-function stake(k: Mason, x: number, z: number, h: number, r: number, order: number): void {
+function stake(k: Mason, x: number, z: number, h: number, r: number, order: number, deep = 0.6): void {
   const bark = k.tint(P.log, 0.16);
   k.piece(() => k.at(x, 0, z, k.rnd() * 3, () => {
-    k.lathe([[r * 1.06, -0.6 + order * 0.02], [r * 1.04, 0.1], [r * 0.95, h - r * 2.4]], 7, bark);
+    k.lathe([[r * 1.06, -deep + order * 0.02], [r * 1.04, 0.1], [r * 0.95, h - r * 2.4]], 7, bark);
     k.lathe([[r * 0.95, h - r * 2.4], [r * 0.45, h - r * 0.8], [0, h]], 7, (i, j) => mul(P.logEnd, (j % 2 ? 0.94 : 1.04) * (i ? 1 : 0.9)));
   }));
 }
@@ -169,53 +172,99 @@ function addDoors(d: Draft, inner: number, h: number, color: THREE.Color, band: 
   d.parts.push({ k: lockBar(inner * 2 + 0.06), at: [0, 0.42, 0], role: 'lock' });
 }
 
-/** Palissadport: två grova stolpar, en stock tvärs över med surrningar och en vimpel i lagfärg. */
-function palisadeGate(d: Draft): void {
-  const { k, t, mask } = d;
-  const diag = mask >= 2;
-  const px = diag ? 0.6 : 0.42;
-  for (const s of [-1, 1]) {
-    stake(k, s * px, 0, 1.46, 0.125, s + 1);
-    for (const y of [0.98, 1.06]) k.at(s * px, y, 0, 0, () => k.lathe([[0.128, 0], [0.128, 0.05]], 8, P.rope));
-    k.beam([s * px, 0.72, 0], [s * (px - 0.2), 1.0, 0], 0.055, 0.055, P.timber);
-  }
-  k.during('frame', () => {
-    for (const z of [-0.09, 0.09]) k.rod([-px - 0.16, 1.05, z], [px + 0.16, 1.05, z], 0.055, 7, k.tint(P.log, 0.1), { cap: P.logEnd });
-    for (let i = 0; i < (diag ? 9 : 6); i++) k.box(-px + 0.09 + (i * (2 * px - 0.18)) / (diag ? 8 : 5), 1.1, 0, 0.11, 0.025, 0.3, k.tint(P.plankPale, 0.12));
-  });
-  B.flag(k, px, 1.4, 0, t, { pole: 0.42, w: 0.36, h: 0.2, pennant: true });
-  B.banner(k, 0, 1.06, diag ? 0.34 : 0.26, 0.2, t, false, 0.16);
-  k.at(0, 0, 0, Math.PI, () => B.banner(k, 0, 1.06, diag ? 0.34 : 0.26, 0.2, t, false, 0.16));
-  addDoors(d, diag ? 0.48 : 0.3, 0.86, P.plank, P.timber, true);
+/** Så djupt går portens grund: den är fyra rutor lång, så i en sluttning ligger ena änden en bit över marken. */
+const GATE_DEEP = 1.6;
+
+/** Trampad jord i öppningen, ner till marken i en sluttning. */
+function threshold(k: Mason, w: number, d: number): void {
+  k.during('base', () => k.box(0, -GATE_DEEP, 0, w, GATE_DEEP + 0.02, d, mul(P.earth, 0.92), { top: P.earth }));
 }
 
-/** Stenport: två smala torn med spetsiga tak i lagfärg och ett valv med tinnar över öppningen. */
+/** Flack stenbåge över en bred öppning (mitten i x = 0): fyller hörnen under bågen och lägger kilstenar. */
+function lowArch(k: Mason, w: number, top: number, rise: number, fill: THREE.Color, color: THREE.Color): void {
+  const y = (x: number) => top - rise * (2 * x / w) ** 2;
+  const n = Math.round(w / 0.17) | 1;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [-w / 2 + (w * i) / n, -w / 2 + (w * (i + 1)) / n];
+    k.poly([[a, y(a), 0.012], [b, y(b), 0.012], [b, top + 0.001, 0.012], [a, top + 0.001, 0.012]], k.tint(fill, 0.08));
+    const key = i === (n - 1) / 2 ? 0.17 : 0.125;
+    const col = k.tint(color, 0.1);
+    const g = 0.006;
+    k.piece(() => {
+      k.poly([[a + g, y(a), 0.04], [b - g, y(b), 0.04], [b - g, y(b) + key, 0.04], [a + g, y(a) + key, 0.04]], col);
+      k.poly([[a + g, y(a) + key, 0.04], [b - g, y(b) + key, 0.04], [b - g, y(b) + key, 0], [a + g, y(a) + key, 0]], col);
+      k.poly([[a + g, y(a), -0.22], [b - g, y(b), -0.22], [b - g, y(b), 0.04], [a + g, y(a), 0.04]], mul(col, 0.6));
+    });
+  }
+}
+
+/** Palissadport: grova stolpar, stockar tvärs över med ett litet plank, dubbeldörrar och täta stockar i ändarna. */
+function palisadeGate(d: Draft): void {
+  const { k, t, mask } = d;
+  const end = gateLength(mask) / 2;
+  const px = end / 2; // stolpen vid öppningens kant
+  let n = 0;
+  threshold(k, 2 * px, 0.34);
+  for (const s of [-1, 1]) {
+    stake(k, s * (px + 0.06), 0, 1.72, 0.15, n++, GATE_DEEP);
+    for (const y of [1.16, 1.26]) k.at(s * (px + 0.06), y, 0, 0, () => k.lathe([[0.155, 0], [0.155, 0.06]], 8, P.rope));
+    // Stockarna ut till murens nästa bit, lika täta som palissaden.
+    const m = Math.round((end - px - 0.2) / 0.2);
+    for (let i = 1; i <= m; i++) stake(k, s * (px + 0.1 + ((end - px - 0.14) * i) / m), (k.rnd() - 0.5) * 0.015, 0.98 + k.rnd() * 0.16, 0.095, n++, GATE_DEEP);
+  }
+  k.during('frame', () => {
+    for (const s of [-1, 1]) {
+      for (const z of [-0.115, 0.115]) for (const y of [0.24, 0.56]) k.beam([s * px, y, z], [s * (end + 0.02), y, z], 0.07, 0.05, k.tint(P.plank, 0.12));
+      k.beam([s * px, 0.86, 0], [s * (px - 0.3), 1.22, 0], 0.075, 0.075, P.timber);
+      // Snedsträva mot marken på båda sidor.
+      for (const z of [-1, 1]) k.beam([s * (px + 0.1), 0.9, z * 0.12], [s * (px + 0.16), 0, z * 0.46], 0.07, 0.07, P.timber);
+    }
+    for (const z of [-0.12, 0.12]) k.rod([-px - 0.32, 1.28, z], [px + 0.32, 1.28, z], 0.07, 7, k.tint(P.log, 0.1), { cap: P.logEnd });
+    const planks = Math.round((2 * px) / 0.15);
+    for (let i = 0; i < planks; i++) k.box(-px + 0.1 + (i * (2 * px - 0.2)) / (planks - 1), 1.35, 0, 0.13, 0.03, 0.42, k.tint(P.plankPale, 0.12));
+    // Bröstvärn av korta spetsade pålar på framsidan och baksidan.
+    const posts = Math.round((2 * px) / 0.24);
+    for (const z of [-0.2, 0.2]) for (let i = 0; i < posts; i++) {
+      const x = -px + 0.16 + (i * (2 * px - 0.32)) / (posts - 1);
+      k.box(x, 1.37, z, 0.09, 0.2, 0.05, k.tint(P.plank, 0.14));
+      k.box(x, 1.57, z, 0.09, 0.07, 0.05, P.logEnd, { taper: 0.05 });
+    }
+  });
+  for (const s of [-1, 1]) B.flag(k, s * (px + 0.06), 1.68, 0, t, { pole: 0.45, w: 0.4, h: 0.22, pennant: true });
+  for (const ry of [0, Math.PI]) k.at(0, 0, 0, ry, () => B.banner(k, 0, 1.5, 0.42, 0.42, t, false, 0.25));
+  addDoors(d, px - 0.09, 1.0, P.plank, P.timber, true);
+}
+
+/** Stenport: två torn med tak i lagfärg, en flack båge mellan dem med gångbana och tinnar, och järnbeslagna dubbeldörrar. */
 function stoneGate(d: Draft): void {
   const { k, t, mask, variant } = d;
   const look = LOOKS[Math.max(2, d.look.a)];
-  const diag = mask >= 2;
-  const inner = diag ? 0.41 : 0.25;
-  const [tw, td] = [0.32, 0.56];
-  const px = inner + tw / 2 - 0.01;
+  const end = gateLength(mask) / 2;
+  const inner = end / 2;
+  const tw = end - inner;
+  const td = 0.84;
+  const px = (end + inner) / 2;
+  threshold(k, 2 * inner, 0.62);
   for (const s of [-1, 1]) {
-    k.box(s * px, -0.5, 0, tw + 0.08, 0.62, td + 0.08, k.tint(look.quoin, 0.05), { taper: 0.95 });
-    B.room(k, look, { x: s * px, z: 0, y: 0, w: tw, d: td, h: 1.5, wall: 'stone', foot: 0, row: 0.165, quoin: false, sides: [{ deco: () => B.slit(k, tw / 2, 0.92, 0.26) }, {}, { deco: () => B.slit(k, tw / 2, 0.92, 0.26) }, {}] });
-    if (variant === 1) for (const v of [0.4, 0.78, 1.28]) k.box(s * px, v, 0, tw + 0.04, 0.05, td + 0.04, k.tint(P.iron, 0.05), { bottom: true });
-    k.box(s * px, 1.48, 0, tw + 0.09, 0.07, td + 0.09, k.tint(look.quoin, 0.05), { bottom: true });
-    k.at(s * px, 1.53, 0, 0, () => B.hipRoof(k, tw, td, 0.48, { color: t.roof, kind: 'tile', over: 0.05, r: 0, row: 0.13, col: 0.13, rafters: false }));
-    k.during('roof', () => k.ball(s * px, 2.1, 0, 0.035, P.gold, 6));
+    k.box(s * px, -GATE_DEEP, 0, tw + 0.06, GATE_DEEP + 0.14, td + 0.1, k.tint(look.quoin, 0.05), { taper: 0.98 });
+    const slits = { deco: () => { for (const x of tw > 1.2 ? [0.32, 0.68] : [0.5]) B.slit(k, tw * x, 1.0, 0.3); } };
+    B.room(k, look, { x: s * px, z: 0, y: 0, w: tw - 0.02, d: td, h: 1.78, wall: 'stone', foot: 0, row: 0.17, sides: [slits, {}, slits, {}] });
+    if (variant === 1) for (const v of [0.42, 0.86, 1.5]) k.box(s * px, v, 0, tw + 0.03, 0.055, td + 0.05, k.tint(P.iron, 0.05), { bottom: true });
+    k.box(s * px, 1.76, 0, tw + 0.08, 0.08, td + 0.1, k.tint(look.quoin, 0.05), { bottom: true });
+    k.at(s * px, 1.82, 0, 0, () => B.hipRoof(k, tw - 0.02, td, 0.56, { color: t.roof, kind: 'tile', over: 0.05, r: tw > 1.2 ? 0.3 : 0.1, row: 0.13, col: 0.14, rafters: false }));
+    B.flag(k, s * px, 2.3, 0, t, { pole: 0.5, w: 0.42, h: 0.24, gold: look.a >= 3, pennant: true });
   }
   const L = 2 * inner;
-  const hole: Hole = { x: inner, y: -0.1, w: L, h: 1.06, arch: true };
-  const D = 0.44;
-  for (const s of [0, 1]) k.at(s ? inner : -inner, 0, s ? -D / 2 : D / 2, s ? Math.PI : 0, () => {
-    B.stoneWall(k, L, 1.22, look.stone, [hole], { row: 0.165 });
-    B.archStones(k, hole, look.stone, look.quoin, 0.08, false);
-    B.banner(k, inner, 1.2, diag ? 0.3 : 0.2, 0.22, t, look.a >= 3, 0.05);
+  const [top, rise, h] = [1.24, 0.24, 1.5];
+  const D = 0.6;
+  for (const s of [0, 1]) k.at(0, 0, s ? -D / 2 : D / 2, s ? Math.PI : 0, () => {
+    k.at(-inner, 0, 0, 0, () => B.stoneWall(k, L, h, look.stone, [{ x: inner, y: -0.1, w: L, h: top + 0.1 }], { row: 0.17 }));
+    lowArch(k, L, top, rise, look.stone, look.quoin);
+    B.banner(k, 0, h + 0.03, 0.44, 0.38, t, look.a >= 3, 0.07);
   });
   // Valvets undersida och gångbanan ovanpå.
-  k.box(0, 0.965, 0, L, 0.02, D - 0.02, mul(look.stone, 0.55), { bottom: true });
-  k.box(0, 1.22, 0, L, 0.05, D + 0.06, k.tint(look.quoin, 0.05), { bottom: true, top: P.pave });
-  for (const s of [-1, 1]) B.crenels(k, -inner, s * (D / 2 - 0.02), inner, s * (D / 2 - 0.02), 1.27, look.stone, look.quoin, { n: diag ? 4 : 2, w: 0.14, h: 0.14, d: 0.1 });
-  addDoors(d, inner, 0.94, mul(P.plank, 0.8), P.iron, false);
+  k.box(0, top, 0, L, 0.02, D - 0.02, mul(look.stone, 0.55), { bottom: true });
+  k.box(0, h, 0, L, 0.05, D + 0.08, k.tint(look.quoin, 0.05), { bottom: true, top: P.pave });
+  for (const s of [-1, 1]) B.crenels(k, -inner, s * (D / 2 - 0.01), inner, s * (D / 2 - 0.01), h + 0.05, look.stone, look.quoin, { w: 0.18, h: 0.17, d: 0.11 });
+  addDoors(d, inner, 0.98, mul(P.plank, 0.8), P.iron, false);
 }

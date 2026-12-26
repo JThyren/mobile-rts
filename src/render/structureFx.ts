@@ -2,12 +2,13 @@
 // rök och eld (mer ju värre skadad), dammet när en byggnad rasar och bråten efteråt, ljuset runt den som
 // omvänds eller helas, och munkens tro. Läser bara simuleringens tillstånd – inget sparas mellan bildrutorna.
 
+import { GATE_DIR, midX, midZ } from '../sim/gates';
 import * as THREE from 'three';
 import { BUILDING_TYPES, type BuildingKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
 import { RUIN_SECONDS, type Ruin, type World } from '../sim/world';
 import { settings } from '../settings';
-import { footprintHeight } from './footprint';
+import { structureHeight } from './footprint';
 import { BUILDING_MATERIAL, buildingModelTop } from './buildings';
 import { Mason } from './buildings/mason';
 import { P } from './buildings/parts';
@@ -137,15 +138,15 @@ export class StructureFx {
       const f = hp / max;
       const shown = structures.includes(s.id) || s.id === inspected;
       if (f >= 1 && !(shown && inspected === s.id)) continue;
-      const x = s.tx + s.size / 2;
-      const z = s.tz + s.size / 2;
+      const x = midX(s);
+      const z = midZ(s);
       if (s.owner !== PLAYER && !seen(x, z)) continue;
-      const y = footprintHeight(w.map, s.tx, s.tz, s.size);
+      const y = structureHeight(w.map, s);
       const top = s.kind === 'farm' ? 0.2 : buildingModelTop(s.kind, w.age[s.owner] ?? 'dark');
       const small = BUILDING_TYPES[s.kind].wall || BUILDING_TYPES[s.kind].gate;
       // Murar visar stapeln en stund efter träffen (annars blir en skadad ringmur en lång rad staplar).
-      if (shown || time - at < HIT_SECONDS || (!small && f < 1)) this.bar(x, y + Math.min(top, 2.6) + 0.35, z, small ? 0.62 : Math.max(0.9, s.size * 0.42), f, q);
-      if (s.kind !== 'farm') this.burn(s.id, s.size, x, y, z, top, f, time, q);
+      if (shown || time - at < HIT_SECONDS || (!small && f < 1)) this.bar(x, y + Math.min(top, 2.6) + 0.35, z, s.gateAxis ? 1.2 : small ? 0.62 : Math.max(0.9, s.size * 0.42), f, q);
+      if (s.kind !== 'farm') this.burn(s.id, s.gateAxis ? 2.4 : s.size, x, y, z, top, f, time, q);
     }
 
     this.monks(alpha, time, q, selection, seen);
@@ -242,7 +243,7 @@ export class StructureFx {
     for (const u of w.units) {
       if (u.kind !== 'monk' || u.order.type !== 'convert' || !u.order.prayed || u.garrisonedIn !== null) continue;
       const s = w.unitById(u.order.targetId) ? undefined : w.producerById(u.order.targetId);
-      if (s && (u.owner === PLAYER || s.owner === PLAYER)) chant(s.tx + s.size / 2, footprintHeight(w.map, s.tx, s.tz, s.size), s.tz + s.size / 2, s.size * 0.72, u.owner === PLAYER);
+      if (s && (u.owner === PLAYER || s.owner === PLAYER)) chant(midX(s), structureHeight(w.map, s), midZ(s), s.size * 0.72, u.owner === PLAYER);
     }
     for (; ring < this.rings.length; ring++) this.rings[ring].visible = false;
   }
@@ -255,8 +256,8 @@ export class StructureFx {
       this.rubble.delete(r);
     }
     for (const r of w.ruins) {
-      const x = r.tx + r.size / 2;
-      const z = r.tz + r.size / 2;
+      const x = midX(r);
+      const z = midZ(r);
       let m = this.rubble.get(r);
       const vis = seen(x, z);
       if (!m) {
@@ -266,22 +267,23 @@ export class StructureFx {
         this.rubble.set(r, m);
         this.root.add(m);
       }
-      const y = footprintHeight(w.map, r.tx, r.tz, r.size);
+      const y = structureHeight(w.map, r);
       const age = time - r.time;
       const left = RUIN_SECONDS - age;
       m.position.set(x, y - (left < 6 ? (1 - left / 6) * 0.6 : 0), z);
       if (!vis) continue;
       if (age < COLLAPSE_SECONDS) {
         const k = age / COLLAPSE_SECONDS;
-        const n = 8 + r.size * 9;
+        const size = r.gateAxis ? 2.6 : r.size;
+        const n = Math.round(8 + size * 9);
         for (let i = 0; i < n; i++) {
           const a = hash(i, r.tx + r.tz) * 6.283;
-          const d = r.size * (0.18 + 0.52 * hash(i, 3) * (0.4 + k));
-          const s = (0.35 + 0.75 * hash(i, 9)) * (0.5 + r.size * 0.17) * (0.5 + k) * Math.min(1, (1 - k) * 2.2);
+          const d = size * (0.18 + 0.52 * hash(i, 3) * (0.4 + k));
+          const s = (0.35 + 0.75 * hash(i, 9)) * (0.5 + size * 0.17) * (0.5 + k) * Math.min(1, (1 - k) * 2.2);
           const c = 0.36 + 0.2 * hash(i, 13);
-          this.smoke.add(x + Math.cos(a) * d, y + 0.2 + hash(i, 21) * r.size * 0.45 * (1 - k * 0.35), z + Math.sin(a) * d, s, s, q, c, c * 0.86, c * 0.68);
+          this.smoke.add(x + Math.cos(a) * d, y + 0.2 + hash(i, 21) * size * 0.45 * (1 - k * 0.35), z + Math.sin(a) * d, s, s, q, c, c * 0.86, c * 0.68);
         }
-      } else if (left > 14 && settings.structureFire) this.burn(r.tx * 97 + r.tz, r.size, x, y - 0.3, z, 0.5, 0.5, time, q);
+      } else if (left > 14 && settings.structureFire) this.burn(r.tx * 97 + r.tz, r.gateAxis ? 2.4 : r.size, x, y - 0.3, z, 0.5, 0.5, time, q);
     }
   }
 }
@@ -294,12 +296,15 @@ function rubbleGeometry(r: Ruin): THREE.BufferGeometry {
   const wood: BuildingKind[] = ['palisade', 'palisadeGate', 'house', 'lumber', 'mine', 'mill'];
   const stony = !wood.includes(r.kind);
   const half = r.size / 2 - 0.12;
-  const n = Math.round(10 + r.size * r.size * 5);
+  // Porten är en rad på fyra rutor: högen dras ut längs den.
+  const row = r.gateAxis ? GATE_DIR[r.gateAxis] : null;
+  const n = row ? 45 : Math.round(10 + r.size * r.size * 5);
   for (let i = 0; i < n; i++) {
     const a = k.rnd() * 6.283;
     const d = Math.sqrt(k.rnd()) * half;
     const lift = Math.max(0, 1 - d / half) * 0.2 * r.size * 0.45;
-    const [x, z] = [Math.cos(a) * d, Math.sin(a) * d];
+    const along = row ? k.rnd() * 3.2 - 1.6 : 0;
+    const [x, z] = [Math.cos(a) * d + along * (row?.[0] ?? 0), Math.sin(a) * d + along * (row?.[1] ?? 0)];
     if (k.rnd() < (stony ? 0.68 : 0.25)) {
       const s = 0.1 + k.rnd() * 0.16;
       k.box(x, lift * k.rnd() - 0.02, z, s * 1.4, s, s * 1.1, k.tint(stony ? P.stone : P.field, 0.25), { ry: k.rnd() * 3 });

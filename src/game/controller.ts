@@ -1,6 +1,7 @@
 // Spelarens "hjärna" på den här enheten: markering, kontextorder, direkta tryck,
 // byggplacering. Översätter inmatning till kommandon till simuleringen.
 
+import { midX, midZ, tilesOf, type GateAxis } from '../sim/gates';
 import * as THREE from 'three';
 import { settings, crosshairScheme } from '../settings';
 import type { CameraRig } from '../render/cameraRig';
@@ -73,6 +74,10 @@ export interface Ghost {
   wallStart: { tx: number; tz: number } | null;
   /** Mur: rutorna som skulle läggas ut, ok = får stå där och spelaren har råd. */
   tiles: { tx: number; tz: number; ok: boolean }[];
+  /** Port: riktningen den hamnar i, rutan spelaren siktar på, och en riktning vald med 🔄 Vrid (annars följer den muren). */
+  gateAxis?: GateAxis;
+  aimAt?: { tx: number; tz: number };
+  turned?: GateAxis;
 }
 
 /** Tryck på en egen byggnad markerar en enhet som står där bara om trycket landar så här nära enheten. */
@@ -634,7 +639,7 @@ export class Controller {
     const tc = tcs.find((t) => t.id === this.shownStructureId()) ?? tcs[0];
     this.stopFollow();
     this.rig.stopGlide();
-    this.rig.lookAt(tc.tx + tc.size / 2, tc.tz + tc.size / 2 + settings.tcCameraOffset);
+    this.rig.lookAt(midX(tc), midZ(tc) + settings.tcCameraOffset);
     buzz(8);
   }
 
@@ -661,7 +666,7 @@ export class Controller {
     }
     this.stopFollow();
     this.rig.stopGlide();
-    this.rig.lookAt(b.tx + b.size / 2, b.tz + b.size / 2 + settings.tcCameraOffset);
+    this.rig.lookAt(midX(b), midZ(b) + settings.tcCameraOffset);
     buzz(8);
   }
 
@@ -1570,8 +1575,13 @@ export class Controller {
     const s = BUILDING_TYPES[g.kind].size;
     g.tx = Math.round(x - s / 2);
     g.tz = Math.round(z - s / 2);
-    // Murar och portar snäpper inte: de ska hamna precis där man siktar (en port på muren).
-    if (settings.ghostSnap && !BUILDING_TYPES[g.kind].wall && !BUILDING_TYPES[g.kind].gate && !this.world.fits(g.kind, g.tx, g.tz)) {
+    if (BUILDING_TYPES[g.kind].gate) {
+      g.aimAt = { tx: g.tx, tz: g.tz };
+      this.fitGate();
+      return;
+    }
+    // Murar snäpper inte: de ska hamna precis där man siktar.
+    if (settings.ghostSnap && !BUILDING_TYPES[g.kind].wall && !this.world.fits(g.kind, g.tx, g.tz)) {
       const spot = this.snapSpot(g.kind, x, z);
       if (spot) {
         g.tx = spot.tx;
@@ -1579,6 +1589,27 @@ export class Controller {
       }
     }
     this.refreshGhost();
+  }
+
+  /** Porten täcker rutan man siktar på, vänd längs muren och skjuten längs den så att den får plats. */
+  private fitGate(): void {
+    const g = this.ghost;
+    if (!g?.aimAt) return;
+    const at = this.world.gateSpot(g.aimAt.tx, g.aimAt.tz, PLAYER, g.turned ?? null);
+    g.tx = at.tx;
+    g.tz = at.tz;
+    g.gateAxis = at.axis;
+    this.refreshGhost();
+  }
+
+  /** 🔄 Vrid: porten ett åttondels varv till (för en port på fri mark, innan muren finns). */
+  turnGate(): void {
+    const g = this.ghost;
+    if (!g?.gateAxis) return;
+    const turn: GateAxis[] = ['x', 'd2', 'z', 'd1'];
+    g.turned = turn[(turn.indexOf(g.gateAxis) + 1) % turn.length];
+    this.fitGate();
+    cue('open', CueRank.Menu);
   }
 
   /**
@@ -1629,10 +1660,10 @@ export class Controller {
     if (!g) return;
     g.affordable = canAfford(this.world.stock[PLAYER], BUILDING_TYPES[g.kind].cost);
     g.missingReq = this.world.buildingLock(PLAYER, g.kind);
-    g.valid = g.affordable && this.world.canPlace(g.kind, g.tx, g.tz);
+    g.valid = g.affordable && this.world.canPlace(g.kind, g.tx, g.tz, PLAYER, g.gateAxis);
     const size = BUILDING_TYPES[g.kind].size;
     g.unexplored = false;
-    for (let z = g.tz; z < g.tz + size; z++) for (let x = g.tx; x < g.tx + size; x++) if (!this.world.isExplored(PLAYER, x, z)) g.unexplored = true;
+    for (const t of tilesOf({ tx: g.tx, tz: g.tz, size, gateAxis: g.gateAxis })) if (!this.world.isExplored(PLAYER, t.x, t.z)) g.unexplored = true;
     if (!BUILDING_TYPES[g.kind].wall) return;
     // Mur: före första trycket bara rutan vid siktet, sedan hela raden från startrutan.
     const cost = BUILDING_TYPES[g.kind].cost;
@@ -1692,9 +1723,9 @@ export class Controller {
       else this.refreshGhost();
       return;
     }
-    this.issue({ type: 'place', unitIds: villagers, kind: g.kind, tx: g.tx, tz: g.tz, queue: g.placed > 0 || this.queueHeld });
-    const s = BUILDING_TYPES[g.kind].size;
-    this.ping(g.tx + s / 2, g.tz + s / 2, 0xffe08a);
+    this.issue({ type: 'place', unitIds: villagers, kind: g.kind, tx: g.tx, tz: g.tz, gateAxis: g.gateAxis, queue: g.placed > 0 || this.queueHeld });
+    const rect = { tx: g.tx, tz: g.tz, size: BUILDING_TYPES[g.kind].size, gateAxis: g.gateAxis };
+    this.ping(midX(rect), midZ(rect), 0xffe08a);
     g.placed++;
     // Med kö-knappen inne ligger spökbyggnaden kvar (flera byggen i rad, som shift i AoE2).
     if (!settings.ghostRepeat && !this.queueHeld) this.ghost = null;

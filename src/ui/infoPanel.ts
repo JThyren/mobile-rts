@@ -425,7 +425,7 @@ export class InfoPanel {
     if (kind === 'farm') facts += row(`${RESOURCES.food.icon} Mat per åker`, num(w.farmFood(Math.max(0, owner))));
     if (kind === 'monastery') facts += row(`${RELIC_ICON} Varje relik`, `+${num(w.relicTuning.goldPerSecond)} ${RESOURCES.gold.icon}/s`);
     if (kind === 'market') facts += row('Handel', 'köp och sälj resurser mot guld');
-    if (d.gate) facts += row('Port', 'släpper bara igenom dina enheter');
+    if (d.gate) facts += row('Port', '4 rutor lång, släpper bara igenom dina enheter');
     if (d.wall) facts += row('Mur', 'stänger vägen för alla enheter');
     facts += row('👁️ Synvidd', plusSum(buildingSight(kind, NO_TECHS), buildingSight(kind, w.techs[owner] ?? NO_TECHS)));
     const facts2 = section('Byggnaden', facts);

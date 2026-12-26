@@ -320,11 +320,11 @@ function labApply(sx: number, sy: number, tap: boolean): void {
     const z = from.z + ((at.z - from.z) * i) / steps;
     if (tool === 'trees') changed = paintTrees(s, x, z, lab.radius(), true) || changed;
     else if (tool === 'erase') changed = eraseAt(s, x, z, lab.radius()) || changed;
-    else if (tool === 'build' && BUILDING_TYPES[lab.buildKind].size === 1 && (BUILDING_TYPES[lab.buildKind].wall || BUILDING_TYPES[lab.buildKind].gate)) {
+    else if (tool === 'build' && BUILDING_TYPES[lab.buildKind].wall) {
       changed = placeBattleBuilding(s, lab.buildKind, Math.floor(x), Math.floor(z), lab.team) || changed;
     }
   }
-  if (tap && tool === 'build' && !BUILDING_TYPES[lab.buildKind].wall && !BUILDING_TYPES[lab.buildKind].gate) {
+  if (tap && tool === 'build' && !BUILDING_TYPES[lab.buildKind].wall) {
     const size = BUILDING_TYPES[lab.buildKind].size;
     changed = placeBattleBuilding(s, lab.buildKind, Math.floor(at.x - size / 2 + 0.5), Math.floor(at.z - size / 2 + 0.5), lab.team);
   }

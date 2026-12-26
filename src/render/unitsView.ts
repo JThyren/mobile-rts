@@ -1,12 +1,14 @@
 // Ritar enheter, byggnader, spökbyggnad, markeringsringar, hälsostaplar och order-markeringar.
 // Läser simuleringens tillstånd varje bildruta och interpolerar mellan tickar.
 
+import { midX, midZ, nearGate, tilesOf, type GateAxis } from '../sim/gates';
+import { gateLength, gateTurn } from './buildings/walls';
 import * as THREE from 'three';
-import { footprintHeight } from './footprint';
+import { footprintHeight, structureHeight } from './footprint';
 import { YARD } from './buildings/parts';
 import { UNIT_TYPES, BUILDING_TYPES, CARRY_CAPACITY, FARM_FOOD, isAnimal, techHas, towerLevel, type Age, type BuildingKind, type UnitKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
-import { TICK_SECONDS, type Building, type GateAxis, type Unit, type World } from '../sim/world';
+import { TICK_SECONDS, type Building, type Unit, type World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
 import { BuildingModel, FarmModel, MONASTERY_SPIRE, WIND, createBuilding, forgetOldAges, makeGhost, tintGhost, variants as buildingVariants } from './buildings';
 import { TEAM_COLORS } from './palette';
@@ -20,6 +22,8 @@ const PLAYER = 0;
 
 // --- Delade geometrier och material ---
 const GEO = {
+  /** En ruta under spökbyggnaden. */
+  plate: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
   relicGlow: new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2).translate(0, 0.02, 0),
   // Relik-indikator på klostrets klocktorn: gyllene vimpel, stång, klot och sken.
   relicFlagPole: new THREE.CylinderGeometry(0.025, 0.03, 0.65, 5).translate(0, 0.325, 0),
@@ -219,7 +223,7 @@ export class UnitsView {
   /** Byggnadens mitt (pilar och kulor mot en byggnad). */
   private structureCentre(id: number): { x: number; z: number } | undefined {
     const s = this.world.producerById(id);
-    return s && { x: s.tx + s.size / 2, z: s.tz + s.size / 2 };
+    return s && { x: midX(s), z: midZ(s) };
   }
 
   /** Höjden enheterna går på: marken, eller stadshusets gård (med en liten ramp i kanten). */
@@ -318,7 +322,7 @@ export class UnitsView {
     const size = this.world.map.size;
     const wallAt = new Map<number, number>();
     // Portar räknas som mur, så att murbitarna går ända fram till porten.
-    for (const b of this.world.buildings) if (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate) wallAt.set(b.tz * size + b.tx, b.owner);
+    for (const b of this.world.buildings) if (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate) for (const t of tilesOf(b)) wallAt.set(t.z * size + t.x, b.owner);
     const rebuildUntil = performance.now() + 8;
     const lagging = new Set<number>();
     for (const b of this.world.buildings) {
@@ -337,7 +341,7 @@ export class UnitsView {
         }
       }
       if (!o) {
-        o = createBuildingObj(this.world, b, mask, look, footprintHeight(this.world.map, b.tx, b.tz, b.size));
+        o = createBuildingObj(this.world, b, mask, look, structureHeight(this.world.map, b));
         this.buildings.set(b.id, o);
         this.root.add(o.root);
       }
@@ -364,7 +368,7 @@ export class UnitsView {
         }
       }
       const isSel = selectedBuildings.includes(b.id);
-      if (isSel && !o.sel) o.sel = createBuildingSelection(b.size);
+      if (isSel && !o.sel) o.sel = createBuildingSelection(b.size, b.gateAxis);
       if (o.sel) {
         if (isSel && !o.sel.parent) o.root.add(o.sel);
         if (!isSel && o.sel.parent) o.root.remove(o.sel);
@@ -476,7 +480,7 @@ export class UnitsView {
     this.tcSel.forEach((m, i) => {
       const tc = tcs[i];
       m.visible = !!tc;
-      if (tc) m.position.set(tc.tx + tc.size / 2, footprintHeight(this.world.map, tc.tx, tc.tz, tc.size) + 0.04, tc.tz + tc.size / 2);
+      if (tc) m.position.set(midX(tc), footprintHeight(this.world.map, tc.tx, tc.tz, tc.size) + 0.04, midZ(tc));
     });
 
     // --- Order-markeringar ---
@@ -554,7 +558,7 @@ export class UnitsView {
     const w = this.world;
     const size = w.map.size;
     const own = new Set(tiles.map((t) => t.tz * size + t.tx));
-    if (kind) for (const b of w.buildings) if (b.owner === PLAYER && (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate)) own.add(b.tz * size + b.tx);
+    if (kind) for (const b of w.buildings) if (b.owner === PLAYER && (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate)) for (const t of tilesOf(b)) own.add(t.z * size + t.x);
     this.wallGhosts.forEach((o, i) => {
       const t = tiles[i];
       o.g.visible = !!t;
@@ -575,10 +579,8 @@ export class UnitsView {
 
   /** Porten öppnas när egna enheter är nära (färdig och inte låst), annars stängs den. */
   private animateGate(b: Building, o: BuildingObj, m: BuildingModel, p: number, time: number): void {
-    const cx = b.tx + 0.5;
-    const cz = b.tz + 0.5;
     const near = p >= 1 && !b.locked && this.world.units.some(
-      (u) => u.owner === b.owner && u.garrisonedIn === null && !u.carcass && u.hp > 0 && Math.abs(u.x - cx) < 1.6 && Math.abs(u.z - cz) < 1.6,
+      (u) => u.owner === b.owner && u.garrisonedIn === null && !u.carcass && u.hp > 0 && nearGate(b, u),
     );
     const dt = Math.min(0.1, Math.max(0, time - (o.gateTime ?? time)));
     o.gateTime = time;
@@ -593,7 +595,7 @@ export class UnitsView {
   /** Byggnaden man håller på att placera: en genomskinlig modell, grön när den får stå där och annars röd. */
   private syncGhost(ghost: Ghost | null): void {
     const w = this.world;
-    const axis = ghost && BUILDING_TYPES[ghost.kind].gate ? gateAxisMask(w.gateAxisAt(ghost.tx, ghost.tz, PLAYER)) : 0;
+    const axis = gateAxisMask(ghost?.gateAxis);
     // Åkern böjs efter marken, så den byggs om när den flyttas till en ny ruta.
     const key = ghost ? [ghost.kind, w.age[PLAYER], axis, ...(ghost.kind === 'farm' ? [ghost.tx, ghost.tz] : [])].join() : '';
     if (key !== this.ghostKey) {
@@ -611,7 +613,13 @@ export class UnitsView {
         } else g.add(createBuilding(ghost.kind, PLAYER, w.age[PLAYER], axis).root);
         makeGhost(g);
         // Rutorna byggnaden täcker, som en platta.
-        const plate = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), MAT.ghostOk);
+        const rect = { tx: 0, tz: 0, size: s, gateAxis: ghost.gateAxis };
+        const plate = new THREE.Group();
+        for (const t of tilesOf(rect)) {
+          const q = new THREE.Mesh(GEO.plate, MAT.ghostOk);
+          q.position.set(t.x + 0.5 - midX(rect), 0, t.z + 0.5 - midZ(rect));
+          plate.add(q);
+        }
         plate.name = 'plate';
         plate.position.y = 0.03;
         g.add(plate);
@@ -620,10 +628,10 @@ export class UnitsView {
       }
     }
     if (!ghost || !this.ghostObj) return;
-    const s = BUILDING_TYPES[ghost.kind].size;
-    this.ghostObj.position.set(ghost.tx + s / 2, footprintHeight(w.map, ghost.tx, ghost.tz, s) + 0.02, ghost.tz + s / 2);
+    const rect = { tx: ghost.tx, tz: ghost.tz, size: BUILDING_TYPES[ghost.kind].size, gateAxis: ghost.gateAxis };
+    this.ghostObj.position.set(midX(rect), structureHeight(w.map, rect) + 0.02, midZ(rect));
     tintGhost(this.ghostObj, ghost.valid);
-    (this.ghostObj.getObjectByName('plate') as THREE.Mesh).material = ghost.valid ? MAT.ghostOk : MAT.ghostBad;
+    for (const q of this.ghostObj.getObjectByName('plate')!.children) (q as THREE.Mesh).material = ghost.valid ? MAT.ghostOk : MAT.ghostBad;
   }
 }
 
@@ -723,8 +731,8 @@ function buildingLook(world: World, b: Building): number {
 function createBuildingObj(world: World, b: Building, mask: number, look: number, baseY: number): BuildingObj {
   const root = new THREE.Group();
   const age = world.age[b.owner];
-  const cx = b.tx + b.size / 2;
-  const cz = b.tz + b.size / 2;
+  const cx = midX(b);
+  const cz = midZ(b);
   root.position.set(cx, baseY, cz);
   // Åkern följer marken i stället för att ligga som en platt platå på den högsta punkten.
   const farm = b.kind === 'farm' ? new FarmModel(b.size, b.owner, world.map, cx, cz, baseY) : null;
@@ -744,12 +752,12 @@ function createBuildingObj(world: World, b: Building, mask: number, look: number
 
 /** Byggstapelns höjd över byggnaden (även avbryt-krysset i UI:t utgår från den). */
 export function buildBarY(kind: BuildingKind): number {
-  return kind === 'castle' ? 3.4 : kind === 'tower' || kind === 'bombardTower' ? 2.7 : kind === 'farm' ? 0.9 : BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
+  return kind === 'castle' ? 3.4 : kind === 'tower' || kind === 'bombardTower' ? 2.7 : kind === 'farm' ? 0.9 : kind === 'gate' ? 2.6 : kind === 'palisadeGate' ? 2.1 : BUILDING_TYPES[kind].wall ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
 }
 
 /** Förloppsmätarens skala (bredd = 0.6 × skala). */
 export function buildBarScale(kind: BuildingKind): number {
-  return BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate ? 1 : Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
+  return BUILDING_TYPES[kind].gate ? 2 : BUILDING_TYPES[kind].wall ? 1 : Math.max(1.4, BUILDING_TYPES[kind].size * 0.9);
 }
 
 /**
@@ -776,8 +784,29 @@ function easeOut(t: number): number {
   return 1 - (1 - t) * (1 - t);
 }
 
+/** Ramen runt en markerad port: lika lång som den, vriden åt samma håll. */
+function createGateSelection(axis: GateAxis): THREE.Mesh {
+  const [a, b] = [gateLength(gateAxisMask(axis)) / 2 + 0.12, 0.55];
+  const w = 0.1;
+  const box = <T extends THREE.Path>(p: T, x: number, y: number): T => {
+    p.moveTo(-x, -y);
+    p.lineTo(x, -y);
+    p.lineTo(x, y);
+    p.lineTo(-x, y);
+    return p;
+  };
+  const shape = box(new THREE.Shape(), a + w, b + w);
+  shape.holes.push(box(new THREE.Path(), a, b));
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), MAT.ring);
+  m.rotation.y = gateTurn(gateAxisMask(axis));
+  m.position.y = 0.04;
+  m.renderOrder = 2;
+  return m;
+}
+
 /** Fyrkantig ram på marken runt en markerad byggnad (en ring med fyra hörn, vriden 45°). */
-function createBuildingSelection(size: number): THREE.Mesh {
+function createBuildingSelection(size: number, gateAxis?: GateAxis): THREE.Mesh {
+  if (gateAxis) return createGateSelection(gateAxis);
   const half = size / 2 + 0.12;
   const w = 0.1;
   const geo = new THREE.RingGeometry(half * Math.SQRT2, (half + w) * Math.SQRT2, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2);

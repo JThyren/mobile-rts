@@ -3,6 +3,7 @@
 //
 // Slumpen här får vara Math.random: den påverkar bara vad som hörs, aldrig matchen.
 
+import { midX, midZ, nearGate } from '../sim/gates';
 import * as THREE from 'three';
 import { settings, camViewWidth } from '../settings';
 import { BUILDING_TYPES, UNIT_TYPES, isAnimal, type UnitKind } from '../sim/defs';
@@ -365,8 +366,8 @@ export class Director {
   private watchBuildings(): void {
     const w = this.world;
     for (const b of w.buildings) {
-      const x = b.tx + b.size / 2;
-      const z = b.tz + b.size / 2;
+      const x = midX(b);
+      const z = midZ(b);
       const def = BUILDING_TYPES[b.kind];
       let t = this.buildings.get(b.id);
       if (!t) {
@@ -381,7 +382,7 @@ export class Director {
         if (heard && b.kind !== 'townCenter') this.at(def.wall || def.gate ? buildingSound(b.kind) : b.kind === 'farm' ? 'reseed' : 'built', x, z);
       }
       if (def.gate && t.done) {
-        const open = !b.locked && w.units.some((u) => u.owner === b.owner && u.garrisonedIn === null && !u.carcass && u.hp > 0 && Math.abs(u.x - x) < 1.6 && Math.abs(u.z - z) < 1.6);
+        const open = !b.locked && w.units.some((u) => u.owner === b.owner && u.garrisonedIn === null && !u.carcass && u.hp > 0 && nearGate(b, u));
         if (open !== t.open) {
           t.open = open;
           if (heard && !this.fresh) this.at(open ? 'gateOpen' : 'gateClose', x, z);
