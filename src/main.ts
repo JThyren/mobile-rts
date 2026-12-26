@@ -606,6 +606,7 @@ function frame(): void {
   tu.gather = settings.tempoGather;
   tu.damage = settings.tempoDamage;
   tu.build = settings.tempoBuild;
+  tu.crew = settings.buildCrew === 33 ? 1 / 3 : settings.buildCrew / 100;
   tu.train = settings.tempoTrain;
   world.autoReseed[0] = settings.farmAutoReseed;
   world.farmSpread[0] = settings.farmSpread;

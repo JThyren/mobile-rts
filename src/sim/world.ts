@@ -332,6 +332,8 @@ export interface Building {
   progress: number;
   /** Någon står på platsen: bygget väntar tills de har gått undan. */
   clearing?: boolean;
+  /** När någon senast byggde här (simuleringens tid): den första varje tick bygger i full takt, resten hjälper till. */
+  workedAt?: number;
   /** Mat kvar (bara åkrar). */
   food?: number;
   /** Mat i åkern när den såddes (bogträ och tung plog ger mer). */
@@ -403,9 +405,11 @@ export interface Tuning {
   build: number;
   /** Tränings- och forskningstakt. */
   train: number;
+  /** Så mycket en extra byggare ger jämfört med den första (AoE2: 1/3, alltså tiden 3t/(n+2) för n byggare). */
+  crew: number;
 }
 
-export const DEFAULT_TUNING: Tuning = { move: 1, gather: 1, damage: 1, build: 1, train: 1 };
+export const DEFAULT_TUNING: Tuning = { move: 1, gather: 1, damage: 1, build: 1, train: 1, crew: 1 / 3 };
 
 const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
@@ -2088,7 +2092,10 @@ export class World {
           if (b.clearing) break; // någon står i vägen: vänta
           u.isBuilding = true;
           u.facing = Math.atan2(b.tx + b.size / 2 - u.x, b.tz + b.size / 2 - u.z);
-          b.progress = Math.min(1, b.progress + (dt * this.tuning.build * this.buildMult(u.owner)) / BUILDING_TYPES[b.kind].buildTime);
+          // Som i AoE2: varje byggare utöver den första ger bara en tredjedel så mycket.
+          const crew = b.workedAt === this.time ? this.tuning.crew : 1;
+          b.workedAt = this.time;
+          b.progress = Math.min(1, b.progress + (dt * this.tuning.build * this.buildMult(u.owner) * crew) / BUILDING_TYPES[b.kind].buildTime);
         } else {
           this.followPath(u, dt);
           if (u.path.length === 0) {

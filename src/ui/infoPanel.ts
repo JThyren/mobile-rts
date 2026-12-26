@@ -446,7 +446,7 @@ export class InfoPanel {
     }).join(''));
     body += facts2;
     const needs = [d.age ? ageName(d.age) : '', d.requires ? BUILDING_TYPES[d.requires].name : '', d.requiresTech ? `uppgraderingen ${TECHS[d.requiresTech].name.toLowerCase()}` : ''].filter(Boolean).join(' och ');
-    body += section('Bygga', row(costText(d.cost) + (d.wall ? ' per ruta' : ''), `${num(d.buildTime / w.tuning.build, 0)} s med en villager`) + (needs ? row('Kräver', needs) : ''));
+    body += section('Bygga', row(costText(d.cost) + (d.wall ? ' per ruta' : ''), `${num(d.buildTime / w.tuning.build, 0)} s med en villager`) + row('Fler byggare', [2, 3, 5].map((n) => `${n}: ${num(d.buildTime / w.tuning.build / (1 + (n - 1) * w.tuning.crew), 0)} s`).join(' · ')) + (needs ? row('Kräver', needs) : ''));
     return this.frame(owner, `${d.icon} ${name}`, '', body);
   }
 }

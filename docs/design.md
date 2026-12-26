@@ -186,6 +186,18 @@ Kontrollgrupperna låg först under klockan till höger, där ägaren har tummen
 - **Återuppta ofärdiga åkrar och byggen:** med villagers markerade går en egen åker eller ett ofärdigt bygge direkt på markrutan före högre tak framför (t.ex. stadshus eller kvarn), och tryck på ett ofärdigt bygge (inkl. ofärdig åker) har samma snäva enhetsradie (12 px) som andra byggnader så att närstående villagers inte stjäl trycket.
 - Idéer: föreslagna avlämningsplatser vid avlägsna fyndigheter; rader av byggnader (murar/åkrar) senare.
 
+### Flera byggare (byggt – ägarens önskan, som i AoE2)
+- **Första villagern bygger i full takt, varje extra ger en tredjedel till.** Med *n* byggare blir tiden **3t ÷ (n + 2)**, där t är tiden för en villager. Källa: Fandoms wiki, *Villager (Age of Empires II)*. Förr var det helt rakt (dubbelt så många = dubbelt så fort).
+
+| Byggare | 1 | 2 | 3 | 4 | 5 | 7 | 10 |
+|---|---|---|---|---|---|---|---|
+| Takt | 1× | 1,33× | 1,67× | 2× | 2,33× | 3× | 4× |
+| Andel av tiden | 100 % | 75 % | 60 % | 50 % | 43 % | 33 % | 25 % |
+
+- Det lönar sig alltså att dela upp byggarna på flera byggen, om inte en viss byggnad måste bli klar snabbt (borg, stadshus). Gäller alla byggnader, murar, åkrar och datorspelaren.
+- **Reparation** har sin egen regel (också från AoE2): varje extra villager ger hälften så mycket som den första.
+- Infobladet för en byggnad visar tiden för 1, 2, 3 och 5 byggare. ⚙ Tempo → *Varje extra byggare ger* (33 %).
+
 ### Enheter på byggplatsen (byggt – ägarens önskan, som i AoE2)
 Förr flyttades de som stod på platsen direkt ut när en byggnad placerades. Nu:
 - **Egna enheter och alla djur går själva därifrån** till närmaste fria ruta runt bygget och sprider ut sig. Deras order ligger kvar och återupptas när de är ute. Står byggaren själv på platsen går den ut och börjar sedan bygga.
@@ -422,7 +434,7 @@ Bärbuskarna tar slut, så åkrar är den hållbara maten.
 | Gånghastighet | 0,6× | svärdsman 2,4 → 1,44 rutor/s |
 | Insamlingstakt | 0,55× | trä per villager 0,52 → 0,28/s (gången inräknad) |
 | Skada i strid | 0,5× | svärdsman mot spjutbärare 9,7 → 19 s, spjutbärare mot spejare 3,4 → 8 s; kontringarna oförändrade |
-| Byggtakt | 0,4× | hus 8 → 20 s |
+| Byggtakt | 0,4× | hus 8 → 20 s (en villager; flera: se *Flera byggare*) |
 | Tränings- och forskningstakt | 0,75× | villager 12 → 16 s |
 
 Målet om 10–15 minuters matcher får stämmas av när epokerna finns.

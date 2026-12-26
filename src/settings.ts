@@ -204,6 +204,7 @@ export const SETTINGS = [
   { key: 'meleeStrikeDelay', section: 'Tempo', label: 'Närstrid: slagets längd', type: 'range', min: 0, max: 0.6, step: 0.05, default: 0.2, unit: 's', help: 'Tid från att ett närstridsslag börjar tills skadan landar. Slaget fullföljs alltid: skadan landar även om målet hunnit gå ur räckhåll. 0 = skadan direkt.' },
   { key: 'meleeStick', section: 'Tempo', label: 'Närstrid: följ målet mellan slagen', type: 'toggle', default: true, help: 'Mellan slagen går närstridsenheten efter ett mål som rör sig i stället för att stå still, så att den hinner slå igen.' },
   { key: 'tempoBuild', section: 'Tempo', label: 'Byggtakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.4, unit: '×', help: '0,4 = ett hus tar 20 s för en villager (i stället för 8 s).' },
+  { key: 'buildCrew', section: 'Tempo', label: 'Varje extra byggare ger', type: 'range', min: 0, max: 100, step: 1, default: 33, unit: '%', help: 'Jämfört med den första byggaren. 33 % som i AoE2: två bygger 1,33 gånger så fort, fyra dubbelt så fort. 100 % = dubbelt så många bygger dubbelt så fort.' },
   { key: 'tempoTrain', section: 'Tempo', label: 'Tränings- och forskningstakt', type: 'range', min: 0.2, max: 1.5, step: 0.05, default: 0.75, unit: '×', help: '0,75 = en villager tar 16 s.' },
 
   // --- Rivning och belägring ---
