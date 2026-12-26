@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import type { GameMap } from '../sim/testMap';
+import { settings } from '../settings';
 import type { Age } from '../sim/defs';
 import { createBuilding, type BuildingModel } from './buildings';
 import { footprintHeight } from './footprint';
@@ -21,6 +22,8 @@ export interface TownCenterLook {
   size: number;
   owner: number;
   age: Age;
+  hp: number;
+  maxHp: number;
 }
 
 export interface WorldView {
@@ -30,6 +33,7 @@ export interface WorldView {
   updateNodes(state: NatureState): void;
   /** Stadshusen spelaren känner till, med epoken de hade när de senast syntes (de byter utseende när ägaren avancerar). */
   updateTownCenters(known: readonly TownCenterLook[]): void;
+  townCenterModel(id: number): BuildingModel | undefined;
   /** Stadshusens tak tonas ned till opacity när någon av enheterna står under dem. */
   updateRoofs(units: readonly { x: number; z: number }[], opacity: number, dt: number): void;
   dispose(): void;
@@ -71,15 +75,18 @@ export function buildWorld(map: GameMap): WorldView {
       tcs.splice(i, 1);
     }
     for (const k of known) {
-      const t = tcs.find((x) => x.tc.id === k.id);
-      const look = { id: k.id, tx: k.tx, tz: k.tz, size: k.size, owner: k.owner, age: k.age };
-      if (!t) tcs.push({ tc: look, g: placeTc(look), under: [0, 0] });
+      let t = tcs.find((x) => x.tc.id === k.id);
+      const look = { id: k.id, tx: k.tx, tz: k.tz, size: k.size, owner: k.owner, age: k.age, hp: k.hp, maxHp: k.maxHp };
+      if (!t) tcs.push((t = { tc: look, g: placeTc(look), under: [0, 0] }));
       else if (t.tc.age !== k.age || t.tc.owner !== k.owner) {
         root.remove(t.g.root);
         t.g.dispose();
         t.tc = look;
         t.g = placeTc(look);
       }
+      // Hålen följer hälsan (i dimman: den hälsa man såg senast).
+      t.g.setProgress(1);
+      t.g.setDamage(1 - k.hp / k.maxHp, -k.id * 31, settings.structureHoles);
     }
   };
 
@@ -102,6 +109,7 @@ export function buildWorld(map: GameMap): WorldView {
     grid,
     updateNodes: (state) => nature.sync(state),
     updateTownCenters,
+    townCenterModel: (id) => tcs.find((t) => t.tc.id === id)?.g,
     updateRoofs,
     dispose() {
       nature.dispose();

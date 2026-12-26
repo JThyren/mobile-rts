@@ -10,9 +10,11 @@ import { LOOKS, P, ladder, teamOf, type Look, type Team } from './parts';
 import { drawTownCenter } from './townCenter';
 import { drawWallSite, drawWalls, gateTurn } from './walls';
 import { Mason, WIND, windy, type Built, type V3 } from './mason';
+import { Wreck, spotsOf, type Wound } from './wreck';
 
 export { FarmModel } from './farm';
 export { MONASTERY_SPIRE } from './economy';
+export { wreckPrimers, type Wound } from './wreck';
 export { WIND };
 
 export type Role = 'spin' | 'door' | 'lock' | 'roof';
@@ -45,6 +47,7 @@ export interface Draft {
 }
 
 interface Blueprint {
+  kind: BuildingKind;
   main: Built;
   parts: { built: Built; at: V3; role: Role; side: number }[];
   extras: Extra[];
@@ -69,6 +72,7 @@ function blueprint(kind: BuildingKind, owner: number, age: Age, mask: number, va
   const main = d.k.build();
   const type = BUILDING_TYPES[kind];
   b = {
+    kind,
     main,
     parts: d.parts.map((p) => ({ built: p.k.build(), at: p.at, role: p.role, side: p.side ?? 0 })),
     extras: d.extras,
@@ -154,10 +158,11 @@ export class BuildingModel {
   readonly top: number;
   private main: THREE.Mesh;
   /** Tak man kan gå under. */
-  private roofs: { mesh: THREE.Mesh; built: Built; ghost: THREE.MeshLambertMaterial | null; shown: number }[] = [];
+  private roofs: { mesh: THREE.Mesh; built: Built; ghost: THREE.Material[] | null; shown: number }[] = [];
   private late: THREE.Object3D[] = [];
   private scaffold: THREE.Mesh | null = null;
   private shown = -1;
+  private wreck: Wreck | null = null;
 
   constructor(private plan: Blueprint) {
     this.top = plan.top;
@@ -220,6 +225,61 @@ export class BuildingModel {
     this.shown = p;
   }
 
+  /**
+   * Skadan 0..1 på en färdig byggnad: hål, sot och bråte (se wreck.ts). seed = egna hål för varje byggnad.
+   * holes = false visar byggnaden hel men vet ändå var det brinner.
+   */
+  setDamage(hurt: number, seed: number, holes: boolean): void {
+    if (this.shown < 1 || (hurt <= 0.1 && !this.wreck)) return;
+    if (hurt <= 0.1) {
+      this.wreck!.dispose();
+      this.wreck = null;
+      this.repaint();
+      return;
+    }
+    if (!this.wreck) {
+      const { kind } = this.plan;
+      const type = BUILDING_TYPES[kind];
+      const parts = this.pieces();
+      this.wreck = new Wreck(this.root, parts, BUILDING_MATERIAL, type.size, !!type.wall, seed, spotsOf(parts.map((p) => p.built), this.top));
+    }
+    this.wreck.set(hurt, holes);
+    this.repaint();
+  }
+
+  /** Hålen (även de som inte har öppnat sig än, med radien 0), i modellens koordinater. */
+  get wounds(): readonly Wound[] {
+    return this.wreck?.wounds ?? [];
+  }
+
+  /** Hur mycket det glöder i hålen (0 = har slocknat). */
+  glow(v: number): void {
+    this.wreck?.glow(v);
+  }
+
+  /** Taken får rätt material igen efter att skadan har ändrats. */
+  private repaint(): void {
+    for (const r of this.roofs) {
+      if (!r.ghost || r.shown >= 1) continue;
+      r.ghost[0].dispose();
+      r.ghost = null;
+      this.paintRoof(r);
+    }
+  }
+
+  private paintRoof(r: BuildingModel['roofs'][number]): void {
+    const cut = !!this.wreck && r.mesh.geometry !== r.built.geometry;
+    if (r.shown >= 1) {
+      r.mesh.material = cut ? this.wreck!.materials : BUILDING_MATERIAL;
+      return;
+    }
+    r.ghost ??= cut
+      ? this.wreck!.ghost()
+      : [windy(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, shadowSide: THREE.DoubleSide }))];
+    r.ghost[0].opacity = r.shown;
+    r.mesh.material = cut ? r.ghost : r.ghost[0];
+  }
+
   /** Stommen och taken: allt som byggs bit för bit. */
   private pieces(): { mesh: THREE.Mesh; built: Built }[] {
     return [{ mesh: this.main, built: this.plan.main }, ...this.roofs];
@@ -231,20 +291,15 @@ export class BuildingModel {
       const want = opacity[i] ?? 1;
       if (r.shown === want) return;
       r.shown = r.shown < want ? Math.min(want, r.shown + step) : Math.max(want, r.shown - step);
-      if (r.shown >= 1) {
-        r.mesh.material = BUILDING_MATERIAL;
-        return;
-      }
-      r.ghost ??= windy(new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, shadowSide: THREE.DoubleSide }));
-      r.ghost.opacity = r.shown;
-      r.mesh.material = r.ghost;
+      this.paintRoof(r);
     });
   }
 
   /** Släpper de egna näten från bygget (ritningen delas och ligger kvar). */
   dispose(): void {
+    this.wreck?.dispose();
     for (const { mesh, built } of this.pieces()) if (mesh.geometry !== built.geometry) release(mesh.geometry);
-    for (const r of this.roofs) r.ghost?.dispose();
+    for (const r of this.roofs) r.ghost?.[0].dispose();
     if (this.scaffold) release(this.scaffold.geometry);
   }
 }

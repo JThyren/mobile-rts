@@ -3,6 +3,7 @@
 
 import { midX, midZ, nearGate, tilesOf, type GateAxis } from '../sim/gates';
 import { gateLength, gateTurn } from './buildings/walls';
+import { settings } from '../settings';
 import * as THREE from 'three';
 import { footprintHeight, structureHeight } from './footprint';
 import { YARD } from './buildings/parts';
@@ -18,7 +19,6 @@ import { relicGeometry } from './nature/relic';
 import { FIGURE_MATERIAL, type Figure, type Job } from './figures/figure';
 import { HOT_MATERIAL, MISSILES } from './figures/missiles';
 import { stoneHeight } from './stonePath';
-import { settings } from '../settings';
 
 /** Spelaren vid den här skärmen (samma som controllerns PLAYER). */
 const PLAYER = 0;
@@ -360,6 +360,8 @@ export class UnitsView {
       if (o.model) {
         // Under bygge läggs bitarna en i taget, med ställning runt om.
         o.model.setProgress(p);
+        // Hålen följer hälsan (i dimman: den hälsa man såg senast).
+        o.model.setDamage(p < 1 ? 0 : 1 - b.hp / b.maxHp, b.id + 1, settings.structureHoles);
         if (o.model.doors.length) this.animateGate(b, o, o.model, p, time);
         if (p >= 1 && b.inSight) for (const sp of o.model.spinners) sp.rotation.z = time * 0.9;
       }
@@ -585,6 +587,11 @@ export class UnitsView {
       o.g.add(m);
       (o.g.children[0] as THREE.Mesh).material = t.ok ? MAT.ghostOk : MAT.ghostBad;
     });
+  }
+
+  /** Byggnadens modell (elden slår ut ur dess hål). */
+  modelOf(id: number): BuildingModel | undefined {
+    return this.buildings.get(id)?.model ?? undefined;
   }
 
   /** Porten öppnas när egna enheter är nära (färdig och inte låst), annars stängs den. */

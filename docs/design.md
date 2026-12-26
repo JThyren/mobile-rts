@@ -351,7 +351,13 @@ Alla byggnader och stadshus har hälsa och rustning som i AoE2 DE, per epok (`DU
 - **Riv:** markera soldater och tryck på fiendens byggnad (korshåret: sikta, *Riv*). Infanteri har lite bonus mot byggnader, pilar gör nästan ingenting, belägringsvapen mycket. När byggnaden är borta fortsätter gruppen på nästa inom 8 rutor.
 - **Anfall-gå river också** det som ligger på vägen när inga fiender finns i närheten, och slår hål i en mur som stänger vägen (inställning). Hållningen gäller: *Stå kvar* river bara det som nås utan att flytta sig och går annars vidare.
 - **Laga:** markera villagers och tryck på en skadad egen byggnad. 12,5 hälsa/s för den första, hälften så mycket för varje till. En hel lagning kostar hälften av byggnadens pris; stadshuset kostar bara trä (550 från noll).
-- **Syns:** hälsostapel på skadade byggnader, rök och sedan eld när de är illa däran, dammoln och en rasruin när de faller. Notiser när något eget anfalls, förstörs eller omvänds.
+- **Skadan syns på själva byggnaden** (ägarens önskan):
+  - **Hål** i tak och väggar från ungefär 80 % hälsa: pannor och stenar lossnar, och innanför syns ett förkolnat mörker med avbrutna bjälkar. Fler hål öppnar sig och de växer ju mindre hälsa som är kvar (2 på en mur, 4 på ett hus, 8 på borgen). Stenar och damm rasar när ett hål slås upp, sot sprider sig uppåt och bråte ligger vid foten. Hålen ligger alltid på samma ställen på samma byggnad, bara där kameran ser dem, och försvinner när byggnaden lagas.
+  - **Rök** ur hålen under 75 % hälsa. **Eld** under 50 %: lågor, gnistor och sken slår ut ur ett hål i taget tills hela byggnaden brinner.
+  - I dimman ser byggnaden lika trasig ut som man såg den senast, utan eld.
+  - Inställningar under ⚙ *Rivning och belägring*: *Rök och eld*, *Eldens storlek*, *Hål i skadade byggnader*. Brinner det på många ställen i bild ritas varje brand enklare.
+  - Tekniskt: `src/render/buildings/wreck.ts` (hålen: lösa bitar tas bort ur nätet, stora ytor klipps i shadern) och `src/render/structureFx.ts` (eld, rök, ras). Rent utseende: simuleringen påverkas inte.
+- **Syns också:** hälsostapel på skadade byggnader, dammoln och en pyrande rasruin när de faller. Notiser när något eget anfalls, förstörs eller omvänds.
 - **Det som finns inne** släpps ut, köns kostnader betalas tillbaka och klostrets reliker hamnar på marken.
 - Faller sista stadshuset fortsätter matchen. **Någon vinstskärm finns inte än.**
 - Samtidigt rättat: tryck långt från basen kunde träffa det egna stadshuset, eftersom byggnader bakom kameran räknades med.

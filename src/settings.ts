@@ -220,6 +220,8 @@ export const SETTINGS = [
   { key: 'cannonTowerRange', section: 'Rivning och belägring', label: 'Kanontorn: räckvidd', type: 'range', min: 4, max: 14, step: 0.5, default: 8, unit: 'rutor' },
   { key: 'cannonTowerReload', section: 'Rivning och belägring', label: 'Kanontorn: tid mellan skotten', type: 'range', min: 1, max: 10, step: 0.5, default: 6, unit: 's' },
   { key: 'structureFire', section: 'Rivning och belägring', label: 'Rök och eld på skadade byggnader', type: 'toggle', default: true },
+  { key: 'fireSize', section: 'Rivning och belägring', label: 'Eldens storlek', type: 'range', min: 0.5, max: 2, step: 0.1, default: 1, unit: '×', help: 'Lågor, gnistor och rök på skadade byggnader.' },
+  { key: 'structureHoles', section: 'Rivning och belägring', label: 'Hål i skadade byggnader', type: 'toggle', default: true, help: 'Pannor och stenar lossnar, väggar och tak får hål med förkolnade bjälkar, sot och bråte. Fler och större hål ju mindre hälsa som är kvar.' },
 
   // --- Munkar ---
   { key: 'monkConvertRange', section: 'Munkar', label: 'Omvändning: räckvidd', type: 'range', min: 3, max: 15, step: 0.5, default: 9, unit: 'rutor', help: 'AoE2 DE: 9. Boktryck ger 3 till.' },

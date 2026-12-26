@@ -123,6 +123,7 @@ scene.add(waypoints.root);
 const fog = new FogOfWar(world);
 unitsView.sees = (x, z) => fog.sees(x, z);
 structureFx.sees = unitsView.sees;
+structureFx.modelOf = (id) => (id < 0 ? worldView.townCenterModel(id) : unitsView.modelOf(id));
 // Ljuden räknas fram vid sidan av när spelet har kommit igång.
 window.setTimeout(() => audio.load(), 300);
 // Alla knappar tickar till. Ger knappen en order eller öppnar något hörs det ljudet i stället.
