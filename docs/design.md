@@ -619,12 +619,12 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Kvar:** **murbräcka** och **belägringstorn** (murbräckan slår bara byggnader, tornet för trupper över murar). Byggnader kan nu rivas, så de har något att göra. Imperietidens steg kommer med imperietiden.
 
 ### Borgen (byggt – ägarens önskan, inspirerad av AoE2 DE)
-- **Borg** 🏰 i militärmenyn: borgtiden, **650 sten**, 4×4 rutor, byggtid 67 s (en tredjedel av AoE2:s 200 s), synvidd 11. Flera villagers bygger fortare.
+- **Borg** 🏰 i militärmenyn: borgtiden, **650 sten**, **6×6 rutor** (AoE2 har 4×4; ägarens önskan: en ruta större åt varje håll och 50 % högre, så att den känns massig), byggtid 67 s (en tredjedel av AoE2:s 200 s), synvidd 11. Flera villagers bygger fortare.
 - **Pilar** (AoE2 DE: 11 skada, räckvidd 8, var 2 s): **5 pilar tom**, plus en per villager inne, högst 21. Smedjans piluppgraderingar gäller (+1 skada, +1 räckvidd, +1 synvidd per steg). Ingen minsta räckvidd, som torn och stadshus. Till skillnad från dem **delas salvan**: så många pilar som dödar den närmaste fienden, resten på nästa. Alla värden är inställningar (⚙ Stadshus → *Borg*).
 - **Skydd för 20** villagers (samma Skydd/Släpp ut/Tillbaka till arbete som stadshus och torn). **+20 befolkning** (⚙ Match → *Befolkning per borg*).
 - **Räknas ensam som de två byggnader** som krävs för imperietiden (som i AoE2).
 - **📯 Värnplikt** (AoE2:s Conscription, imperietiden): 150 mat · 150 guld, 30 s. Kasern, skyttebana och stall tränar 33 % fortare.
-- **Modell:** ringmur med tinnar och gångbana, fyra runda hörntorn med bred fot, porthus med fällgaller och en hög kärna med banér och tak i lagfärg. Imperietiden: ljusare sten och koniska tak med guldknopp på hörntornen, i samma storlek.
+- **Modell:** ringmur med tinnar och gångbana, fyra runda hörntorn med bred fot, porthus med fällgaller och en hög kärna med banér och tak i lagfärg. Imperietiden: ljusare sten och koniska tak med guldknopp på hörntornen, i samma storlek. 6,7 rutor hög med fanan. Murar, torn och kärna är cirka 1,5 gånger så stora som i den första modellen, men stenar och tinnar bara 1,2 gånger, så att den ser tung ut och inte förstorad (`CASTLE_SCALE`). Cirka 24 000 trianglar.
 - Finns i stridslabbet. Får ett genvägskort. AI:n (normal och svår) sparar sten och bygger en borg i borgtiden från 36 villagers, och undviker att välja mål inom skotthåll för fiendens borg.
 - Uppmätt: en tom borg mot 10 svärdsmän dödar alla på ca 18 s, 10 bågskyttar ca 10 s, 10 pansarryttare ca 45 s.
 - **Hälsa 4800, rustning 8/11.** Motmedlen är blida, sprängare och katapulter; soldater biter knappt.
@@ -744,7 +744,7 @@ Pipeline:
   - *Mått:* dörrar, fönster och redskap är anpassade till enheternas storlek. Tak och södra fasaden får mest detalj, för det är de som syns i kameran.
   - *Liv:* fanor och vete vajar, kvarnen snurrar, portar öppnas.
   - *Spöket* är den riktiga modellen, genomskinlig i grönt eller rött.
-  - *Prestanda:* varje byggnad är ett enda nät (portar, kvarn och stall har några delar till) som delas mellan lika byggnader. En by med 27 byggnader gick från 1 325 till 137 ritanrop per bild; trianglarna ökade från 508 000 till 824 000. Vid epokbyte byts byggnaderna under några bildrutor så att det inte hackar. Trianglar: hus cirka 5 000, militära byggnader 5 000–10 000, stadshus 13 000–21 000, borg 17 000. Inte uppmätt på iPhone.
+  - *Prestanda:* varje byggnad är ett enda nät (portar, kvarn och stall har några delar till) som delas mellan lika byggnader. En by med 27 byggnader gick från 1 325 till 137 ritanrop per bild; trianglarna ökade från 508 000 till 824 000. Vid epokbyte byts byggnaderna under några bildrutor så att det inte hackar. Trianglar: hus cirka 5 000, militära byggnader 5 000–10 000, stadshus 13 000–21 000, borg 24 000. Inte uppmätt på iPhone.
 - **Träd, bärbuskar, guld och sten är detaljerade på samma sätt** (ägarens önskan). Koden ligger i `src/render/nature/`.
   - *Träd:* ek, gran och björk i flera varianter, var och en med egen storlek och ton. Granskog och lövskog ligger i olika delar av kartan, med inslag av de andra trädslagen, så att skogarna går att känna igen. Kronorna är lager av enskilda blad (granen: grenar i våningar) och svajar lite i vinden.
   - *Guld:* brunt berg med breda guldådror och klimpar. *Sten:* ljusgrå kantiga block med flak ovanpå. Blocken försvinner ett efter ett när man bryter (fem steg), i stället för att hela högen krymper.

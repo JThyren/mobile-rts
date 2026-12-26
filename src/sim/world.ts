@@ -4051,7 +4051,7 @@ export class World {
       const ux = (best.x - cx) / d;
       const uz = (best.z - cz) / d;
       const spacing = Math.min(0.32, (house.size * 0.6) / Math.max(1, n));
-      const fromY = isTc ? 2.4 : sh.kind === 'castle' ? 3.1 : 2.7;
+      const fromY = isTc ? 2.4 : sh.kind === 'castle' ? 4.6 : 2.7;
       for (let i = 0; i < n; i++) {
         // Pilarna utgår från byggnadens mitt/tak och sprids ut längs bredden mot målet.
         const side = (i - (n - 1) / 2) * spacing;

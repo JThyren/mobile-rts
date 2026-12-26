@@ -574,26 +574,32 @@ function cannonTower({ k, t, look: at, scaffolds }: Draft): void {
 }
 
 /**
- * Borg (4×4): ringmur med gångbana och tinnar, fyra runda hörntorn, porthus med fällgaller och vindbrygga mot
+ * Borg (6×6, ägarens önskan: massigare än AoE2:s 4×4): ringmur med gångbana och tinnar, fyra runda hörntorn, porthus med fällgaller och vindbrygga mot
  * kameran, och ett högt kärntorn med hörntureller, fanor och tak i lagfärg. Imperietiden: ljus sten, spetsiga
- * tak på hörntornen och guld.
+ * tak på hörntornen och guld. Ritas på 5×5 och förstoras, så att stenar och tinnar bara blir lite större än på
+ * andra byggnader medan murar och torn blir mycket större.
  */
-function castle({ k, t, look: at, variant, scaffolds }: Draft): void {
+const CASTLE_SCALE = 1.2;
+function castle(d: Draft): void {
+  d.k.at(0, 0, 0, 0, () => castleParts(d), CASTLE_SCALE);
+}
+
+function castleParts({ k, t, look: at, variant, scaffolds }: Draft): void {
   const look = B.LOOKS[Math.max(2, at.a)];
   const imp = look.a === 3;
-  const y = YARD + 0.03;
-  B.yard(k, 3.94, 3.94, true, blend(P.earth, P.field, 0.4));
-  const R = 1.4;
-  const T = 0.36;
-  const wh = 1.22;
-  const len = 2 * (R - 0.3);
+  const y = YARD;
+  B.yard(k, 4.94, 4.94, true, blend(P.earth, P.field, 0.4));
+  const R = 1.76;
+  const T = 0.48;
+  const wh = 1.54;
+  const len = 2 * (R - 0.4);
   // --- Ringmuren: utsida, insida, gångbana och tinnar ---
   for (const [ry, ox, oz] of [[0, 0, 1], [Math.PI / 2, 1, 0], [Math.PI, 0, -1], [-Math.PI / 2, -1, 0]]) {
     k.at(ox * R, y, oz * R, ry, () => {
-      k.box(0, -0.6, 0, len, 0.76, T + 0.12, k.tint(look.quoin, 0.04), { taper: 0.985 });
+      k.box(0, -0.6, 0, len, 0.82, T + 0.18, k.tint(look.quoin, 0.04), { taper: 0.97 });
       k.at(-len / 2, 0, T / 2, 0, () => {
         B.stoneWall(k, len, wh, look.stone, [], { row: 0.155 });
-        if (ry !== 0) for (const v of [0.3, 0.7]) B.slit(k, len * v, 0.55, 0.3, 0.02, 0.05, look.quoin);
+        if (ry !== 0) for (const v of [0.3, 0.7]) B.slit(k, len * v, 0.72, 0.34, 0.02, 0.05, look.quoin);
       });
       if (ry !== 0) k.at(len / 2, 0, -T / 2, Math.PI, () => B.stoneWall(k, len, wh, look.stone, [], { row: 0.24, len: 0.36 }));
       k.box(0, wh, 0.03, len, 0.05, T + 0.1, k.tint(look.quoin, 0.04), { bottom: true, top: mul(P.pave, 0.92) });
@@ -602,80 +608,82 @@ function castle({ k, t, look: at, variant, scaffolds }: Draft): void {
     });
   }
   // --- Hörntornen ---
-  const th = 1.66;
+  const th = 2.1;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const [x, z] = [sx * 1.43, sz * 1.43];
+    const [x, z] = [sx * 1.79, sz * 1.79];
     k.at(x, y, z, 0, () => {
-      k.lathe([[0.5, -0.8], [0.47, 0.02], [0.43, 0.14]], 14, k.tint(look.quoin, 0.04));
-      B.roundWall(k, 0.41, 0.385, th, look.stone, { row: 0.155, len: 0.23 });
-      k.lathe([[0.385, th - 0.12], [0.455, th - 0.02], [0.455, th + 0.12], [0.455, th + 0.12]], 14, k.tint(look.quoin, 0.04), { cap: mul(P.pave, 0.9) });
-      const n = 8;
-      for (let i = 0; i < n; i++) { const an = ((i + 0.5) / n) * 6.2832; B.merlon(k, Math.sin(an) * 0.4, th + 0.12, Math.cos(an) * 0.4, 0.17, 0.15, 0.1, look.stone, look.quoin, an); }
-      for (const an of [Math.atan2(sx, sz), Math.atan2(sx, sz) + 0.9]) k.at(Math.sin(an) * 0.395, 0, Math.cos(an) * 0.395, an, () => B.slit(k, 0, 0.7, 0.3, 0.01, 0.05, look.quoin));
+      k.lathe([[0.68, -0.8], [0.65, 0.02], [0.555, 0.26]], 16, k.tint(look.quoin, 0.04));
+      B.roundWall(k, 0.54, 0.5, th, look.stone, { row: 0.155, len: 0.23 });
+      k.lathe([[0.5, th - 0.14], [0.585, th - 0.02], [0.585, th + 0.12], [0.585, th + 0.12]], 16, k.tint(look.quoin, 0.04), { cap: mul(P.pave, 0.9) });
+      const n = 10;
+      for (let i = 0; i < n; i++) { const an = ((i + 0.5) / n) * 6.2832; B.merlon(k, Math.sin(an) * 0.525, th + 0.12, Math.cos(an) * 0.525, 0.18, 0.16, 0.11, look.stone, look.quoin, an); }
+      for (const an of [Math.atan2(sx, sz), Math.atan2(sx, sz) + 0.9]) k.at(Math.sin(an) * 0.518, 0, Math.cos(an) * 0.518, an, () => { B.slit(k, 0, 0.62, 0.3, 0.01, 0.05, look.quoin); B.slit(k, 0, 1.36, 0.3, 0, 0.05, look.quoin); });
       if (imp) {
-        k.at(0, th + 0.1, 0, 0, () => k.lathe([[0.3, 0], [0.3, 0.2]], 12, k.tint(look.stone, 0.05), { cap: P.timber }));
-        k.at(0, th + 0.28, 0, 0, () => B.coneRoof(k, 0.4, 0.6, { color: t.roof, row: 0.13, col: 0.14 }));
-        k.during('roof', () => { k.ball(0, th + 0.9, 0, 0.045, P.gold, 6); k.rod([0, th + 0.9, 0], [0, th + 1.06, 0], 0.012, 5, P.gold, { r2: 0.003 }); });
+        k.at(0, th + 0.1, 0, 0, () => k.lathe([[0.4, 0], [0.4, 0.24]], 14, k.tint(look.stone, 0.05), { cap: P.timber }));
+        k.at(0, th + 0.32, 0, 0, () => B.coneRoof(k, 0.52, 0.8, { color: t.roof, row: 0.13, col: 0.14 }));
+        k.during('roof', () => { k.ball(0, th + 1.14, 0, 0.05, P.gold, 6); k.rod([0, th + 1.14, 0], [0, th + 1.32, 0], 0.012, 5, P.gold, { r2: 0.003 }); });
       } else {
-        k.at(0, th + 0.1, 0, 0, () => B.coneRoof(k, 0.3, 0.34, { color: t.roof, row: 0.13, col: 0.14 }));
-        k.during('roof', () => k.ball(0, th + 0.45, 0, 0.035, P.timberDark, 6));
+        k.at(0, th + 0.1, 0, 0, () => B.coneRoof(k, 0.4, 0.46, { color: t.roof, row: 0.13, col: 0.14 }));
+        k.during('roof', () => k.ball(0, th + 0.57, 0, 0.04, P.timberDark, 6));
       }
     });
   }
   // --- Porthuset ---
-  const [gw, gd, gh, gz] = [1.0, 0.62, 1.5, 1.44];
-  const gate: Hole = { x: gw / 2, y: 0, w: 0.5, h: 0.86, arch: true };
+  const [gw, gd, gh, gz] = [1.36, 0.78, 1.96, 1.8];
+  const gate: Hole = { x: gw / 2, y: 0, w: 0.62, h: 1.06, arch: true };
+  const [hw, ht] = [gate.w / 2, gate.h];
   B.room(k, look, {
     x: 0, z: gz, y, w: gw, d: gd, h: gh, foot: 0, row: 0.155,
     sides: [{
       holes: [gate], deco: () => {
         B.archStones(k, gate, look.stone, look.quoin, 0.1);
         const z1 = -0.14;
-        k.poly([[gate.x - 0.25, 0, z1 - 0.04], [gate.x + 0.25, 0, z1 - 0.04], [gate.x + 0.25, 0.86, z1 - 0.04], [gate.x - 0.25, 0.86, z1 - 0.04]], P.dark);
-        for (const s of [-1, 1]) k.poly(s < 0 ? [[gate.x - 0.25, 0, 0], [gate.x - 0.25, 0, z1 - 0.04], [gate.x - 0.25, 0.86, z1 - 0.04], [gate.x - 0.25, 0.86, 0]] : [[gate.x + 0.25, 0, z1 - 0.04], [gate.x + 0.25, 0, 0], [gate.x + 0.25, 0.86, 0], [gate.x + 0.25, 0.86, z1 - 0.04]], mul(look.stone, 0.5));
+        k.poly([[gate.x - hw, 0, z1 - 0.04], [gate.x + hw, 0, z1 - 0.04], [gate.x + hw, ht, z1 - 0.04], [gate.x - hw, ht, z1 - 0.04]], P.dark);
+        for (const s of [-1, 1]) k.poly(s < 0 ? [[gate.x - hw, 0, 0], [gate.x - hw, 0, z1 - 0.04], [gate.x - hw, ht, z1 - 0.04], [gate.x - hw, ht, 0]] : [[gate.x + hw, 0, z1 - 0.04], [gate.x + hw, 0, 0], [gate.x + hw, ht, 0], [gate.x + hw, ht, z1 - 0.04]], mul(look.stone, 0.5));
         // Fällgallret, halvt nere, med spetsar.
         k.during('frame', () => {
-          for (let i = 0; i < 5; i++) { const px = gate.x - 0.2 + i * 0.1; k.beam([px, 0.2, z1 + 0.03], [px, 0.86, z1 + 0.03], 0.024, 0.024, P.iron); k.beam([px, 0.21, z1 + 0.03], [px, 0.14, z1 + 0.03], 0.012, 0.012, P.steel); }
-          for (let i = 0; i < 5; i++) k.beam([gate.x - 0.25, 0.27 + i * 0.13, z1 + 0.035], [gate.x + 0.25, 0.27 + i * 0.13, z1 + 0.035], 0.022, 0.022, P.iron);
+          for (let i = 0; i < 6; i++) { const px = gate.x - hw + 0.06 + (i * (gate.w - 0.12)) / 5; k.beam([px, 0.2, z1 + 0.03], [px, ht, z1 + 0.03], 0.024, 0.024, P.iron); k.beam([px, 0.21, z1 + 0.03], [px, 0.14, z1 + 0.03], 0.012, 0.012, P.steel); }
+          for (let i = 0; i < 6; i++) k.beam([gate.x - hw, 0.27 + i * 0.14, z1 + 0.035], [gate.x + hw, 0.27 + i * 0.14, z1 + 0.035], 0.022, 0.022, P.iron);
         });
-        k.during('prop', () => { for (const s of [-1, 1]) B.heaterAt(k, gate.x + s * 0.38, 0.62, 0.06, [0, 0, 0], t, 0.46); });
-        B.banner(k, gw / 2, gh - 0.14, 0.34, 0.42, t, true, 0.07);
+        k.during('prop', () => { for (const s of [-1, 1]) B.heaterAt(k, gate.x + s * 0.5, 0.8, 0.06, [0, 0, 0], t, 0.52); });
+        B.banner(k, gw / 2, gh - 0.14, 0.44, 0.54, t, true, 0.07);
       },
     }],
   });
-  parapet(k, look, 0, y + gh, gz, gw, 0.07, 5, gd);
+  parapet(k, look, 0, y + gh, gz, gw, 0.08, 6, gd);
   k.during('prop', () => {
     // Vindbryggan med kedjor.
-    for (let i = 0; i < 4; i++) k.box(0, YARD + 0.02, gz + gd / 2 + 0.05 + i * 0.045, 0.52, 0.03, 0.042, k.tint(P.plank, 0.12));
-    for (const s of [-1, 1]) k.beam([s * 0.24, YARD + 0.05, gz + gd / 2 + 0.2], [s * 0.3, y + 0.7, gz + gd / 2 + 0.01], 0.014, 0.014, P.iron);
+    for (let i = 0; i < 4; i++) k.box(0, YARD + 0.02, gz + gd / 2 + 0.05 + i * 0.045, 0.64, 0.03, 0.042, k.tint(P.plank, 0.12));
+    for (const s of [-1, 1]) k.beam([s * 0.3, YARD + 0.05, gz + gd / 2 + 0.2], [s * 0.37, y + 0.9, gz + gd / 2 + 0.01], 0.014, 0.014, P.iron);
   });
   // --- Kärntornet ---
-  const [kw, kd, kz, kh] = [1.5, 1.3, -0.32, 2.42];
-  const kd2: Hole = { x: kw / 2, y: 0.05, w: 0.36, h: 0.62, arch: true };
-  const high = (L: number): Hole[] => [0.27, 0.73].map((v) => ({ x: L * v, y: kh - 0.78, w: 0.17, h: 0.42, arch: true }));
+  const [kw, kd, kz, kh] = [1.94, 1.7, -0.38, 3.06];
+  const kd2: Hole = { x: kw / 2, y: 0.05, w: 0.4, h: 0.7, arch: true };
+  const high = (L: number): Hole[] => [0.25, 0.75].map((v) => ({ x: L * v, y: kh - 0.86, w: 0.2, h: 0.48, arch: true }));
   const kwin = (o: Hole) => B.windowIn(k, o, { pane: P.amber, stone: look.quoin, fill: look.stone });
   const kside = (L: number, front = false) => ({
     holes: front ? [kd2, ...high(L)] : high(L),
     deco: () => {
       if (front) B.doorIn(k, kd2, { stone: look.quoin, fill: look.stone });
       high(L).forEach(kwin);
-      B.banner(k, L / 2, kh - 0.3, 0.36, 0.95, t, true, 0.07);
-      k.box(L / 2, kh - 0.95, 0.01, L + 0.06, 0.06, 0.07, k.tint(look.quoin, 0.05), { bottom: true });
+      B.banner(k, L / 2, kh - 0.32, 0.46, 1.2, t, true, 0.07);
+      for (const v of [0.25, 0.75]) B.slit(k, L * v, kh - 1.6, 0.34, 0.01, 0.055, look.quoin);
+      k.box(L / 2, kh - 1.04, 0.01, L + 0.06, 0.06, 0.07, k.tint(look.quoin, 0.05), { bottom: true });
     },
   });
-  k.box(0, y - 0.02, kz, kw + 0.16, 0.16, kd + 0.16, k.tint(look.quoin, 0.04), { taper: 0.94 });
+  k.box(0, y - 0.02, kz, kw + 0.26, 0.3, kd + 0.26, k.tint(look.quoin, 0.04), { taper: 0.9 });
   B.room(k, look, { x: 0, z: kz, y, w: kw, d: kd, h: kh, foot: 0, row: 0.165, sides: [kside(kw, true), kside(kd), kside(kw), kside(kd)] });
-  parapet(k, look, 0, y + kh, kz, kw, 0.1, 6, kd);
+  parapet(k, look, 0, y + kh, kz, kw, 0.11, 8, kd);
   k.at(0, y + kh + 0.06, kz, 0, () => {
     k.box(0, 0, 0, kw - 0.32, 0.18, kd - 0.32, k.tint(look.stone, 0.04));
-    k.at(0, 0.16, 0, 0, () => B.hipRoof(k, kw - 0.32, kd - 0.32, 0.8, { color: t.roof, kind: 'tile', over: 0.07, r: 0.12 }));
+    k.at(0, 0.16, 0, 0, () => B.hipRoof(k, kw - 0.32, kd - 0.32, 1.0, { color: t.roof, kind: 'tile', over: 0.07, r: 0.12 }));
   });
-  for (const s of [-1, 1]) for (const q of [-1, 1]) k.at((s * kw) / 2, y + kh - 0.42, kz + (q * kd) / 2, 0, () => {
-    k.lathe([[0.03, -0.26], [0.17, 0]], 10, k.tint(look.quoin, 0.05));
-    B.roundWall(k, 0.17, 0.17, 0.92, look.stone, { row: 0.153, len: 0.18 });
-    k.lathe([[0.17, 0.86], [0.21, 0.92]], 10, look.quoin, { cap: P.timber });
-    k.at(0, 0.91, 0, 0, () => B.coneRoof(k, 0.235, 0.46, { color: t.roof, row: 0.12, col: 0.13 }));
-    k.during('roof', () => k.ball(0, 1.38, 0, 0.032, P.gold, 6));
+  for (const s of [-1, 1]) for (const q of [-1, 1]) k.at((s * kw) / 2, y + kh - 0.52, kz + (q * kd) / 2, 0, () => {
+    k.lathe([[0.03, -0.32], [0.22, 0]], 10, k.tint(look.quoin, 0.05));
+    B.roundWall(k, 0.22, 0.22, 1.15, look.stone, { row: 0.153, len: 0.18 });
+    k.lathe([[0.22, 1.08], [0.265, 1.15]], 10, look.quoin, { cap: P.timber });
+    k.at(0, 1.14, 0, 0, () => B.coneRoof(k, 0.295, 0.58, { color: t.roof, row: 0.12, col: 0.13 }));
+    k.during('roof', () => k.ball(0, 1.73, 0, 0.038, P.gold, 6));
   });
   if (variant === 1) {
     // Skyttegångar: utkragade gångar av plank med springor och tak, runt kärntornet och på ringmuren.
@@ -685,18 +693,19 @@ function castle({ k, t, look: at, variant, scaffolds }: Draft): void {
       k.at(-L / 2, 0.04, 0.23, 0, () => B.plankWall(k, L, 0.27, P.plank, Array.from({ length: Math.max(1, Math.round(L / 0.36)) }, (_, i, a = Math.max(1, Math.round(L / 0.36))) => ({ x: (L * (i + 0.5)) / a, y: 0.1, w: 0.07, h: 0.13 })), { board: 0.1 }));
       k.at(0, 0, 0, 0, () => B.leanTo(k, L + 0.06, -0.04, 0.5, 0.32, 0.31, { color: P.plank, kind: 'shingle' }));
     });
-    gallery(0, y + kh - 0.02, kz + kd / 2 + 0.08, 0, kw - 0.34);
-    gallery(kw / 2 + 0.08, y + kh - 0.02, kz, Math.PI / 2, kd - 0.34);
-    gallery(-kw / 2 - 0.08, y + kh - 0.02, kz, -Math.PI / 2, kd - 0.34);
-    for (const s of [-1, 1]) gallery(s * (R + T / 2 + 0.05), y + wh + 0.02, 0, s * (Math.PI / 2), 1.5);
+    gallery(0, y + kh - 0.02, kz + kd / 2 + 0.08, 0, kw - 0.44);
+    gallery(kw / 2 + 0.08, y + kh - 0.02, kz, Math.PI / 2, kd - 0.44);
+    gallery(-kw / 2 - 0.08, y + kh - 0.02, kz, -Math.PI / 2, kd - 0.44);
+    for (const s of [-1, 1]) gallery(s * (R + T / 2 + 0.05), y + wh + 0.02, 0, s * (Math.PI / 2), 1.9);
   }
-  B.flag(k, 0, y + kh + 1.08, kz, t, { pole: 0.8, w: 0.7, h: 0.4, gold: true });
-  scaffolds.push([0, kz, kw, kd, y + kh], [0, 0, 3.5, 3.5, y + wh]);
+  B.flag(k, 0, y + kh + 1.28, kz, t, { pole: 1.1, w: 0.86, h: 0.5, gold: true });
+  const c = CASTLE_SCALE; // ställningarna ritas utanför förstoringen
+  scaffolds.push([0, kz * c, kw * c, kd * c, (y + kh) * c], [0, 0, 4.4 * c, 4.4 * c, (y + wh) * c]);
   // Borggården: brunn, tunnor och ett vapenställ.
   k.during('prop', () => {
-    k.at(0.72, y, 0.78, 0, () => { B.roundWall(k, 0.15, 0.15, 0.2, P.field, { row: 0.1, len: 0.13 }); k.lathe([[0.125, 0.15], [0.12, 0.155]], 10, P.dark, { cap: P.water }); });
-    B.barrel(k, -0.85, y, 0.86, 0.09, 0.22);
-    B.barrel(k, -0.66, y, 0.9, 0.09, 0.22);
-    B.crate(k, -0.88, y, 0.62, 0.2, 0.2);
+    k.at(0.98, y, 0.96, 0, () => { B.roundWall(k, 0.15, 0.15, 0.2, P.field, { row: 0.1, len: 0.13 }); k.lathe([[0.125, 0.15], [0.12, 0.155]], 10, P.dark, { cap: P.water }); });
+    B.barrel(k, -1.12, y, 1.02, 0.09, 0.22);
+    B.barrel(k, -0.9, y, 1.08, 0.09, 0.22);
+    B.crate(k, -1.14, y, 0.72, 0.2, 0.2);
   });
 }

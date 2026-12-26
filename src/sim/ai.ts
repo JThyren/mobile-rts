@@ -1462,7 +1462,7 @@ export class Ai {
   /** Står platsen inom skotthåll för en känd fiendeborg? (Utan blidor går man inte dit frivilligt.) */
   private underCastle(w: World, p: { x: number; z: number }): boolean {
     return w.buildings.some((b) => {
-      if (b.kind !== 'castle' || b.owner !== this.enemy || b.progress < 1 || !w.isExplored(this.owner, b.tx + 2, b.tz + 2)) return false;
+      if (b.kind !== 'castle' || b.owner !== this.enemy || b.progress < 1 || !w.isExplored(this.owner, b.tx + (b.size >> 1), b.tz + (b.size >> 1))) return false;
       const dx = Math.max(b.tx - p.x, 0, p.x - (b.tx + b.size));
       const dz = Math.max(b.tz - p.z, 0, p.z - (b.tz + b.size));
       return Math.hypot(dx, dz) < w.arrowRange(this.enemy, 'castle') + 1;

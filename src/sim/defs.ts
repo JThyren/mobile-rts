@@ -944,8 +944,8 @@ export const BUILDING_TYPES: Record<BuildingKind, BuildingDef> = {
   university: { name: 'Akademi', category: 'eco', size: 4, buildTime: 20, icon: ICON.university, cost: { wood: 200 }, age: 'castle' },
   // Belägringsverkstad som i AoE2 DE: 200 trä, borgtiden, kräver smedja, 4×4 rutor. Byggtid ~1/3 av AoE2:s 40 s.
   siegeWorkshop: { name: 'Belägringsverkstad', category: 'mil', size: 4, buildTime: 13, icon: ICON.siegeWorkshop, cost: { wood: 200 }, age: 'castle', requires: 'blacksmith' },
-  // Borgen som i AoE2 DE: 650 sten, 4×4 rutor, plats för 20, synvidd 11. Byggtid ~1/3 av AoE2:s 200 s.
-  castle: { name: 'Borg', category: 'mil', size: 4, buildTime: 67, icon: '🏰', garrison: 20, cost: { stone: 650 }, sight: 11, age: 'castle' },
+  // Borgen som i AoE2 DE (men 6×6 rutor i stället för 4×4, ägarens önskan): 650 sten, plats för 20, synvidd 11. Byggtid ~1/3 av AoE2:s 200 s.
+  castle: { name: 'Borg', category: 'mil', size: 6, buildTime: 67, icon: '🏰', garrison: 20, cost: { stone: 650 }, sight: 11, age: 'castle' },
   // Kanontornet (AoE2 DE:s bombard tower): 125 sten och 100 guld, kräver uppgraderingen i akademin.
   bombardTower: { name: 'Kanontorn', category: 'mil', size: 1, buildTime: 27, icon: ICON.cannonTower, garrison: 5, cost: { stone: 125, gold: 100 }, sight: 10, age: 'imperial', requiresTech: 'bombardTowerTech' },
   // Murar: kostnad per ruta som i AoE2 DE (palissad 3 trä, sten 5 sten), byggtiden ungefär en tredjedel

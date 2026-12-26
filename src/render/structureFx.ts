@@ -145,7 +145,7 @@ export class StructureFx {
       const top = s.kind === 'farm' ? 0.2 : buildingModelTop(s.kind, w.age[s.owner] ?? 'dark');
       const small = BUILDING_TYPES[s.kind].wall || BUILDING_TYPES[s.kind].gate;
       // Murar visar stapeln en stund efter träffen (annars blir en skadad ringmur en lång rad staplar).
-      if (shown || time - at < HIT_SECONDS || (!small && f < 1)) this.bar(x, y + Math.min(top, 2.6) + 0.35, z, s.gateAxis ? 1.2 : small ? 0.62 : Math.max(0.9, s.size * 0.42), f, q);
+      if (shown || time - at < HIT_SECONDS || (!small && f < 1)) this.bar(x, y + Math.min(top, s.kind === 'castle' ? 4.2 : 2.6) + 0.35, z, s.gateAxis ? 1.2 : small ? 0.62 : Math.max(0.9, s.size * 0.42), f, q);
       if (s.kind !== 'farm') this.burn(s.id, s.gateAxis ? 2.4 : s.size, x, y, z, top, f, time, q);
     }
 

@@ -752,7 +752,7 @@ function createBuildingObj(world: World, b: Building, mask: number, look: number
 
 /** Byggstapelns höjd över byggnaden (även avbryt-krysset i UI:t utgår från den). */
 export function buildBarY(kind: BuildingKind): number {
-  return kind === 'castle' ? 3.4 : kind === 'tower' || kind === 'bombardTower' ? 2.7 : kind === 'farm' ? 0.9 : kind === 'gate' ? 2.6 : kind === 'palisadeGate' ? 2.1 : BUILDING_TYPES[kind].wall ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
+  return kind === 'castle' ? 5 : kind === 'tower' || kind === 'bombardTower' ? 2.7 : kind === 'farm' ? 0.9 : kind === 'gate' ? 2.6 : kind === 'palisadeGate' ? 2.1 : BUILDING_TYPES[kind].wall ? 1.8 : 1.25 + BUILDING_TYPES[kind].size * 0.35;
 }
 
 /** Förloppsmätarens skala (bredd = 0.6 × skala). */
