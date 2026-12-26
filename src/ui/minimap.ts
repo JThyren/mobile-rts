@@ -138,20 +138,17 @@ export class Minimap {
     const k = px / world.map.size;
     g.drawImage(this.base, 0, 0);
 
-    // Byggnader och stadshus i lagfärg (ofärdiga ljusare).
-    for (const o of world.map.objects) {
-      if (o.kind !== 'townCenter') continue;
-      g.fillStyle = hex(TEAM_COLORS[o.owner] ?? 0x888888);
-      g.fillRect(o.tx * k, o.tz * k, o.size * k, o.size * k);
-      g.strokeStyle = '#fff';
-      g.lineWidth = Math.max(1, k * 0.3);
-      g.strokeRect(o.tx * k, o.tz * k, o.size * k, o.size * k);
-    }
-    for (const b of world.buildings) {
+    // Byggnader och stadshus i lagfärg (ofärdiga ljusare). Det som står i dimman syns som spelaren senast såg det.
+    const known = world.memory[PLAYER];
+    for (const b of known.structures()) {
       g.globalAlpha = b.kind === 'farm' ? 0.55 : b.progress < 1 ? 0.6 : 1;
       g.fillStyle = b.kind === 'farm' ? hex(PALETTE.dirt) : hex(TEAM_COLORS[b.owner] ?? 0x888888);
       if (b.gateAxis) for (const t of tilesOf(b)) g.fillRect(t.x * k, t.z * k, k, k);
       else g.fillRect(b.tx * k, b.tz * k, b.size * k, b.size * k);
+      if (b.id >= 0) continue;
+      g.strokeStyle = '#fff';
+      g.lineWidth = Math.max(1, k * 0.3);
+      g.strokeRect(b.tx * k, b.tz * k, b.size * k, b.size * k);
     }
     g.globalAlpha = 1;
 
@@ -165,10 +162,10 @@ export class Minimap {
     g.drawImage(this.fog, 0, 0, px, px);
 
     // Enheter: prickar i lagfärg, markerade vita. Fiender och vilda får bara där spelaren ser;
-    // utforskade hjortar och vildsvin syns även i dimman (lite dämpade), precis som i 3D-vyn.
+    // hjortar och vildsvin i dimman där de senast sågs (lite dämpade), precis som i 3D-vyn.
     // Djur utan ägare (vilda får, hjortar, vildsvin) ljusa och mindre; kadaver syns inte.
     const r = Math.max(1.5 * dpr, k * 0.7);
-    for (const u of world.units) {
+    for (const u of known.units()) {
       if (u.garrisonedIn !== null || u.carcass) continue;
       if (!world.canSeeUnit(PLAYER, u)) continue;
       const wild = u.owner < 0;
@@ -183,11 +180,8 @@ export class Minimap {
     // Reliker: guldfärgade romber med mörk kant där spelaren har utforskat (som i AoE2).
     // Burna reliker syns bara när bäraren syns; reliker i kloster ritas inte (klostret syns ju).
     const rr = Math.max(2.5 * dpr, k * 1.4);
-    for (const rel of world.relics) {
-      if (rel.monastery !== null) continue;
-      const tx = Math.floor(rel.x);
-      const tz = Math.floor(rel.z);
-      if (rel.carrier !== null ? !world.visibleTo(PLAYER, rel.x, rel.z) && world.unitById(rel.carrier)?.owner !== PLAYER : !world.isExplored(PLAYER, tx, tz)) continue;
+    const carried = world.relics.filter((r) => r.carrier !== null && (world.visibleTo(PLAYER, r.x, r.z) || world.unitById(r.carrier)?.owner === PLAYER));
+    for (const rel of [...known.relics(), ...carried]) {
       g.save();
       g.translate(rel.x * k, rel.z * k);
       g.rotate(Math.PI / 4);

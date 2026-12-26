@@ -2,7 +2,7 @@
 // skriver aldrig tillbaka: rendering och simulering hålls isär.
 
 import * as THREE from 'three';
-import type { GameMap, MapObject } from '../sim/testMap';
+import type { GameMap } from '../sim/testMap';
 import type { Age } from '../sim/defs';
 import { createBuilding, type BuildingModel } from './buildings';
 import { footprintHeight } from './footprint';
@@ -14,13 +14,22 @@ import { PALETTE } from './palette';
 const ROOF_FADE = 4;
 const ROOF_HOLD = 0.5;
 
+export interface TownCenterLook {
+  id: number;
+  tx: number;
+  tz: number;
+  size: number;
+  owner: number;
+  age: Age;
+}
+
 export interface WorldView {
   root: THREE.Group;
   grid: THREE.LineSegments;
   /** Ritar fyndigheterna som syns (träd som fälls, berg och buskar som minskar) efter hur mycket som finns kvar. */
   updateNodes(state: NatureState): void;
-  /** Stadshusen byter utseende när ägaren avancerar (som i AoE2). */
-  updateAges(ages: readonly Age[]): void;
+  /** Stadshusen spelaren känner till, med epoken de hade när de senast syntes (de byter utseende när ägaren avancerar). */
+  updateTownCenters(known: readonly TownCenterLook[]): void;
   /** Stadshusens tak tonas ned till opacity när någon av enheterna står under dem. */
   updateRoofs(units: readonly { x: number; z: number }[], opacity: number, dt: number): void;
   dispose(): void;
@@ -47,37 +56,30 @@ export function buildWorld(map: GameMap): WorldView {
   root.add(nature.root);
 
   // --- Stadshus ---
-  const tcs: { tc: MapObject; g: BuildingModel; age: Age; under: number[] }[] = [];
-  let objectCount = map.objects.length;
-  const placeTc = (tc: MapObject, age: Age): BuildingModel => {
-    const g = createBuilding('townCenter', tc.owner, age);
-    const cx = tc.tx + tc.size / 2;
-    const cz = tc.tz + tc.size / 2;
-    g.root.position.set(cx, footprintHeight(map, tc.tx, tc.tz, tc.size), cz);
+  const tcs: { tc: TownCenterLook; g: BuildingModel; under: number[] }[] = [];
+  const placeTc = (tc: TownCenterLook): BuildingModel => {
+    const g = createBuilding('townCenter', tc.owner, tc.age);
+    g.root.position.set(tc.tx + tc.size / 2, footprintHeight(map, tc.tx, tc.tz, tc.size), tc.tz + tc.size / 2);
     root.add(g.root);
     return g;
   };
-  for (const tc of map.objects) if (tc.kind === 'townCenter') tcs.push({ tc, g: placeTc(tc, 'dark'), age: 'dark', under: [0, 0] });
-  const updateAges = (ages: readonly Age[]) => {
-    // Nya stadshus (färdigbyggda under matchen) läggs till på kartan.
-    for (const o of map.objects.slice(objectCount)) {
-      if (o.kind === 'townCenter') tcs.push({ tc: o, g: placeTc(o, ages[o.owner] ?? 'dark'), age: ages[o.owner] ?? 'dark', under: [0, 0] });
-    }
-    objectCount = map.objects.length;
-    // Förstörda stadshus försvinner.
+  const updateTownCenters = (known: readonly TownCenterLook[]) => {
     for (let i = tcs.length - 1; i >= 0; i--) {
-      if (tcs[i].tc.kind === 'townCenter') continue;
+      if (known.some((k) => k.id === tcs[i].tc.id)) continue;
       root.remove(tcs[i].g.root);
       tcs[i].g.dispose();
       tcs.splice(i, 1);
     }
-    for (const t of tcs) {
-      const age = ages[t.tc.owner] ?? 'dark';
-      if (age === t.age) continue;
-      root.remove(t.g.root);
-      t.g.dispose();
-      t.g = placeTc(t.tc, age);
-      t.age = age;
+    for (const k of known) {
+      const t = tcs.find((x) => x.tc.id === k.id);
+      const look = { id: k.id, tx: k.tx, tz: k.tz, size: k.size, owner: k.owner, age: k.age };
+      if (!t) tcs.push({ tc: look, g: placeTc(look), under: [0, 0] });
+      else if (t.tc.age !== k.age || t.tc.owner !== k.owner) {
+        root.remove(t.g.root);
+        t.g.dispose();
+        t.tc = look;
+        t.g = placeTc(look);
+      }
     }
   };
 
@@ -99,7 +101,7 @@ export function buildWorld(map: GameMap): WorldView {
     root,
     grid,
     updateNodes: (state) => nature.sync(state),
-    updateAges,
+    updateTownCenters,
     updateRoofs,
     dispose() {
       nature.dispose();

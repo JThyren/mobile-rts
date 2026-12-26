@@ -50,7 +50,7 @@ export class Waypoints {
       }
       case 'attack':
       case 'hunt': {
-        const t = this.world.unitById(o.targetId);
+        const t = this.world.memory[0].unit(o.targetId);
         return t ? { x: t.x, z: t.z } : null;
       }
       default:

@@ -298,8 +298,8 @@ export class Ai {
     this.ranged = this.army.filter((u) => UNIT_TYPES[u.kind].class === 'archer').length;
     this.siege = this.army.filter((u) => UNIT_TYPES[u.kind].class === 'siege').length;
     this.enemyMonks = [...this.seen.values()].filter((s) => s.kind === 'monk').length;
-    this.sites = w.structures(this.enemy).filter((s) => s.kind !== 'farm' && !BUILDING_TYPES[s.kind].wall && !BUILDING_TYPES[s.kind].gate &&
-      w.isExplored(o, Math.floor(s.tx + s.size / 2), Math.floor(s.tz + s.size / 2)));
+    // Bara det datorn har sett (samma krigsdimma som för spelaren): nya byggnader i dimman är okända, rivna minns den.
+    this.sites = w.memory[o].structures().filter((s) => s.owner === this.enemy && s.kind !== 'farm' && !BUILDING_TYPES[s.kind].wall && !BUILDING_TYPES[s.kind].gate);
     // Stadshuset hemma är rivet men det finns ett annat: där är hemma nu.
     const tcs = w.townCenters(o).map((p) => ({ x: p.tx + p.size / 2, z: p.tz + p.size / 2 }));
     if (tcs.length && !tcs.some((p) => dist(p, this.home) < 3)) {
@@ -1174,8 +1174,7 @@ export class Ai {
       if (m.owner !== this.owner || m.kind !== 'monk' || m.order.type !== 'idle' || w.carriedBy(m)) continue;
       let best = -1;
       let bd = Infinity;
-      for (const r of w.relics) {
-        if (r.carrier !== null || r.monastery !== null || !w.isExplored(this.owner, Math.floor(r.x), Math.floor(r.z))) continue;
+      for (const r of w.memory[this.owner].relics()) {
         if (this.dangerous(w, r.x, r.z, 8)) continue;
         const d = dist(r, m);
         if (d < bd) {
@@ -1461,8 +1460,8 @@ export class Ai {
 
   /** Står platsen inom skotthåll för en känd fiendeborg? (Utan blidor går man inte dit frivilligt.) */
   private underCastle(w: World, p: { x: number; z: number }): boolean {
-    return w.buildings.some((b) => {
-      if (b.kind !== 'castle' || b.owner !== this.enemy || b.progress < 1 || !w.isExplored(this.owner, b.tx + (b.size >> 1), b.tz + (b.size >> 1))) return false;
+    return this.sites.some((b) => {
+      if (b.kind !== 'castle' || !b.done) return false;
       const dx = Math.max(b.tx - p.x, 0, p.x - (b.tx + b.size));
       const dz = Math.max(b.tz - p.z, 0, p.z - (b.tz + b.size));
       return Math.hypot(dx, dz) < w.arrowRange(this.enemy, 'castle') + 1;
@@ -1491,7 +1490,7 @@ export class Ai {
       .filter((p) => !(not && dist(p, not) < 5) && !this.underCastle(w, p))
       .sort((a, b) => dist(a, this.home) - (a.s.kind === 'townCenter' ? 25 : TRAINS[a.s.kind] ? 10 : 0) - dist(b, this.home) + (b.s.kind === 'townCenter' ? 25 : TRAINS[b.s.kind] ? 10 : 0) || a.s.id - b.s.id)[0];
     if (site) return { x: site.x, z: site.z };
-    const tc = w.townCenters(this.enemy).find((p) => w.isExplored(this.owner, p.tx + 2, p.tz + 2));
+    const tc = this.sites.find((p) => p.kind === 'townCenter' && p.done);
     const base = tc ? { x: tc.tx + 2, z: tc.tz + 2 } : this.enemyGuess;
     if (not && dist(base, not) < 5) {
       // Runt basen: där guld och skog brukar finnas (en bit ut åt sidan).

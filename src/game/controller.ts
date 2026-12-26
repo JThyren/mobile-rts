@@ -14,7 +14,8 @@ import {
   type ResourceKind, type Age,
   solidPart, marketBuyPrice, TRADE_AMOUNT,
 } from '../sim/defs';
-import type { Building, Command, Producer, Relic, ResourceNode, Unit, World } from '../sim/world';
+import type { KnownRelic, Memory } from '../sim/memory';
+import type { Building, Command, Producer, ResourceNode, Unit, World } from '../sim/world';
 import { notify } from './notices';
 import { cue, CueRank } from '../audio/cues';
 import { buildingSound, readySound } from '../audio/names';
@@ -212,7 +213,7 @@ export class Controller {
   /** Granskad enhet, så länge spelaren faktiskt ser den. Annars den fiende korshåret pekar på (inställning). */
   inspected(): Unit | undefined {
     if (this.inspectId !== null) {
-      const u = this.world.unitById(this.inspectId);
+      const u = this.known.unit(this.inspectId);
       if (u && u.hp > 0 && !u.carcass && this.world.canSeeUnit(PLAYER, u)) return u;
       this.inspectId = null;
     }
@@ -228,7 +229,7 @@ export class Controller {
   }
 
   inspectedBuilding(): Producer | undefined {
-    const p = this.inspectBuildingId !== null ? this.world.producerById(this.inspectBuildingId) : undefined;
+    const p = this.inspectBuildingId !== null ? this.known.structure(this.inspectBuildingId) : undefined;
     if (!p || p.owner === PLAYER) this.inspectBuildingId = null;
     return this.inspectBuildingId !== null ? p : undefined;
   }
@@ -247,7 +248,7 @@ export class Controller {
       return true;
     }
     const t = buildings ? this.structureTileAt(sx, sy) : null;
-    const b = t ? this.world.buildingAtTile(t.tx, t.tz) ?? this.world.townCenterHouseAt(t.tx, t.tz) : undefined;
+    const b = t ? this.known.buildingAt(t.tx, t.tz) ?? this.known.townCenterAt(t.tx, t.tz) : undefined;
     if (!b || b.owner === PLAYER) return false;
     this.inspectId = null;
     this.inspectBuildingId = b.id;
@@ -748,6 +749,11 @@ export class Controller {
     return { used: this.world.popUsed(PLAYER), cap: this.world.popCap(PLAYER) };
   }
 
+  /** Det spelaren vet om kartan (krigsdimman): allt man trycker på läses härifrån. */
+  private get known(): Memory {
+    return this.world.memory[PLAYER];
+  }
+
   world_(): World {
     return this.world;
   }
@@ -957,7 +963,7 @@ export class Controller {
     const hasVill = units.some((u) => u.kind === 'villager');
     const groundWork = hasVill ? this.ownWorkBuildingAt(this.hit.x, this.hit.z) : undefined;
     const ct = this.structureTileAt(cx, cy) ?? { tx: Math.floor(this.hit.x), tz: Math.floor(this.hit.z) };
-    const topB = this.world.buildingAtTile(ct.tx, ct.tz);
+    const topB = this.known.buildingAt(ct.tx, ct.tz);
     const deliver = this.deliverContext(topB, units);
     if (deliver) return deliver;
     const structure = groundWork ? null : this.structureContext(ct, units);
@@ -1030,7 +1036,7 @@ export class Controller {
       const cy = window.innerHeight / 2;
       const own = this.unitNearScreen(cx, cy, Math.max(30, settings.aimAssist), (x) => x.owner === PLAYER && !x.carcass && !isAnimal(x.kind));
       const t = this.structureTileAt(cx, cy);
-      const b = t ? this.world.buildingAtTile(t.tx, t.tz) ?? this.world.townCenterHouseAt(t.tx, t.tz) : undefined;
+      const b = t ? this.known.buildingAt(t.tx, t.tz) ?? this.known.townCenterAt(t.tx, t.tz) : undefined;
       // Åkrar räknas inte: samlingsplats på en åker = nya villagers odlar där.
       if (own || (b && b.owner === PLAYER && b.kind !== 'farm')) this.selectAtCrosshair(now);
       else this.executeContext();
@@ -1068,13 +1074,13 @@ export class Controller {
     const t = this.structureTileAt(sx, sy);
     const tx = t?.tx ?? -1;
     const tz = t?.tz ?? -1;
-    const b = this.world.buildingAtTile(tx, tz);
+    const b = this.known.buildingAt(tx, tz);
     if (b && b.owner === PLAYER) {
       this.selectBuilding(b.id);
       this.lastTap = `box-ytan: markera ${BUILDING_TYPES[b.kind].name.toLowerCase()}`;
       return;
     }
-    const tc = this.world.townCenterHouseAt(tx, tz);
+    const tc = this.known.townCenterAt(tx, tz);
     if (tc && tc.owner === PLAYER) {
       this.selectBuilding(tc.id);
       this.lastTap = 'box-ytan: markera stadshus';
@@ -1115,7 +1121,7 @@ export class Controller {
     const t = this.structureTileAt(sx, sy);
     if (!t) return false;
     const { tx, tz } = t;
-    const b = this.world.buildingAtTile(tx, tz);
+    const b = this.known.buildingAt(tx, tz);
     if (b && b.owner === PLAYER) {
       if (b.kind === 'farm' && (units.length > 0 || this.rallyProducer())) return false;
       if ((b.progress < 1 || this.world.damaged(b.id)) && vill) return false;
@@ -1123,7 +1129,7 @@ export class Controller {
       this.lastTap = `${prefix}markera ${BUILDING_TYPES[b.kind].name.toLowerCase()}`;
       return true;
     }
-    const tc = this.world.townCenterHouseAt(tx, tz);
+    const tc = this.known.townCenterAt(tx, tz);
     if (tc && tc.owner === PLAYER) {
       if (vill && this.world.damaged(tc.id)) return false;
       this.selectBuilding(tc.id);
@@ -1177,7 +1183,7 @@ export class Controller {
     // Djur under fingret med villagers (eller soldater mot levande djur) markerade: jaga/slakta – även egna får.
     const huntCtx = this.huntContext(sx, sy, 30, this.selectedUnits());
     if (huntCtx && ground) {
-      const t = this.world.unitById(huntCtx.targetId!)!;
+      const t = this.known.unit(huntCtx.targetId!)!;
       const ownNear = this.unitNearScreen(sx, sy, 30, (u) => u.owner === PLAYER && !u.carcass && !isAnimal(u.kind));
       const sp = this.screenPos(t);
       if (!ownNear || Math.hypot(sp.x - sx, sp.y - sy) <= Math.hypot(this.screenPos(ownNear).x - sx, this.screenPos(ownNear).y - sy)) {
@@ -1241,7 +1247,7 @@ export class Controller {
     const hasVill = units0.some((u) => u.kind === 'villager');
     const groundWork = hasVill ? this.ownWorkBuildingAt(ground.x, ground.z) : undefined;
     const tile = this.structureTileAt(sx, sy) ?? { tx: Math.floor(ground.x), tz: Math.floor(ground.z) };
-    const tapped = this.world.buildingAtTile(tile.tx, tile.tz);
+    const tapped = this.known.buildingAt(tile.tx, tile.tz);
     // Munk med relik: tryck på eget kloster = ställ in reliken (i stället för att markera klostret).
     const deliver = this.deliverContext(tapped, units0);
     if (deliver) {
@@ -1269,7 +1275,7 @@ export class Controller {
       this.lastTap = `markera ${BUILDING_TYPES[tapped.kind].name.toLowerCase()}`;
       return;
     }
-    const tc = this.world.townCenterHouseAt(tile.tx, tile.tz);
+    const tc = this.known.townCenterAt(tile.tx, tile.tz);
     // En fiende under det egna stadshusets tak: med enheter markerade är trycket ett anfall.
     const intruder = tc && units0.length > 0 ? this.enemyNearScreen(sx, sy, UNIT_UNDER_TC_TAP_PX) : undefined;
     if (tc && intruder && this.underTc(intruder, tc)) {
@@ -1306,7 +1312,7 @@ export class Controller {
     }
     const units = this.selectedUnits();
     const tappedWork = tapped && tapped.owner === PLAYER && (tapped.progress < 1 || tapped.kind === 'farm') ? tapped : undefined;
-    const b = groundWork ?? tappedWork ?? this.world.buildingAtTile(Math.floor(ground.x), Math.floor(ground.z));
+    const b = groundWork ?? tappedWork ?? this.known.buildingAt(Math.floor(ground.x), Math.floor(ground.z));
     if (b && b.owner === PLAYER && b.progress < 1 && units.some((u) => u.kind === 'villager')) {
       this.executeAt({ kind: 'build', icon: '', label: '', buildingId: b.id }, ground.x, ground.z);
       this.lastTap = 'bygg';
@@ -1363,7 +1369,7 @@ export class Controller {
   /** Byggnaden eller stadshuset på rutan: fiendens rivs (eller omvänds av munkar), den egna lagas av villagers. */
   private structureContext(tile: { tx: number; tz: number }, units: Unit[]): ContextInfo | null {
     if (!units.length) return null;
-    const p = this.world.buildingAtTile(tile.tx, tile.tz) ?? this.world.townCenterHouseAt(tile.tx, tile.tz);
+    const p = this.known.buildingAt(tile.tx, tile.tz) ?? this.known.townCenterAt(tile.tx, tile.tz);
     if (!p || p.owner < 0) return null;
     if (p.owner === PLAYER) {
       const done = !('progress' in p) || p.progress >= 1;
@@ -1660,7 +1666,8 @@ export class Controller {
     if (!g) return;
     g.affordable = canAfford(this.world.stock[PLAYER], BUILDING_TYPES[g.kind].cost);
     g.missingReq = this.world.buildingLock(PLAYER, g.kind);
-    g.valid = g.affordable && this.world.canPlace(g.kind, g.tx, g.tz, PLAYER, g.gateAxis);
+    // Så vitt spelaren vet: en byggnad i dimman som man inte har sett ska inte avslöjas av att spöket blir rött.
+    g.valid = g.affordable && !g.missingReq && this.world.seemsPlaceable(g.kind, g.tx, g.tz, PLAYER, g.gateAxis);
     const size = BUILDING_TYPES[g.kind].size;
     g.unexplored = false;
     for (const t of tilesOf({ tx: g.tx, tz: g.tz, size, gateAxis: g.gateAxis })) if (!this.world.isExplored(PLAYER, t.x, t.z)) g.unexplored = true;
@@ -1670,13 +1677,13 @@ export class Controller {
     const left = { ...this.world.stock[PLAYER] };
     // Rutor där det redan står egen mur hoppas över, så att en ny mur kan börja (eller sluta) i en gammal.
     const ownWall = (tx: number, tz: number) => {
-      const b = this.world.buildingAtTile(tx, tz);
+      const b = this.known.buildingAt(tx, tz);
       return !!b && b.owner === PLAYER && !!(BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate);
     };
     const line = g.wallStart ? wallLine(g.wallStart.tx, g.wallStart.tz, g.tx, g.tz) : [{ tx: g.tx, tz: g.tz }];
     const lock = g.missingReq !== null;
     g.tiles = line.filter((t) => !ownWall(t.tx, t.tz)).map((t) => {
-      const ok = !lock && this.world.fits(g.kind, t.tx, t.tz) && canAfford(left, cost);
+      const ok = !lock && this.world.seemsPlaceable(g.kind, t.tx, t.tz, PLAYER) && canAfford(left, cost);
       if (ok) for (const k of RESOURCE_KINDS) left[k] -= cost[k] ?? 0;
       return { ...t, ok };
     });
@@ -1723,8 +1730,16 @@ export class Controller {
       else this.refreshGhost();
       return;
     }
-    this.issue({ type: 'place', unitIds: villagers, kind: g.kind, tx: g.tx, tz: g.tz, gateAxis: g.gateAxis, queue: g.placed > 0 || this.queueHeld });
     const rect = { tx: g.tx, tz: g.tz, size: BUILDING_TYPES[g.kind].size, gateAxis: g.gateAxis };
+    if (!this.world.canPlace(g.kind, g.tx, g.tz, PLAYER, g.gateAxis)) {
+      // Något står där i dimman som spelaren inte har sett: villagers går dit och tittar.
+      this.issue({ type: 'move', unitIds: villagers, x: midX(rect), z: midZ(rect), attackMove: false, queue: this.queueHeld });
+      this.ping(midX(rect), midZ(rect), 0xffe08a);
+      notify('🌫️ Något är i vägen där i dimman – villagers går dit och tittar');
+      if (!settings.ghostRepeat && !this.queueHeld) this.ghost = null;
+      return;
+    }
+    this.issue({ type: 'place', unitIds: villagers, kind: g.kind, tx: g.tx, tz: g.tz, gateAxis: g.gateAxis, queue: g.placed > 0 || this.queueHeld });
     this.ping(midX(rect), midZ(rect), 0xffe08a);
     g.placed++;
     // Med kö-knappen inne ligger spökbyggnaden kvar (flera byggen i rad, som shift i AoE2).
@@ -1749,7 +1764,7 @@ export class Controller {
       ? this.unitNearScreen(sx, sy, radius, (u) => isAnimal(u.kind) && (u.carcass ? u.food > 0 : u.hp > 0) && this.world.canSeeUnit(PLAYER, u))
       : undefined;
     const n = animal ? undefined : this.nodeNearScreen(sx, sy, radius);
-    const b = animal || n ? undefined : this.world.buildingAtTile(Math.floor(x), Math.floor(z));
+    const b = animal || n ? undefined : this.known.buildingAt(Math.floor(x), Math.floor(z));
     const farm = b && b.kind === 'farm' && b.owner === PLAYER ? b : undefined;
     const rx = animal ? animal.x : n ? n.tx + 0.5 : x;
     const rz = animal ? animal.z : n ? n.tz + 0.5 : z;
@@ -1865,7 +1880,7 @@ export class Controller {
         this.placeGhost();
         return;
       case 'aim':
-        this.aimAt(this.world.unitById(ctx.targetId!));
+        this.aimAt(this.known.unit(ctx.targetId!));
         return;
       case 'attack':
         this.attackOrConvert(ctx.targetId!, x, z);
@@ -1917,7 +1932,7 @@ export class Controller {
       case 'hunt': {
         // Villagers jagar/slaktar, soldater anfaller levande djur (simuleringen delar upp det).
         this.issue({ type: 'hunt', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
-        const t = this.world.unitById(ctx.targetId!);
+        const t = this.known.unit(ctx.targetId!);
         this.ping(t ? t.x : x, t ? t.z : z, RESOURCES.food.color);
         return;
       }
@@ -1926,9 +1941,13 @@ export class Controller {
         const units = this.selectedUnits();
         const monks = units.filter((u) => u.kind === 'monk').map((u) => u.id);
         const others = units.filter((u) => u.kind !== 'monk').map((u) => u.id);
-        this.issue({ type: 'relic', unitIds: monks, relicId: ctx.relicId!, queue: this.queueHeld });
+        const r = this.known.relics().find((k) => k.id === ctx.relicId);
+        const now = this.world.relics[ctx.relicId!];
+        // Någon har tagit reliken i dimman: munkarna går dit och ser efter.
+        const gone = now.carrier !== null || now.monastery !== null || (r && Math.hypot(now.x - r.x, now.z - r.z) > 0.5);
+        if (r && gone) this.issue({ type: 'move', unitIds: monks, x: r.x, z: r.z, attackMove: false, queue: this.queueHeld });
+        else this.issue({ type: 'relic', unitIds: monks, relicId: ctx.relicId!, queue: this.queueHeld });
         if (others.length) this.world.issue({ type: 'move', unitIds: others, x, z, attackMove: false, queue: this.queueHeld });
-        const r = this.world.relics[ctx.relicId!];
         this.ping(r ? r.x : x, r ? r.z : z, 0xe3b53e);
         return;
       }
@@ -1956,6 +1975,16 @@ export class Controller {
 
   /** Soldaterna anfaller (enhet eller byggnad), munkarna i samma grupp omvänder målet om det går. */
   private attackOrConvert(targetId: number, x: number, z: number): void {
+    if (!this.world.unitById(targetId) && !this.world.producerById(targetId)) {
+      // Byggnaden de minns är borta (eller blev ett stadshus), men det syns inte förrän de är där.
+      const tc = this.world.promotedTownCenter(targetId);
+      if (tc !== undefined) targetId = tc;
+      else {
+        this.issue({ type: 'move', unitIds: this.selectedIds(), x, z, attackMove: true, queue: this.queueHeld });
+        this.ping(x, z, 0xff5a4a);
+        return;
+      }
+    }
     const units = this.selectedUnits();
     const fight = units.filter((u) => u.kind !== 'monk').map((u) => u.id);
     const pray = units.filter((u) => u.kind === 'monk' && !this.world.carriedBy(u)).map((u) => u.id);
@@ -2012,7 +2041,7 @@ export class Controller {
 
   /** Eget ofärdigt bygge eller egen åker direkt på markrutan (x, z). */
   private ownWorkBuildingAt(x: number, z: number): Building | undefined {
-    const b = this.world.buildingAtTile(Math.floor(x), Math.floor(z));
+    const b = this.known.buildingAt(Math.floor(x), Math.floor(z));
     return b && b.owner === PLAYER && (b.progress < 1 || b.kind === 'farm') ? b : undefined;
   }
 
@@ -2024,12 +2053,12 @@ export class Controller {
   private unitTapRadius(sx: number, sy: number, radius: number): number {
     if (this.selectedUnits().some((u) => u.kind === 'villager')) {
       const g = this.rig.screenToGround(sx, sy, new THREE.Vector3());
-      const gb = g ? this.world.buildingAtTile(Math.floor(g.x), Math.floor(g.z)) : undefined;
+      const gb = g ? this.known.buildingAt(Math.floor(g.x), Math.floor(g.z)) : undefined;
       if (gb && gb.owner === PLAYER && gb.progress < 1) return Math.min(radius, UNIT_ON_BUILDING_TAP_PX);
     }
     const t = this.structureTileAt(sx, sy, 0);
     if (!t) return radius;
-    const b = this.world.buildingAtTile(t.tx, t.tz) ?? this.world.townCenterHouseAt(t.tx, t.tz);
+    const b = this.known.buildingAt(t.tx, t.tz) ?? this.known.townCenterAt(t.tx, t.tz);
     if (b && b.kind === 'townCenter' && b.owner === PLAYER) {
       const under = this.unitNearScreen(sx, sy, UNIT_UNDER_TC_TAP_PX, (u) => u.owner === PLAYER && !u.carcass && this.underTc(u, b));
       if (under) return Math.min(radius, UNIT_UNDER_TC_TAP_PX);
@@ -2071,20 +2100,18 @@ export class Controller {
         bestBase = base;
       }
     };
-    for (const b of this.world.buildings) {
-      if (b.owner !== PLAYER && !this.world.isExplored(PLAYER, b.tx, b.tz)) continue;
-      const top = this.structureTop(b.kind, this.world.age[b.owner] ?? 'dark');
-      consider(b.tx, b.tz, b.size, b.progress < 1 ? Math.max(0.35, top * b.progress) : top);
-    }
-    for (const o of map.objects) {
-      if (o.kind !== 'townCenter') continue;
-      if (o.owner !== PLAYER && !this.world.isExplored(PLAYER, o.tx, o.tz)) continue;
-      // Huset i hörnet och de två taken var för sig: gården och marken man ser under taken är vanlig mark.
-      const h = solidPart({ kind: 'townCenter', tx: o.tx, tz: o.tz, size: o.size }).size;
-      const at = { tx: o.tx, tz: o.tz };
-      consider(o.tx, o.tz, h, this.structureTop('townCenter', this.world.age[o.owner] ?? 'dark'), 0, at);
-      consider(o.tx + h, o.tz, h, TC_WING_Y[1], TC_WING_Y[0], at);
-      consider(o.tx, o.tz + h, h, TC_WING_Y[1], TC_WING_Y[0], at);
+    for (const b of this.known.structures()) {
+      const top = this.structureTop(b.kind, b.age);
+      if (b.id >= 0) {
+        consider(b.tx, b.tz, b.size, b.progress < 1 ? Math.max(0.35, top * b.progress) : top);
+        continue;
+      }
+      // Stadshus: huset i hörnet och de två taken var för sig. Gården och marken man ser under taken är vanlig mark.
+      const h = solidPart(b).size;
+      const at = { tx: b.tx, tz: b.tz };
+      consider(b.tx, b.tz, h, top, 0, at);
+      consider(b.tx + h, b.tz, h, TC_WING_Y[1], TC_WING_Y[0], at);
+      consider(b.tx, b.tz + h, h, TC_WING_Y[1], TC_WING_Y[0], at);
     }
     if (best) return best;
     const g = this.rig.screenToGround(sx, sy, new THREE.Vector3());
@@ -2099,7 +2126,7 @@ export class Controller {
   private unitNearScreen(sx: number, sy: number, radius: number, filter: (u: Unit) => boolean): Unit | undefined {
     let best: Unit | undefined;
     let bd = radius;
-    for (const u of this.world.units) {
+    for (const u of this.known.units()) {
       if (u.garrisonedIn !== null || !filter(u)) continue;
       const s = this.screenPos(u);
       const d = Math.hypot(s.x - sx, s.y - sy);
@@ -2112,12 +2139,11 @@ export class Controller {
   }
 
   /** Fyndighet (som finns kvar) närmast en skärmpunkt, inom radien. */
-  /** Relik på marken (utforskad, inte buren och inte i ett kloster) närmast skärmpunkten. */
-  relicNearScreen(sx: number, sy: number, radius: number): Relic | undefined {
-    let best: Relic | undefined;
+  /** Relik på marken där spelaren senast såg den, närmast skärmpunkten. */
+  relicNearScreen(sx: number, sy: number, radius: number): KnownRelic | undefined {
+    let best: KnownRelic | undefined;
     let bd = radius;
-    for (const r of this.world.relics) {
-      if (r.carrier !== null || r.monastery !== null || !this.world.isExplored(PLAYER, Math.floor(r.x), Math.floor(r.z))) continue;
+    for (const r of this.known.relics()) {
       const p = this.rig.worldToScreen(r.x, heightAt(this.world.map, r.x, r.z) + 0.2, r.z);
       const d = Math.hypot(p.x - sx, p.y - sy);
       if (d < bd) {
@@ -2147,7 +2173,7 @@ export class Controller {
     let bd = radius;
     const map = this.world.map;
     for (const n of this.world.nodes) {
-      if (!n || n.amount <= 0) continue;
+      if (!n || this.world.knownNodeAmount(PLAYER, n) <= 0 || !this.world.isExplored(PLAYER, n.tx, n.tz)) continue;
       const x = n.tx + 0.5;
       const z = n.tz + 0.5;
       // Mitt på modellen (träd är högre).

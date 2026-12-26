@@ -6,9 +6,10 @@ import { gateLength, gateTurn } from './buildings/walls';
 import * as THREE from 'three';
 import { footprintHeight, structureHeight } from './footprint';
 import { YARD } from './buildings/parts';
-import { UNIT_TYPES, BUILDING_TYPES, CARRY_CAPACITY, FARM_FOOD, isAnimal, techHas, towerLevel, type Age, type BuildingKind, type UnitKind } from '../sim/defs';
+import { UNIT_TYPES, BUILDING_TYPES, CARRY_CAPACITY, FARM_FOOD, isAnimal, type Age, type BuildingKind, type UnitKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
-import { TICK_SECONDS, type Building, type Unit, type World } from '../sim/world';
+import type { KnownStructure } from '../sim/memory';
+import { TICK_SECONDS, type Unit, type World } from '../sim/world';
 import type { Ghost, Ping } from '../game/controller';
 import { BuildingModel, FarmModel, MONASTERY_SPIRE, WIND, createBuilding, forgetOldAges, makeGhost, tintGhost, variants as buildingVariants } from './buildings';
 import { TEAM_COLORS } from './palette';
@@ -78,6 +79,8 @@ interface UnitObj {
   owner: number;
   kind: UnitKind;
   carcass: boolean;
+  /** Minnet av ett djur i dimman: ställningen är redan lagd. */
+  still?: boolean;
 }
 
 interface BuildingObj {
@@ -251,7 +254,9 @@ export class UnitsView {
     VIEW.setFromProjectionMatrix(VIEW_MATRIX.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // Tiden mellan tickarna, så att animationen går mjukt och inte i 20 steg per sekund.
     const smoothTime = time - (1 - alpha) * TICK_SECONDS;
-    for (const u of this.world.units) {
+    const known = this.world.memory[PLAYER].structures();
+    // Vilda djur i dimman står där spelaren senast såg dem.
+    for (const u of this.world.memory[PLAYER].units()) {
       alive.add(u.id);
       let o = this.units.get(u.id);
       if (o && (o.owner !== u.owner || o.carcass !== u.carcass || o.kind !== u.kind)) {
@@ -265,7 +270,7 @@ export class UnitsView {
         this.root.add(o.root);
       }
       // I ett skydd, eller en fiende/ett okänt djur i dimman: syns inte.
-      // Utforskade vildsvin och hjortar (och deras kadaver) syns genom dimman (som i AoE2).
+      // Vildsvin och hjortar (och deras kadaver) ligger kvar i dimman som de såg ut senast (som i AoE2).
       const inSight = u.owner === PLAYER || !this.sees || this.sees(u.x, u.z);
       o.root.visible = u.garrisonedIn === null && (inSight || this.world.canSeeUnit(PLAYER, u));
       if (!o.root.visible) {
@@ -282,8 +287,11 @@ export class UnitsView {
         if (inView) o.body.add(o.figure.root);
         else o.body.remove(o.figure.root);
       }
-      if (inView) this.animate(u, o, x, z, smoothTime, carriers.has(u.id));
-      else o.figure.sleep();
+      // Minnet av ett djur rör sig inte: ställningen läggs en gång.
+      const still = inView && !!u.remembered;
+      if (inView && !(still && o.still)) this.animate(u, o, x, z, smoothTime, carriers.has(u.id));
+      else if (!inView) o.figure.sleep();
+      o.still = still;
       if (u.carcass) {
         // Kadaver: ingen hälsostapel. Krymper lite när maten tar slut.
         const left = Math.max(0, u.food) / (UNIT_TYPES[u.kind].food ?? 100);
@@ -315,27 +323,27 @@ export class UnitsView {
     }
 
     // --- Byggnader ---
+    // Bara det spelaren känner till: det som står i dimman ser ut som när det senast syntes.
+    const buildings = known.filter((b) => b.id >= 0);
     const aliveB = new Set<number>();
-    const monasteriesWithRelic = new Set<number>();
-    for (const r of this.world.relics) if (r.monastery !== null) monasteriesWithRelic.add(r.monastery);
     // Murrutor per ägare, så att varje murbit kan kopplas ihop med sina grannar.
     const size = this.world.map.size;
     const wallAt = new Map<number, number>();
     // Portar räknas som mur, så att murbitarna går ända fram till porten.
-    for (const b of this.world.buildings) if (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate) for (const t of tilesOf(b)) wallAt.set(t.z * size + t.x, b.owner);
+    for (const b of buildings) if (BUILDING_TYPES[b.kind].wall || BUILDING_TYPES[b.kind].gate) for (const t of tilesOf(b)) wallAt.set(t.z * size + t.x, b.owner);
     const rebuildUntil = performance.now() + 8;
     const lagging = new Set<number>();
-    for (const b of this.world.buildings) {
+    for (const b of buildings) {
       aliveB.add(b.id);
       let o = this.buildings.get(b.id);
       const mask = BUILDING_TYPES[b.kind].wall ? wallMask(b.tx, b.tz, size, (i) => wallAt.get(i) === b.owner) : BUILDING_TYPES[b.kind].gate ? gateAxisMask(b.gateAxis) : 0;
-      const look = buildingLook(this.world, b);
-      if (o && (o.age !== this.world.age[b.owner] || o.mask !== mask || o.owner !== b.owner || o.look !== look)) {
+      const look = buildingLook(b);
+      if (o && (o.age !== b.age || o.mask !== mask || o.owner !== b.owner || o.look !== look)) {
         // Ägaren har avancerat (ny epoks stil) eller muren har fått nya grannar: bygg om modellen.
         // Bara några millisekunder per bildruta, så att epokbytet inte hackar: resten byts strax efter.
         if (o.mask === mask && o.owner === b.owner && performance.now() > rebuildUntil) lagging.add(b.owner);
         else {
-          if (o.age !== this.world.age[b.owner]) this.aged.add(b.owner);
+          if (o.age !== b.age) this.aged.add(b.owner);
           this.dropBuilding(o);
           o = undefined;
         }
@@ -351,11 +359,11 @@ export class UnitsView {
         // Under bygge läggs bitarna en i taget, med ställning runt om.
         o.model.setProgress(p);
         if (o.model.doors.length) this.animateGate(b, o, o.model, p, time);
-        if (p >= 1) for (const sp of o.model.spinners) sp.rotation.z = time * 0.9;
+        if (p >= 1 && b.inSight) for (const sp of o.model.spinners) sp.rotation.z = time * 0.9;
       }
       if (o.relicIndicator) {
         // Visas bara när klostret är färdigt och har minst en relik.
-        const hasRelic = p >= 1 && monasteriesWithRelic.has(b.id);
+        const hasRelic = p >= 1 && b.relics > 0;
         o.relicIndicator.visible = hasRelic;
         if (hasRelic) {
           const flag = o.relicIndicator.getObjectByName('flag');
@@ -386,13 +394,14 @@ export class UnitsView {
       }
     }
     for (const owner of this.aged) {
-      if (lagging.has(owner)) continue;
+      // En byggnad i dimman kan ha kvar sin gamla epok: då behövs formen fortfarande.
+      if (lagging.has(owner) || known.some((b) => b.owner === owner && b.age !== this.world.age[owner])) continue;
       forgetOldAges(owner, this.world.age[owner]);
       this.aged.delete(owner);
     }
 
     // --- Reliker: på marken (där spelaren har utforskat) och på klostrets trappa ---
-    this.syncRelics(time);
+    this.syncRelics(time, known);
 
     // --- Spökbyggnad ---
     const wallGhost = !!ghost && !!BUILDING_TYPES[ghost.kind].wall;
@@ -471,9 +480,9 @@ export class UnitsView {
 
     // --- Markerat stadshus (samlingsplatsen ritas av RallyLines) ---
     // Alla markerade stadshus (TC-kortet markerar alla på en gång) får en ram.
-    const tcs = selectedBuildings.filter((id) => id < 0).map((id) => this.world.producerById(id)).filter((p) => !!p);
+    const tcs = known.filter((b) => b.id < 0 && selectedBuildings.includes(b.id));
     while (this.tcSel.length < tcs.length) {
-      const m = createBuildingSelection(tcs[this.tcSel.length]!.size);
+      const m = createBuildingSelection(tcs[this.tcSel.length].size);
       this.tcSel.push(m);
       this.root.add(m);
     }
@@ -507,25 +516,16 @@ export class UnitsView {
    * Reliker som ligger på marken syns när rutan är utforskad (som fyndigheter), med ett pulserande sken.
    * Reliker i ett kloster står på rad framför klostret. Burna reliker ritas av munken.
    */
-  private syncRelics(time: number): void {
+  private syncRelics(time: number, known: readonly KnownStructure[]): void {
     const map = this.world.map;
-    const perMonastery = new Map<number, number>();
+    // På marken där spelaren har hittat dem, och framför klostren (framsidan är +z, i rader om fem).
+    const at: { x: number; z: number; id: number; glow: boolean }[] = this.world.memory[PLAYER].relics().map((r) => ({ ...r, glow: true }));
+    for (const b of known) {
+      for (let k = 0; k < b.relics; k++) at.push({ x: b.tx + 0.55 + (k % 5) * ((b.size - 1.1) / 4), z: b.tz + b.size + 0.25 + Math.floor(k / 5) * 0.4, id: b.id + k, glow: false });
+    }
     let i = 0;
-    for (const r of this.world.relics) {
-      if (r.carrier !== null) continue;
-      let x = r.x;
-      let z = r.z;
-      let glow = true;
-      if (r.monastery !== null) {
-        const b = this.world.buildingById(r.monastery);
-        if (!b) continue;
-        const k = perMonastery.get(b.id) ?? 0;
-        perMonastery.set(b.id, k + 1);
-        // Framsidan (+z), i rader om fem.
-        x = b.tx + 0.55 + (k % 5) * ((b.size - 1.1) / 4);
-        z = b.tz + b.size + 0.25 + Math.floor(k / 5) * 0.4;
-        glow = false;
-      } else if (!this.world.isExplored(PLAYER, Math.floor(x), Math.floor(z))) continue;
+    for (const r of at) {
+      const { x, z, glow } = r;
       while (this.relicObjs.length <= i) {
         const g = createRelicModel(true);
         this.root.add(g);
@@ -578,7 +578,10 @@ export class UnitsView {
   }
 
   /** Porten öppnas när egna enheter är nära (färdig och inte låst), annars stängs den. */
-  private animateGate(b: Building, o: BuildingObj, m: BuildingModel, p: number, time: number): void {
+  private animateGate(b: KnownStructure, o: BuildingObj, m: BuildingModel, p: number, time: number): void {
+    if (m.lock) m.lock.visible = !!b.locked && p >= 1;
+    // I dimman står dörrarna som de stod när porten senast syntes.
+    if (!b.inSight) return;
     const near = p >= 1 && !b.locked && this.world.units.some(
       (u) => u.owner === b.owner && u.garrisonedIn === null && !u.carcass && u.hp > 0 && nearGate(b, u),
     );
@@ -589,7 +592,6 @@ export class UnitsView {
     o.gateOpen = cur + Math.sign(target - cur) * Math.min(Math.abs(target - cur), dt * 3);
     const a = easeOut(o.gateOpen) * 1.4;
     for (const d of m.doors) d.pivot.rotation.y = d.side * -a;
-    if (m.lock) m.lock.visible = !!b.locked && p >= 1;
   }
 
   /** Byggnaden man håller på att placera: en genomskinlig modell, grön när den får stå där och annars röd. */
@@ -720,17 +722,14 @@ function createMonasteryRelicIndicator(): THREE.Group {
 }
 
 /** Byggnadens utseende utöver epok och ägare: spegelvänt hus, tornets nivå, befäst mur och port, borgens skyttegångar. */
-function buildingLook(world: World, b: Building): number {
-  const techs = world.techs[b.owner];
-  if (b.kind === 'tower') return techs ? towerLevel(techs) : 0;
-  if (b.kind === 'stoneWall' || b.kind === 'gate') return techs && techHas(techs, (t) => t.fortWall) ? 1 : 0;
-  if (b.kind === 'castle') return techs?.has('hoardings') ? 1 : 0;
-  return b.id % buildingVariants(b.kind);
+function buildingLook(b: KnownStructure): number {
+  const upgraded = b.kind === 'tower' || b.kind === 'stoneWall' || b.kind === 'gate' || b.kind === 'castle';
+  return upgraded ? b.level : b.id % buildingVariants(b.kind);
 }
 
-function createBuildingObj(world: World, b: Building, mask: number, look: number, baseY: number): BuildingObj {
+function createBuildingObj(world: World, b: KnownStructure, mask: number, look: number, baseY: number): BuildingObj {
   const root = new THREE.Group();
-  const age = world.age[b.owner];
+  const age = b.age;
   const cx = midX(b);
   const cz = midZ(b);
   root.position.set(cx, baseY, cz);

@@ -5,6 +5,7 @@ import { bestGate, covers, gateOpening, gateTiles, midX, midZ, tilesAround, tile
 import { generateTestMap, heightAt, type GameMap } from './testMap';
 import { battleMap, formation, type BattleSetup } from './battle';
 import { ANIMAL_FOREST_GAP, flood, generateMap, MATCH_MAP_SIZE } from './mapGen';
+import { Memory } from './memory';
 import { createRng, hash2, type Rng } from './rng';
 import { findPath, findPathToAny, nearestFreeTile, isBlocked, GATE_OPEN, type Grid, type Point } from './pathfinding';
 import {
@@ -76,6 +77,8 @@ export interface Unit {
   owner: number;
   x: number;
   z: number;
+  /** Inte enheten själv utan minnet av ett vilt djur i dimman (se memory.ts). */
+  remembered?: boolean;
   /** Position förra ticken (för mjuk rendering). */
   px: number;
   pz: number;
@@ -467,6 +470,8 @@ const AUTO_SCOUT_STEP = 3;
 const AUTO_SCOUT_HOME_WEIGHT = 0.5;
 /** Synfältet räknas om var fjärde tick (5 gånger per sekund). */
 const VISIBILITY_TICKS = 4;
+/** Jägare följer ett djur som inte syns så här nära (rutor). Längre bort går de dit laget såg det senast. */
+const TRACK_RADIUS = 10;
 /** Får byter ägare: kollas så här ofta (tickar). */
 const HERD_TICKS = 10;
 /** Kastspjutets fart när villagers jagar. */
@@ -638,6 +643,10 @@ export class World {
   readonly explored: Uint8Array[];
   readonly visible: Uint8Array[];
   private ticks = 0;
+  /** Räknas upp när världen kan ha ändrats (tick, kommando, ny syn): då räknas minnets listor om. */
+  revision = 0;
+  /** Vad varje spelare vet om kartan (krigsdimman). */
+  readonly memory: Memory[];
   private nextId = 1;
   /** Uppslag för stats() (töms när en uppgradering blir klar). */
   private readonly statsCache = new Map<string, UnitStats>();
@@ -689,6 +698,9 @@ export class World {
     if (mode === 'battle') this.reveal = ['all', 'all'];
     this.spawnStartUnits();
     for (const a of this.map.animals) this.spawnUnit(a.kind, a.owner, a.x, a.z);
+    this.memory = [new Memory(this, 0), new Memory(this, 1)];
+    // Matchens början syns om kartan är avslöjad som utforskad (annars täcker det svarta tills någon har varit där).
+    for (const m of this.memory) m.remember(true);
     this.updateVisibility();
   }
 
@@ -708,6 +720,9 @@ export class World {
 
   /** Räknar om vad varje spelare ser (enheter, byggnader och stadshus) och vad som är utforskat. */
   updateVisibility(): void {
+    // Först med den gamla synen: det som just försvinner ur sikte minns man som det såg ut nu.
+    for (const m of this.memory) m.remember();
+    this.revision++;
     const size = this.map.size;
     for (let owner = 0; owner < this.visible.length; owner++) {
       const vis = this.visible[owner];
@@ -754,6 +769,13 @@ export class World {
       }
       this.rememberNodes(owner);
     }
+    this.revision++;
+    for (const m of this.memory) m.remember();
+  }
+
+  /** Så mycket som spelaren vet att det finns kvar i fyndigheten (det som togs i dimman syns först när man är där igen). */
+  knownNodeAmount(owner: number, n: ResourceNode): number {
+    return this.isVisible(owner, n.tx, n.tz) ? n.amount : this.seenNodeAmount[owner]?.[n.id] ?? n.amount;
   }
 
   /** Fyndigheter spelaren ser just nu: minnet skrivs över med hur de ser ut nu. */
@@ -795,9 +817,13 @@ export class World {
   structureHp(id: number): { hp: number; max: number; at: number } {
     const p = this.producerById(id);
     if (!p) return { hp: 0, max: 1, at: -99 };
-    const max = this.structureStats(p.owner, p.kind).hp;
-    const built = p.done ? 1 : Math.max(0.02, this.buildingById(id)?.progress ?? 1);
-    const w = this.wounds.get(id);
+    return this.hpOf({ id, kind: p.kind, owner: p.owner, progress: p.done ? 1 : this.buildingById(id)?.progress ?? 1 });
+  }
+
+  hpOf(b: { id: number; kind: BuildingKind; owner: number; progress: number }): { hp: number; max: number; at: number } {
+    const max = this.structureStats(b.owner, b.kind).hp;
+    const built = b.progress >= 1 ? 1 : Math.max(0.02, b.progress);
+    const w = this.wounds.get(b.id);
     return { hp: Math.max(0, max * built - (w?.damage ?? 0)), max, at: w?.at ?? -99 };
   }
 
@@ -1092,6 +1118,32 @@ export class World {
     return this.fitsRect(tx, tz, BUILDING_TYPES[kind].size, owner);
   }
 
+  /**
+   * Får byggnaden plats så vitt spelaren vet? Som canPlace, men det som står gömt i dimman avslöjas inte, och det man
+   * minns (en byggnad som är riven, ett träd som är hugget) är i vägen tills man har sett att det är borta.
+   */
+  seemsPlaceable(kind: BuildingKind, tx: number, tz: number, owner: number, gateAxis: GateAxis = 'x'): boolean {
+    if (this.fits(kind, tx, tz, owner, gateAxis)) return this.nothingRemembered(kind, tx, tz, owner, gateAxis);
+    const known = this.memory[owner];
+    // Bara fiendens byggnader som spelaren inte vet om får räknas bort. Allt annat är ett riktigt nej.
+    const hidden = this.structures().filter((s) => s.owner !== owner && !known.structure(s.id));
+    if (!hidden.length) return false;
+    return tilesOf({ tx, tz, size: BUILDING_TYPES[kind].size, gateAxis: BUILDING_TYPES[kind].gate ? gateAxis : undefined }).every((t) =>
+      (BUILDING_TYPES[kind].gate ? this.gateTileFree(t.x, t.z, owner) : this.fitsRect(t.x, t.z, 1, owner)) ||
+      (this.isExplored(owner, t.x, t.z) && hidden.some((s) => covers(s, t.x, t.z)))) && this.nothingRemembered(kind, tx, tz, owner, gateAxis);
+  }
+
+  private nothingRemembered(kind: BuildingKind, tx: number, tz: number, owner: number, gateAxis: GateAxis): boolean {
+    const known = this.memory[owner].structures().filter((s) => !s.inSight);
+    return tilesOf({ tx, tz, size: BUILDING_TYPES[kind].size, gateAxis: BUILDING_TYPES[kind].gate ? gateAxis : undefined }).every((t) => {
+      const id = this.nodeAtTile[t.z * this.map.size + t.x];
+      const n = id >= 0 ? this.nodes[id] : null;
+      // Fyndigheten finns inte kvar, men det har spelaren inte sett.
+      if (n && n.amount <= 0 && this.knownNodeAmount(owner, n) > 0) return false;
+      return !known.some((s) => covers(s, t.x, t.z));
+    });
+  }
+
   private fitsRect(tx: number, tz: number, s: number, owner: number): boolean {
     // Bara på mark som spelaren har utforskat (som i AoE2).
     for (let z = tz; z < tz + s; z++) for (let x = tx; x < tx + s; x++) if (!this.isExplored(owner, x, z)) return false;
@@ -1173,6 +1225,7 @@ export class World {
   // ---------- Kommandon ----------
 
   issue(cmd: Command): void {
+    this.revision++;
     const units = cmd.unitIds
       .map((id) => this.unitById(id))
       .filter((u): u is Unit => !!u && UNIT_TYPES[u.kind].speed > 0 && u.garrisonedIn === null && u.owner !== GAIA && !u.carcass && u.hp > 0);
@@ -1275,11 +1328,16 @@ export class World {
         break;
       case 'hunt': {
         // Villagers jagar/slaktar; soldater anfaller levande djur (kadavret blir kvar åt villagers).
-        const t = this.unitById(cmd.targetId);
-        if (!t || !isAnimal(t.kind) || (t.carcass && t.food <= 0)) return;
         for (const u of units) {
+          // Ett djur i dimman: det laget minns gäller, även om det har ätits upp sedan dess (det ser de när de kommer fram).
+          const lost = this.memory[u.owner]?.lostAnimal(cmd.targetId);
+          const t = lost ?? this.unitById(cmd.targetId);
+          if (!t || !isAnimal(t.kind) || (t.carcass && t.food <= 0)) continue;
           if (u.kind === 'villager') this.setOrder(u, { type: 'hunt', targetId: t.id, phase: 'go' }, !!cmd.queue);
-          else if (!isAnimal(u.kind) && !t.carcass) this.setOrder(u, { type: 'attack', targetId: t.id, auto: false }, !!cmd.queue);
+          else if (!isAnimal(u.kind) && !t.carcass) {
+            if (lost) this.setOrder(u, { type: 'move', x: lost.x, z: lost.z, attackMove: false }, !!cmd.queue);
+            this.setOrder(u, { type: 'attack', targetId: t.id, auto: false }, !!lost || !!cmd.queue);
+          }
         }
         break;
       }
@@ -1449,7 +1507,7 @@ export class World {
         break;
       case 'gather': {
         const n = this.nodes[cmd.nodeId];
-        if (!n || n.amount <= 0) return;
+        if (!n || this.knownNodeAmount(units[0]?.owner ?? 0, n) <= 0) return;
         // De närmaste tar den tryckta fyndigheten (högst GATHER_ORDER_PER_NODE), resten sprids ut
         // på bästa fyndigheterna runt omkring (nära avlämningen, inte trängsel).
         const vills = units.filter((u) => u.kind === 'villager');
@@ -1481,6 +1539,7 @@ export class World {
   // ---------- Tick ----------
 
   tick(dt = TICK_SECONDS): void {
+    this.revision++;
     for (const ai of this.ais) ai?.update(this);
     this.time += dt;
     if (this.cheat(0, 'resources')) for (const k of RESOURCE_KINDS) this.stock[0][k] = Math.max(this.stock[0][k], TEST_STOCK);
@@ -1541,6 +1600,7 @@ export class World {
         this.respawns.splice(i, 1);
       }
     }
+    this.revision++;
   }
 
   // ---------- Internt ----------
@@ -1974,7 +2034,7 @@ export class World {
       }
       case 'attack': {
         const t = this.unitById(o.targetId);
-        const giveUp = !t || t.hp <= 0 || t.garrisonedIn !== null || t.owner === u.owner || (o.auto && this.stopChasing(u, t));
+        const giveUp = !t || t.hp <= 0 || t.garrisonedIn !== null || t.owner === u.owner || (o.auto && this.stopChasing(u, t)) || (isAnimal(t.kind) && !this.tracks(u, t));
         if (giveUp) {
           const r = u.resume;
           if (r && r.type !== 'idle') {
@@ -2644,6 +2704,12 @@ export class World {
     }
 
     let n = this.nodes[o.nodeId];
+    if (n && n.amount <= 0 && o.phase === 'go' && this.knownNodeAmount(u.owner, n) > 0) {
+      // Tömd i dimman: det vet villagern inte förrän den ser platsen.
+      this.followPath(u, dt);
+      if (u.path.length === 0) u.path = this.pathToBuilding(u, { tx: n.tx, tz: n.tz, size: 1 });
+      if (u.path.length > 0) return;
+    }
     if (!n || n.amount <= 0) {
       // Slut: ta en likadan i närheten, annars gå och lämna det som bärs.
       const next = n ? this.likeNode(u, n) : undefined;
@@ -2903,7 +2969,8 @@ export class World {
       else if (t.kind === 'sheep' && t.owner === owner) rank = 3;
       else if (t.kind === 'deer' && kind === 'deer') rank = 4;
       else continue;
-      if (!this.canSeeUnit(owner, t)) continue;
+      // Vilt som nyss sprang in i dimman hittar de ändå (radien är liten).
+      if (!this.canSeeUnit(owner, t) && !(t.kind !== 'sheep' && this.isExplored(owner, Math.floor(t.x), Math.floor(t.z)))) continue;
       const d = dist(p, t);
       if (d > radius || (safe && !safe(t))) continue;
       if (this.animalRoom(t) <= 0) rank += 10; // fullt runt djuret: bara om inget annat finns
@@ -2948,7 +3015,22 @@ export class World {
     // Någon annan gav dödsstöten i samma tick: vänta tills djuret har blivit ett kadaver.
     if (t && isAnimal(t.kind) && !t.carcass && t.hp <= 0) return;
 
-    if (!t || !this.huntable(t)) {
+    // Djuret syns inte och är inte alldeles i närheten: gå dit laget såg det senast.
+    const lost = t && this.tracks(u, t) ? undefined : this.memory[u.owner]?.lostAnimal(o.targetId);
+    if (lost) {
+      o.phase = 'go';
+      o.spot = undefined;
+      u.repathTimer -= dt;
+      if (u.repathTimer <= 0 || u.path.length === 0) {
+        u.path = findPath(this.gridOf(u.owner), u.x, u.z, lost.x, lost.z) ?? [];
+        u.repathTimer = 0.6;
+      }
+      this.followPath(u, dt);
+      if (u.path.length === 0) this.stepToward(u, lost.x, lost.z, this.stats(u.owner, u.kind).speed * this.tuning.move * dt);
+      return;
+    }
+
+    if (!t || !this.huntable(t) || !this.tracks(u, t)) {
       // Slut: nästa djur i närheten, annars lämna det som bärs.
       const next = this.nextHuntTarget(u.owner, t?.x ?? u.x, t?.z ?? u.z, RETASK_RADIUS, t?.kind, t?.id);
       if (next) {
@@ -3210,6 +3292,7 @@ export class World {
     r.monastery = null;
     r.x = x;
     r.z = z;
+    this.memory[owner]?.noteRelic(r);
     this.events.push({ type: 'relicDropped', owner, x, z });
   }
 
@@ -4675,6 +4758,8 @@ export class World {
         const from = b.owner;
         this.emptyBuilding(b);
         b.owner = u.owner;
+        // Den som förlorade den vet vems den är nu, även om ingen står i närheten.
+        this.memory[from]?.noteStructure(b);
         this.events.push({ type: 'converted', owner: u.owner, from, x: midX(b), z: midZ(b), building: b.kind, died: false });
       }
     }
@@ -4858,11 +4943,16 @@ export class World {
     return this.isVisible(owner, Math.floor(x), Math.floor(z));
   }
 
-  /** Syns enheten för laget? Egna alltid, vildsvin och hjortar även i utforskad dimma (som i AoE2), övriga bara i direkt synhåll. */
+  /** Vet enheten var djuret är? Det syns för laget, eller är så nära att spåren räcker. */
+  private tracks(u: Unit, t: Unit): boolean {
+    return dist(u, t) <= TRACK_RADIUS || this.canSeeUnit(u.owner, t);
+  }
+
+  /** Syns enheten för laget? Egna alltid, övriga bara i direkt synhåll. Minnet av ett djur (memory.ts) syns där det senast sågs. */
   canSeeUnit(owner: number, u: Unit): boolean {
     if (u.garrisonedIn !== null) return false;
     if (u.owner === owner) return true;
-    if (u.kind === 'boar' || u.kind === 'deer') return this.isExplored(owner, Math.floor(u.x), Math.floor(u.z));
+    if (u.remembered) return this.isExplored(owner, Math.floor(u.x), Math.floor(u.z));
     return this.visibleTo(owner, u.x, u.z);
   }
 

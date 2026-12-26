@@ -669,6 +669,14 @@ export function towerLevel(techs: ReadonlySet<TechId>): number {
   return n;
 }
 
+/** Byggnadens uppgraderade utseende: tornets nivå, befästa murar och portar, borgens skyttegångar. */
+export function structureLevel(kind: BuildingKind, techs: ReadonlySet<TechId>): number {
+  if (kind === 'tower') return towerLevel(techs);
+  if (kind === 'stoneWall' || kind === 'gate') return techHas(techs, (t) => t.fortWall) ? 1 : 0;
+  if (kind === 'castle') return techs.has('hoardings') ? 1 : 0;
+  return 0;
+}
+
 /** Murar, portar och åkrar får inte murarskråets och byggmästarnas bonus (som i AoE2). */
 const isWallKind = (kind: BuildingKind): boolean => !!(BUILDING_TYPES[kind].wall || BUILDING_TYPES[kind].gate);
 

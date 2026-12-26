@@ -208,10 +208,16 @@ export class InfoPanel {
     return all.length ? `${all.filter((t) => have.has(t)).length}/${all.length}` : '';
   }
 
+  /** Fiendens byggnad i dimman: hälsan den hade när den senast syntes. */
+  private healthOf(id: number, owner: number): { hp: number; max: number } {
+    const k = owner === PLAYER ? undefined : this.world.memory[PLAYER].structure(id);
+    return k ? { hp: k.hp, max: k.maxHp } : this.world.structureHp(id);
+  }
+
   private buildingBar(kind: ProducerKind, owner: number, act: string, id: number): string {
     const d = BUILDING_TYPES[kind];
     const a = this.world.arrowInfo(owner, kind);
-    const h = this.world.structureHp(id);
+    const h = this.healthOf(id, owner);
     const st = this.world.structureStats(owner, kind);
     const parts: string[] = [`❤️${num(Math.ceil(h.hp), 0)}${h.hp < h.max ? `/${num(h.max, 0)}` : ''}`, `🛡️${st.meleeArmor}/${st.pierceArmor}`];
     if (a) parts.push(`⚔️${plus(a.damage, a.damage + a.upDamage)}`, `🎯${plus(a.range, a.range + a.upRange)}`);
@@ -407,7 +413,7 @@ export class InfoPanel {
     // Hälsa och rustning: grundvärdet i epoken + uppgraderingarna.
     const st = w.structureStats(owner, kind);
     const base = structureStats(kind, w.age[owner] ?? 'dark', NO_TECHS);
-    const h = id !== undefined ? w.structureHp(id) : undefined;
+    const h = id !== undefined ? this.healthOf(id, owner) : undefined;
     body += section('Hälsa', row('❤️ Hälsa', `${h && h.hp < h.max ? `${num(Math.ceil(h.hp), 0)} av ` : ''}${plusSum(base.hp, st.hp, 0)}`) +
       row('🛡️ Mot närstrid / pilar', `${plus(base.meleeArmor, st.meleeArmor)} / ${plus(base.pierceArmor, st.pierceArmor)}`) +
       (owner === PLAYER && h && h.hp < h.max ? row('🔧 Laga', `${costText(repairCost(kind, 1 - h.hp / h.max)) || '–'} – markera villagers och tryck på byggnaden`) : ''));

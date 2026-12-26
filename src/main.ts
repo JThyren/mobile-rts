@@ -700,7 +700,9 @@ function frame(): void {
     rig.update(dt, joy.magnitude > 0 ? joy : kb);
   }
 
-  worldView.updateAges(world.age);
+  // Bara det spelaren känner till (krigsdimman, se sim/memory.ts).
+  const known = world.memory[0].structures();
+  worldView.updateTownCenters(known.filter((b) => b.id < 0));
   worldView.updateRoofs(world.units.filter((u) => u.garrisonedIn === null && world.canSeeUnit(0, u)), settings.tcRoofFade, dt);
   ctrl.update();
   // Följ-läget: kameran glider mjukt efter de följda enheterna.
@@ -737,7 +739,7 @@ function frame(): void {
   );
   // Det spelaren senast såg (krigsdimma): förbrukning utanför synen syns först när man spanar dit igen.
   worldView.updateNodes({
-    camera: rig.camera, amounts: world.seenNodeAmount[0], felled: world.seenNodeFelled[0], visible: world.visible[0], nodes: world.nodes, buildings: world.buildings,
+    camera: rig.camera, amounts: world.seenNodeAmount[0], felled: world.seenNodeFelled[0], visible: world.visible[0], nodes: world.nodes, buildings: known,
   });
   shelterButtons.update();
 

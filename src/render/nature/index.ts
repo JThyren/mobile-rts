@@ -212,7 +212,7 @@ export class NatureView {
   private readBuildings(buildings: readonly Building[]): void {
     let sum = 0;
     for (const b of buildings) sum += b.id;
-    const key = `${buildings.length},${sum},${this.map.objects.length}`;
+    const key = `${buildings.length},${sum}`;
     if (key === this.coverKey) return;
     this.coverKey = key;
     this.dirty = true;
@@ -221,7 +221,6 @@ export class NatureView {
       for (let z = tz; z < tz + size; z++) for (let x = tx; x < tx + size; x++) this.covered.add(z * this.map.size + x);
     };
     for (const b of buildings) add(b.tx, b.tz, b.size);
-    for (const o of this.map.objects) if (o.kind === 'townCenter') add(o.tx, o.tz, o.size);
   }
 
   /** Marken som syns, som två trapetser: på marknivå och i höjd med trädtopparna på en kulle. */
