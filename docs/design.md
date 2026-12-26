@@ -545,6 +545,7 @@ Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är
 | Kastare (mot-skytt) | skytt | 30 | 2 (spjut), **+3 mot skyttar** | 4 | 0/**3** | 2,4 | 25 mat · 35 trä (inget guld) | 14 s | feodal |
 | Spejare | ryttare | 45 | 3 | närstrid | 0/2 | 3,8 (ser 8) | 80 mat | 15 s | feodal (en från start) |
 | Pansarryttare (tung ryttare) | ryttare | 100 | 10 | närstrid | 2/2 | 3,3 | 60 mat · 75 guld | 24 s | borg |
+| Murbräcka (AoE2:s battering ram) | belägring | 175 | 2, **+150 mot byggnader**, +40 mot belägring | närstrid | **−3**/180 | 1,8 (+0,1 per fotsoldat) | 160 trä · 75 guld | 18 s | borg |
 | Katapult (AoE2:s mangonel) | belägring | 50 | 40 (närstrid) på ett område | 7, **minst 3** | 0/6 | 1,8 | 160 trä · 135 guld | 23 s | borg |
 | Ballista (AoE2:s scorpion) | belägring | 40 | 11 (pil) på alla i banan | 7, **minst 2** | 0/7 | 1,9 | 75 trä · 75 guld | 15 s | borg |
 
@@ -612,7 +613,7 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Egna modeller** för långsvärdsman, pikenerare, armborstskytt, elitkastare och lätt ryttare (se *Stil*). Modellen byts direkt när uppgraderingen blir klar.
 - **Byggnaderna byter utseende med epoken** (alla spelarens byggnader på en gång, som i AoE2, och spökbyggnaden): *mörka tiden* timmerstockar och plank; *feodaltiden* kalkat korsvirke på stensockel; *borgtiden* huggen sten med hörnkedjor, tinnar och fanor med guldkant; *imperietiden* ljusare slät sten och guldknoppar. Taken är alltid i lagfärg så att ägaren syns uppifrån. **Storleken är densamma i alla epoker** (ägarens beslut): bredd, väggar, torn och takhöjd ändras aldrig, bara material, takform och detaljer; det enda som får sticka upp olika högt är flaggor och knoppar. Gäller även stadshuset och borgen.
 - **Stadshuset** (ägarens önskan: likt AoE2:s stadshus): en kärnbyggnad med huvudtak i lagfärg, omgiven av en öppen veranda med ett lägre tak på stolpar. *Mörka tiden* timrad kärna, halmtak runt om och en liten takryttare; *feodaltiden* korsvirke med takkupor och spåntak; *borgtiden* sten, tegeltak, tinnar och ett centralt torn; *imperietiden* fyra hörntorn och ett torn med spetsigt tak. Framsidan är alltid vänd mot kameran, också motståndarens.
-- **Kvar i borgtiden** (som i AoE2 DE): belägringsverkstadens murbräcka och belägringstorn (se *Belägringsverkstaden*), riddarlinjens hästbågskytt, stadshusets borgtidsteknik, murar och portar. När två av borgtidens byggnader finns låses imperietiden upp.
+- **Kvar i borgtiden** (som i AoE2 DE): belägringsverkstadens belägringstorn (se *Belägringsverkstaden*), riddarlinjens hästbågskytt, stadshusets borgtidsteknik, murar och portar. När två av borgtidens byggnader finns låses imperietiden upp.
 
 - **Marknaden** (som i AoE2): sälj eller köp mat/trä/sten i partier om 100 mot guld. Startpris 100 guld per parti, priserna gemensamma för alla spelare. Varje köp höjer priset med 6, varje försäljning sänker det med 6 (25–400). Säljer man får man 70 % av priset. Knapparna visar aktuell kurs, t.ex. "100→70🪙" och "100🪙→100".
 - Enheternas modeller: se *Stil*. Smedjan (ägaren tyckte att den gamla såg ut som ett stort hus) är en öppen verkstad: en låg ässja i sten med hög kraftig skorsten och glödande eldstad, ett skjul i lagfärg, och framför det städ på en stubbe, slipsten, kylkar, kol och ett vapenställ med svärd, spjut och sköldar.
@@ -620,11 +621,28 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 ### Belägringsverkstaden (byggt – ägarens önskan, som i AoE2 DE)
 - **Belägringsverkstad** 🛠️ i militärmenyn: borgtiden, 200 trä, **kräver smedja**, 4×4 rutor, byggtid 13 s (en tredjedel av AoE2:s 40 s). Räknas som borgtidsbyggnad för imperietiden (tillsammans med klostret). Får ett genvägskort bland de militära.
 - **Vad AoE2 DE:s verkstad tränar** (uppslaget i teknikträdet): murbräcka, mangonel, scorpion och belägringstorn i borgtiden; i imperietiden förstärkt murbräcka → belägringsmurbräcka, onager → belägringsonager, tung scorpion och bombardkanon (kräver kemi). Epokerna kommer från egen kunskap om AoE2 DE, inte ur datan.
-- **Byggt nu:** de två som slåss mot enheter. Kostnader som AoE2 DE, tider halva, fart ~3×, belägringsklass (smedjans uppgraderingar gäller inte).
+- **Byggt nu:** katapult och ballista som slåss mot enheter, och murbräckan som river. Kostnader som AoE2 DE, tider halva, fart ~3×, belägringsklass (smedjans uppgraderingar gäller inte).
   - **☄️ Katapult** (mangonel): skjuter en sten i en hög båge som landar **där målet stod** när den sköts – den som flyttar sig hinner undan. Skadar alla inom skaderadien (⚙ Belägring, standard 1 ruta): full skada i mitten, hälften i kanten. **Skadar egna också** (som i AoE2, går att slå av). Kan inte skjuta på fiender närmare än 3 rutor; de släpps och den tar en annan inom räckhåll. Armen slår upp när den skjuter och vevas tillbaka. Nedslaget syns som en dammpuff.
   - **🔩 Ballista** (scorpion): bulten flyger rakt till räckviddens slut (eller förbi målet) och skadar **varje fiende i banan** en gång. Inte egna. Minst 2 rutor.
   - Uppmätt: en sten mot 9 svärdsmän i klump träffade 7 (40 skada), två stenar dödade 6. En bult mot 5 bågskyttar i rad träffade alla fem. En svärdsman som når fram slår en katapult utan att skadas.
-- **Kvar:** **murbräcka** och **belägringstorn** (murbräckan slår bara byggnader, tornet för trupper över murar). Byggnader kan nu rivas, så de har något att göra. Imperietidens steg kommer med imperietiden.
+  - **Murbräcka** (ram, ägarens önskan: som på AoE2:s wiki). Tre steg, samma pris (160 trä · 75 guld, 18 s) i alla:
+
+| | Epok | Liv | Mot byggnader | Mot belägring | Rustning | Stöten träffar | Uppgradering |
+|---|---|---|---|---|---|---|---|
+| Murbräcka | borg | 175 | 2 +150 | +40 | −3/180 | bara målet | – |
+| Förstärkt murbräcka (capped) | imperie | 200 | 3 +160 | +50 | −2/190 | byggnader och belägringsvapen inom 1,5 rutor | 300 mat, 25 s |
+| Belägringsmurbräcka (siege ram) | imperie | 270 | 4 +200 | +65 | −1/195 | inom 2 rutor | 1000 mat, 38 s, efter förstärkt |
+
+    - En stöt var femte sekund. Slår **bara byggnader och belägringsvapen**. Anfaller gruppen en vanlig enhet följer den med dit. Ledig ger den sig på byggnader den ser (inte vid *Stå kvar*). Egna byggnader skadas inte.
+    - **Pilar gör 1 i skada**, så den tar emot torns och borgars pilar åt armén. Närstrid gör extra skada: tre svärdsmän krossar den på cirka 10 s i AoE2-tempo.
+    - **Sex platser** för fotfolk, skyttar till fots och villagers. Markera dem och **tryck på murbräckan** (går att slå av). Varje **fotsoldat** ger +10 mot byggnader och +0,1 fart (AoE2 +0,05; full går den lika fort som en svärdsman, som där). Skyttar och villagers är bara skyddade. Ingen läker inuti. En vimpel på taket visar att någon är inne, också för motståndaren. **Släpp ut** med knappen eller bubblan ovanför. Krossas eller omvänds den kliver alla ut oskadda.
+    - Munkar måste stå intill för att omvända den (och ha benådning). Krigsingenjörer ger +20 % på grundbonusen men inte på fotfolkets tillägg.
+    - Inställningar: ⚙ Belägring (skada och fart per fotsoldat, trycket).
+    - Uppmätt i AoE2-tempo: en tom murbräcka river en kasern på 66 s, en full på 46 s. Tre river en borg på 51 s om ingen stör. En ensam hinner inte: borgens pilar krossar den på cirka en minut.
+    - AI:n tränar 2–3 när den hittat fiendens byggnader, uppgraderar dem och skickar minst två mot borgar, torn och stadshus. Den lastar dem inte med fotfolk.
+    - Modell: hudar över en trästomme och trubbig stock, plankor med järnband och järnhuvud, nitad järnplåt och spets. Banden runt taket är i lagfärg.
+  - **Villagers lagar belägringsvapen** (som i AoE2, inte sprängaren): markera bara villagers och tryck på det skadade vapnet. En fjärdedel av takten för byggnader (3,1 liv/s, hälften per extra villager), högst halva priset.
+- **Kvar:** **belägringstorn** (trupper över murar).
 
 ### Borgen (byggt – ägarens önskan, inspirerad av AoE2 DE)
 - **Borg** 🏰 i militärmenyn: borgtiden, **650 sten**, **6×6 rutor** (AoE2 har 4×4; ägarens önskan: en ruta större åt varje håll och 50 % högre, så att den känns massig), byggtid 67 s (en tredjedel av AoE2:s 200 s), synvidd 11. Flera villagers bygger fortare.
@@ -797,7 +815,7 @@ Mål: testa **kontrollkänslan**, inte spelet.
 | **M2d** | Match som i AoE2 (mörka tiden, 3 villagers + spejare), epoker med AoE2:s kostnader och byggnadskrav, låsta knappar, ekonomiuppgraderingar, minikarta, snäpp vid placering, stor avmarkera-knapp (kö-knappen togs bort igen) | 🟡 Byggd – testas |
 | **M2f** | Större karta (120×120), kontrollgrupper (borttagna igen, ersatta av ⚔️ arméknapp), Släpp ut ur stadshuset, box-ytans tryck = order som joysticken | 🟡 Byggd – testas |
 | **M2g** | Kostnader stämda mot AoE2, befolkning per hus som inställning, åtgärdsfältet nere till vänster i alla lägen, större TC-kort, knapp för lediga villagers, 🧭 autospaning för spejaren, styrsystemet Korshår + panorera med höger tumme | 🟡 Byggd – testas |
-| **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra och tredje nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · belägringsverkstad med katapult och ballista byggd · borg med drabant, sprängare och blida byggd · akademi byggd · munkar omvänder och helar · byggnader kan rivas och lagas · kvar: murbräcka, belägringstorn |
+| **M2h** | Borgtiden som i AoE2 DE: linjeuppgraderingar i produktionsbyggnaderna (långsvärdsman, pikenerare, armborstskytt, elitkastare, lätt ryttare) som byter modell, smedjans andra och tredje nivå, byggnader och stadshus som byter utseende med epoken | 🟡 Byggd – testas · belägringsverkstad med murbräcka, katapult och ballista byggd · borg med drabant, sprängare och blida byggd · akademi byggd · munkar omvänder och helar · byggnader kan rivas och lagas · kvar: belägringstorn |
 | **M2i** | Skriptad motståndar-AI med tre svårighetsgrader (ekonomi, epoker, kontringar, anfall/försvar/reträtt, mikro), varning när man blir anfallen | 🟡 Byggd – testas |
 | **M2j** | Stridslabb: ställ upp arméer från en meny, forma terräng (höjd, träd), bygg och mura, starta, kör om | 🟡 Byggd – testas |
 | **M3** | Åtgärdsfält, byggsolfjäder/rad, placering vid korshåret med snäpp, villagers bygger (kö vid flera placeringar) | 🟡 Första version byggd – testas (inga kostnader än) |

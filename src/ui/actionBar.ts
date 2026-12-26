@@ -151,7 +151,7 @@ export class ActionBar {
     // Portens lås byter knappen (🔒 Lås / 🔓 Öppna). Söker villagern skydd byts Skydd mot Tillbaka till arbete.
     const seeking = mode === 'villager' && this.ctrl.villagersSeekingShelter();
     const shelterWork = !!p && this.ctrl.world_().shelterHasWork(p.id);
-    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}|${mode === 'building' && this.ctrl.aiming()}|${!!this.ctrl.ghost?.gateAxis}`;
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}|${mode === 'building' && this.ctrl.aiming()}|${!!this.ctrl.ghost?.gateAxis}|${mode === 'soldier' && this.ctrl.loadedRams().length > 0}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -358,6 +358,7 @@ export class ActionBar {
           ...(this.ctrl.selectedScouts().length > 0
             ? [{ id: 'autoScout', icon: '🧭', label: 'Autospana', action: () => this.ctrl.toggleAutoScout() }]
             : []),
+          ...(this.ctrl.loadedRams().length > 0 ? [{ id: 'unload', icon: '⬆️', label: 'Släpp ut', action: () => this.ctrl.unloadRams() }] : []),
           { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => (grid ? this.setPage('stance') : this.toggleStanceMenu()) },
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },

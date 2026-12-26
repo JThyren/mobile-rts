@@ -323,6 +323,28 @@ const DRAWN: Record<IconName, string> = {
     `<path d="M9.2 20.5 Q16 23 22.8 20.5" fill="none" stroke="#e3c68a" stroke-width="1.3"/>` +
     `<path d="M16 21.8 V27.5" stroke="#e3c68a" stroke-width="1.2"/>` +
     `<circle cx="25.2" cy="17" r="1.6" fill="#e2b48c" stroke="${O}" stroke-width="0.8"/>`,
+  // Murbräckorna: tak på hjul och en stock som sticker ut till höger. Hudar, plankor med järnhuvud, järnplåt med spets.
+  ram:
+    `<rect x="4" y="17.4" width="24" height="5" rx="2.4" fill="${WOOD_L}" stroke="${O}" stroke-width="1.2"/><path d="M25.2 17.6 V22.2" stroke="${WOOD_D}" stroke-width="1.6"/>` +
+    `<rect x="3.6" y="22" width="19" height="3.6" rx="0.8" fill="${WOOD}" stroke="${O}" stroke-width="1.2"/>` +
+    `<path d="M5.6 6.4 H18.6 L23.6 18.4 H1.4Z" fill="#8a5f38" stroke="${O}" stroke-width="1.4" stroke-linejoin="round"/>` +
+    `<path d="M4 11.6 L9.4 12.6 L13.4 11.4 L20.6 12.4 M9.8 6.8 L9 18 M15.4 6.8 L16.8 18" fill="none" stroke="#5f3d20" stroke-width="1.1"/>` +
+    smallWheel(8, 26.6, 3.8) + smallWheel(18.6, 26.6, 3.8),
+  cappedRam:
+    `<rect x="4" y="17.2" width="20" height="5" rx="1" fill="${WOOD_L}" stroke="${O}" stroke-width="1.2"/>` +
+    `<path d="M22.6 16.2 H26.6 Q31 16.8 31 19.8 Q31 22.8 26.6 23.4 H22.6Z" fill="${STEEL}" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/><path d="M25 16.4 V23.2" stroke="${STEEL_D}" stroke-width="1.2"/>` +
+    `<rect x="3.6" y="22" width="18" height="3.6" rx="0.8" fill="${WOOD}" stroke="${O}" stroke-width="1.2"/>` +
+    `<path d="M5.6 6 H18 L22.6 18 H1.4Z" fill="${WOOD_L}" stroke="${O}" stroke-width="1.4" stroke-linejoin="round"/>` +
+    `<path d="M4.6 9 H19.2 M3.4 12 H20.3 M2.4 15 H21.4" stroke="${WOOD_D}" stroke-width="1"/><path d="M8.2 6.4 L6.2 17.6 M15.6 6.4 L18 17.6" stroke="${STEEL_L}" stroke-width="1.7"/>` +
+    smallWheel(7.6, 26.6, 3.8) + smallWheel(18, 26.6, 3.8),
+  siegeRam:
+    `<rect x="4" y="17.2" width="18" height="5" rx="1" fill="${WOOD_L}" stroke="${O}" stroke-width="1.2"/>` +
+    `<path d="M21.4 15.4 L25 14.8 L31.4 19.7 L25 24.6 L21.4 24Z" fill="${STEEL}" stroke="${O}" stroke-width="1.3" stroke-linejoin="round"/><path d="M22 19.7 H30" stroke="${STEEL_D}" stroke-width="1.1"/>` +
+    `<rect x="3.6" y="22" width="17.4" height="3.6" rx="0.8" fill="${WOOD}" stroke="${O}" stroke-width="1.2"/>` +
+    `<path d="M5.6 5.6 H17.6 L22 18 H1.4Z" fill="${STEEL_D}" stroke="${O}" stroke-width="1.4" stroke-linejoin="round"/>` +
+    `<path d="M3.8 11.4 H19.4 M9.4 6 L7.8 17.6 M14 6 L15.4 17.6" stroke="${STEEL_L}" stroke-width="1.2"/>` +
+    [[7, 8.4], [11.6, 8.4], [16.2, 8.4], [5, 14.8], [11.6, 14.8], [18.4, 14.8]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="0.9" fill="#eef2f5"/>`).join('') +
+    smallWheel(7.4, 26.6, 3.8) + smallWheel(17.6, 26.6, 3.8),
   mangonel:
     `<rect x="3" y="19" width="26" height="4" rx="1" fill="${WOOD}" stroke="${O}" stroke-width="1.2"/>` +
     bar('M15 19.5 L19 9.5 L23 19.5', WOOD, 2, 1.1) +

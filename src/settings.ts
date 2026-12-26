@@ -360,6 +360,9 @@ export const SETTINGS = [
 
   // --- Belägring ---
   { key: 'siegeSplash', section: 'Belägring', label: 'Katapultstenens skaderadie', type: 'range', min: 0.3, max: 2.5, step: 0.1, default: 1, unit: 'rutor', help: 'Stenen landar där målet stod när den sköts och skadar alla inom radien: full skada i mitten, hälften i kanten. Står trupperna tätt träffas många.' },
+  { key: 'ramCrewAttack', section: 'Belägring', label: 'Murbräcka: skada per fotsoldat inuti', type: 'range', min: 0, max: 40, step: 1, default: 10, help: 'Extra skada mot byggnader för varje fotsoldat i murbräckan (AoE2: 10). Skyttar och villagers är bara skyddade.' },
+  { key: 'ramCrewSpeed', section: 'Belägring', label: 'Murbräcka: fart per fotsoldat inuti', type: 'range', min: 0, max: 0.4, step: 0.02, default: 0.1, unit: 'rutor/s', help: 'Extra fart för varje fotsoldat. Med sex inuti går den lika fort som en svärdsman, som i AoE2.' },
+  { key: 'ramTapBoard', section: 'Belägring', label: 'Tryck på murbräckan = kliv in', type: 'toggle', default: true, help: 'Med fotfolk, skyttar eller villagers markerade: ett tryck på en egen murbräcka med plats låter dem kliva in. Av = trycket markerar murbräckan.' },
   { key: 'siegeFriendlyFire', section: 'Belägring', label: 'Katapulten skadar egna', type: 'toggle', default: true, help: 'Som i AoE2: egna enheter nära nedslaget skadas också. Skjut inte in i en strid där de egna står.' },
 
   // --- Minikarta ---

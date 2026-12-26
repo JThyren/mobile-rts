@@ -27,10 +27,11 @@ import {
   type ProducerKind, type TechId, type Tradeable, type UnitStats, type Cost,
   solidPart,
   structureStats, structureDamage, canRaze, towerLevel, techSum, techHas, convertibleBuilding, TOWER_LEVELS,
-  REPAIR_HP_PER_SECOND, repairPrice, RAZE_NEXT_RADIUS, SPIES_GOLD_PER_VILLAGER,
+  REPAIR_HP_PER_SECOND, REPAIR_COST, repairPrice, RAZE_NEXT_RADIUS, SPIES_GOLD_PER_VILLAGER,
   CONVERT_RANGE, CONVERT_PRAYER_SECONDS, CONVERT_MIN, CONVERT_MAX, CONVERT_CHANCE, CONVERT_SCOUT, CONVERT_BUILDING, FAITH_SECONDS,
   HEAL_RANGE, HEAL_PER_SECOND, HEAL_SEEK_RADIUS, SHELTER_HEAL, SHELTER_HEAL_CASTLE, isScoutLine,
   CANNON_DAMAGE, CANNON_RANGE, CANNON_RELOAD, CANNON_SPLASH, CANNON_SPEED,
+  RAM_CREW_ATTACK, RAM_CREW_SPEED, MEND_RATE, canRide, canBeMended,
   type StructureStats,
 } from './defs';
 
@@ -66,7 +67,11 @@ export type Order =
    */
   | { type: 'convert'; targetId: number; prayed: number; prayers: number }
   /** Munk: hela en egen enhet. auto = på egen hand. */
-  | { type: 'heal'; targetId: number; auto: boolean };
+  | { type: 'heal'; targetId: number; auto: boolean }
+  /** Fotfolk, skyttar och villagers: kliv in i murbräckan. */
+  | { type: 'board'; ramId: number }
+  /** Villager: laga ett eget belägringsvapen. */
+  | { type: 'mend'; targetId: number };
 
 /** Ordrar där villagern arbetar på en plats intill en resurs. */
 type SpotOrder = Extract<Order, { type: 'gather' | 'hunt' }>;
@@ -105,6 +110,7 @@ export interface Unit {
   lastHitAt: number;
   isBuilding: boolean;
   /** Skyddet (Shelter.id) enheten sitter i, annars null. Då syns den inte och kan inte skadas. */
+  /** Murbräckans id när enheten sitter i en sådan: då följer den med den. */
   garrisonedIn: number | null;
   /** Senaste arbetet som villagern höll på med innan den sökte skydd (för "Tillbaka till arbete"). */
   savedWork: { order: Order; queue: Order[] } | null;
@@ -133,6 +139,8 @@ export interface Unit {
   /** Senaste gången en fiendemunk bad för enheten / enheten helades (för renderingen). */
   prayedAt: number;
   healedAt: number;
+  /** När någon senast lagade vapnet (den första varje tick ger full takt, resten hälften). */
+  mendedAt: number;
   /** Blida: 0 = ihoppackad, 1 = uppställd och kan skjuta. */
   deploy: number;
 }
@@ -317,6 +325,9 @@ export interface SiegeTuning {
   friendlyFire: boolean;
   /** Blidan: sekunder att ställa upp eller packa ihop. */
   pack: number;
+  /** Murbräckan: extra skada mot byggnader och extra fart (rutor/s) per fotsoldat inuti. */
+  crewAttack: number;
+  crewSpeed: number;
 }
 
 /** En förstörd byggnad (för renderingen: rök och bråte). Rensas efter RUIN_SECONDS. */
@@ -392,6 +403,12 @@ export type Command =
   /** Munkar: omvänd fienden (enhet eller byggnad, se convertLock) / hela en egen enhet. */
   | { type: 'convert'; unitIds: number[]; targetId: number; queue?: boolean }
   | { type: 'heal'; unitIds: number[]; targetId: number; queue?: boolean }
+  /** Kliv in i den egna murbräckan (de närmaste som får plats). */
+  | { type: 'board'; unitIds: number[]; ramId: number; queue?: boolean }
+  /** Murbräckor: släpp ut alla. */
+  | { type: 'unload'; unitIds: number[] }
+  /** Villagers: laga ett eget belägringsvapen. */
+  | { type: 'mend'; unitIds: number[]; targetId: number; queue?: boolean }
   /** Munkar: hämta reliken (den första som kommer fram tar den). */
   | { type: 'relic'; unitIds: number[]; relicId: number; queue?: boolean }
   /** Munkar som bär reliker: ställ in dem i klostret. */
@@ -422,6 +439,10 @@ const FORMATION_SPACING = 0.75;
 const DUMMY_RESPAWN_SECONDS = 6;
 /** Hur nära (utöver enhetens radie) en villager måste stå för att bygga. */
 const BUILD_REACH = 0.55;
+/** Murbräckans avstånd till väggen när den slår (stocken svänger så långt), och hur nära man står för att kliva in i den eller laga den. */
+const RAM_REACH = 0.3;
+const BOARD_REACH = 0.3;
+const MEND_REACH = 0.2;
 /** Platserna runt en fyndighet: så långt från rutans kant står villagern (kroppen rör den), och så här ligger de två på varje sida. */
 const SPOT_EDGE = 0.16;
 const SPOT_ALONG = 0.26;
@@ -573,7 +594,7 @@ export class World {
   ais: ({ update(world: World): void } | null)[] = [];
   /** Katapultnedslag den senaste sekunden (renderingen ritar en dammpuff). */
   impacts: Impact[] = [];
-  siegeTuning: SiegeTuning = { splash: 1, friendlyFire: true, pack: 5 };
+  siegeTuning: SiegeTuning = { splash: 1, friendlyFire: true, pack: 5, crewAttack: RAM_CREW_ATTACK, crewSpeed: RAM_CREW_SPEED };
   /** Förstörda byggnader (renderingen ritar bråten). */
   ruins: Ruin[] = [];
   /**
@@ -1323,6 +1344,12 @@ export class World {
         for (const u of units) {
           if (isAnimal(u.kind)) continue; // får slåss inte
           if (UNIT_TYPES[u.kind].damage <= 0) continue; // munken slåss inte
+          const t = this.unitById(cmd.targetId)!;
+          if (!this.canStrike(u, t)) {
+            // Murbräckan kan inte slå vanliga enheter: den följer med gruppen dit.
+            this.setOrder(u, { type: 'move', x: t.x, z: t.z, attackMove: true }, !!cmd.queue);
+            continue;
+          }
           this.setOrder(u, { type: 'attack', targetId: cmd.targetId, auto: false }, !!cmd.queue);
         }
         break;
@@ -1334,11 +1361,28 @@ export class World {
           const t = lost ?? this.unitById(cmd.targetId);
           if (!t || !isAnimal(t.kind) || (t.carcass && t.food <= 0)) continue;
           if (u.kind === 'villager') this.setOrder(u, { type: 'hunt', targetId: t.id, phase: 'go' }, !!cmd.queue);
-          else if (!isAnimal(u.kind) && !t.carcass) {
+          else if (!isAnimal(u.kind) && !t.carcass && this.canStrike(u, t)) {
             if (lost) this.setOrder(u, { type: 'move', x: lost.x, z: lost.z, attackMove: false }, !!cmd.queue);
             this.setOrder(u, { type: 'attack', targetId: t.id, auto: false }, !!lost || !!cmd.queue);
           }
         }
+        break;
+      }
+      case 'board': {
+        const ram = this.unitById(cmd.ramId);
+        if (!ram) return;
+        const room = this.ramRoom(ram, units);
+        const near = units.filter((u) => this.canBoard(u, ram)).sort((a, b) => dist(a, ram) - dist(b, ram) || a.id - b.id);
+        for (const u of near.slice(0, room)) this.setOrder(u, { type: 'board', ramId: ram.id }, !!cmd.queue);
+        break;
+      }
+      case 'unload':
+        for (const u of units) this.unload(u);
+        break;
+      case 'mend': {
+        const t = this.unitById(cmd.targetId);
+        if (!t) return;
+        for (const u of units) if (u.kind === 'villager' && this.canMend(u.owner, t)) this.setOrder(u, { type: 'mend', targetId: t.id }, !!cmd.queue);
         break;
       }
       case 'dropOff':
@@ -1557,6 +1601,7 @@ export class World {
     for (const u of this.units) if (u.garrisonedIn === null && !u.carcass) this.updateUnit(u, dt);
     this.updateAnimals(dt);
     this.separate();
+    this.moveRiders();
     this.updateTownCenterArrows(dt);
     this.updateProjectiles(dt);
     this.updateProduction(dt);
@@ -1580,6 +1625,8 @@ export class World {
       // En munk som dör tappar reliken där den står (som i AoE2).
       const carried = this.carriedBy(u);
       if (carried) this.dropRelic(carried, u.x, u.z, u.owner);
+      // Krossas en murbräcka kliver alla ut oskadda (som i AoE2).
+      this.unload(u);
       if (u.kind === 'dummy') this.respawns.push({ at: this.time + DUMMY_RESPAWN_SECONDS, x: u.x, z: u.z, owner: u.owner });
     }
     for (const u of this.units) {
@@ -1708,7 +1755,7 @@ export class World {
       cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, stepOut: null, dropFirst: false, garrisonedIn: null, savedWork: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
       carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
-      faith: 1, prayedAt: -99, healedAt: -99, deploy: 0,
+      faith: 1, prayedAt: -99, healedAt: -99, mendedAt: -99, deploy: 0,
     };
     // Djur står åt olika håll (deterministiskt, efter id).
     if (isAnimal(kind)) u.facing = (u.id * 2.39996) % (Math.PI * 2);
@@ -1991,8 +2038,14 @@ export class World {
           // Defensiv: tillbaka dit den stod när jakten är över (en vanlig gå-order, annars
           // drar samma fiende iväg den igen på vägen). Övriga stannar där striden slutade.
           if (e) this.engage(u, e, u.stance === 'defensive' ? { type: 'move', x: u.x, z: u.z, attackMove: false } : { type: 'idle' });
-        } else if (u.kind === 'monk') {
+        }
+        if (u.order.type !== 'idle') break;
+        if (u.kind === 'monk') {
           this.idleMonk(u);
+        } else if (def.onlyStructures && this.lookNow(u, RAZE_LOOK_TICKS)) {
+          // Murbräckan ger sig själv på byggnader den ser (som i AoE2).
+          const s = this.razeTarget(u, this.razeRadius(u));
+          if (s) this.startOrder(u, { type: 'raze', buildingId: s.id, auto: true });
         } else if (def.deploys && u.stance !== 'standGround' && this.lookNow(u, RAZE_LOOK_TICKS)) {
           // Blidan skjuter själv på byggnader inom räckhåll (rör sig inte för det).
           const s = this.razeTarget(u, this.stats(u.owner, u.kind).range);
@@ -2070,7 +2123,7 @@ export class World {
             // Under slaget och mellan slagen: håll kontakten med ett mål som rör sig (stå inte still och
             // låt det gå undan). Ett påbörjat slag landar ändå, även om målet hinner ur räckhåll.
             const d = dist(u, t) || 1;
-            const step = Math.min(this.stats(u.owner, u.kind).speed * this.tuning.move * dt, edge);
+            const step = Math.min(this.speedOf(u) * this.tuning.move * dt, edge);
             this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
           }
           if (u.cooldown === 0) {
@@ -2100,6 +2153,7 @@ export class World {
               u.swing = { targetId: t.id, at: this.time + this.meleeTuning.strikeDelay };
             } else {
               this.hit(t, dmg, u);
+              if (def.blast) this.ramBlast(u, t.id);
             }
             u.lastAttackAt = this.time;
             u.cooldown = def.cooldown;
@@ -2110,7 +2164,7 @@ export class World {
           // räckviddens kant gör att målet hinner ur räckhåll innan slaget kan börja.)
           u.path = [];
           const d = dist(u, t) || 1;
-          const step = Math.min(this.stats(u.owner, u.kind).speed * this.tuning.move * dt, edge);
+          const step = Math.min(this.speedOf(u) * this.tuning.move * dt, edge);
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
           this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
         } else {
@@ -2124,7 +2178,7 @@ export class World {
           // men gå aldrig rakt igenom blockerade rutor eller diagonala murhörn.
           if (u.path.length === 0 && edge < range + 1) {
             const d = dist(u, t) || 1;
-            const step = Math.min(this.stats(u.owner, u.kind).speed * this.tuning.move * dt, edge - range);
+            const step = Math.min(this.speedOf(u) * this.tuning.move * dt, edge - range);
             this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
           }
         }
@@ -2202,6 +2256,12 @@ export class World {
         break;
       case 'heal':
         this.updateHeal(u, o, dt);
+        break;
+      case 'board':
+        this.updateBoard(u, o, dt);
+        break;
+      case 'mend':
+        this.updateMend(u, o, dt);
         break;
       case 'shelter': {
         let sh = this.shelterById(o.shelterId);
@@ -2413,7 +2473,7 @@ export class World {
         return 'full';
       }
     }
-    const speed = this.stats(u.owner, u.kind).speed * this.tuning.move;
+    const speed = this.speedOf(u) * this.tuning.move;
     const d = dist(u, o.at);
     if (d <= SITE_DRIFT) {
       u.path = [];
@@ -2521,7 +2581,7 @@ export class World {
       }
     }
     const p = spots[o.spot!];
-    const speed = this.stats(u.owner, u.kind).speed * this.tuning.move;
+    const speed = this.speedOf(u) * this.tuning.move;
     const d = dist(u, p);
     if (o.phase === 'work') {
       if (d <= SPOT_DRIFT) {
@@ -2852,7 +2912,7 @@ export class World {
           const cx = midX(b);
           const cz = midZ(b);
           u.path = findPath(this.gridOf(u.owner), u.x, u.z, cx, cz) ?? [];
-          if (u.path.length === 0) this.stepToward(u, cx, cz, this.stats(u.owner, u.kind).speed * this.tuning.move * dt);
+          if (u.path.length === 0) this.stepToward(u, cx, cz, this.speedOf(u) * this.tuning.move * dt);
         }
         return;
       }
@@ -3050,7 +3110,7 @@ export class World {
 
     const tdef = UNIT_TYPES[t.kind];
     const edge = dist(u, t) - def.radius - tdef.radius;
-    const speed = this.stats(u.owner, u.kind).speed * this.tuning.move;
+    const speed = this.speedOf(u) * this.tuning.move;
 
     if (!t.carcass) {
       // Levande: får slaktas på nära håll, vilt (hjort, vildsvin) träffas med kastspjut.
@@ -3959,8 +4019,9 @@ export class World {
       const id = u.swing!.targetId;
       const t = this.unitById(id);
       u.swing = null;
-      if (!t) this.hitStructure(id, this.damageToStructure(u.owner, u.kind, id), u.owner);
+      if (!t) this.hitStructure(id, this.damageToStructure(u.owner, u.kind, id, this.crewAttack(u)), u.owner);
       if (t && t.hp > 0 && !t.carcass && t.garrisonedIn === null) this.hit(t, this.damageFor(u, t), u);
+      if (UNIT_TYPES[u.kind].blast) this.ramBlast(u, id);
     }
   }
 
@@ -4236,10 +4297,10 @@ export class World {
   }
 
   /** Skada per träff från en enhetstyp mot en byggnad (0 om byggnaden inte finns). */
-  damageToStructure(owner: number, kind: UnitKind, id: number): number {
+  damageToStructure(owner: number, kind: UnitKind, id: number, extra = 0): number {
     const s = this.producerById(id);
     if (!s || !canRaze(kind)) return 0;
-    return structureDamage(kind, this.stats(owner, kind).damage, this.techs[owner] ?? NO_TECHS, s.kind, this.structureStats(s.owner, s.kind)) * this.tuning.damage;
+    return structureDamage(kind, this.stats(owner, kind).damage, this.techs[owner] ?? NO_TECHS, s.kind, this.structureStats(s.owner, s.kind), extra) * this.tuning.damage;
   }
 
   /** Skada på en byggnad. Den faller i slutet av ticken om hälsan är slut (updateStructures). */
@@ -4343,7 +4404,7 @@ export class World {
   /** Så långt bort river enheten byggnader på egen hand under anfall-gå: följer hållningen. Står den kvar rivs bara det den når. */
   private razeRadius(u: Unit): number {
     const range = this.stats(u.owner, u.kind).range;
-    if (u.stance === 'standGround') return range >= 1 ? range : BUILD_REACH;
+    if (u.stance === 'standGround') return range >= 1 ? range : UNIT_TYPES[u.kind].onlyStructures ? RAM_REACH : BUILD_REACH;
     return UNIT_TYPES[u.kind].deploys ? Math.max(range, this.aggroRadius(u)) : this.aggroRadius(u);
   }
 
@@ -4367,7 +4428,8 @@ export class World {
     const cx = midX(rect);
     const cz = midZ(rect);
     const range = this.stats(u.owner, u.kind).range;
-    const reach = range >= 1 ? range + 0.05 : BUILD_REACH;
+    // Murbräckan måste ända fram, så att stocken når väggen.
+    const reach = range >= 1 ? range + 0.05 : def.onlyStructures ? RAM_REACH : BUILD_REACH;
     const edge = distToRect(u, rect) - def.radius;
     if (def.minRange && edge < def.minRange) {
       // För nära för belägringsvapnet: backa rakt ut från byggnaden.
@@ -4388,6 +4450,11 @@ export class World {
       u.path = [];
       if (def.deploys && !this.deployed(u, dt)) return;
       u.facing = Math.atan2(cx - u.x, cz - u.z);
+      if (def.onlyStructures) {
+        // Stocken slår rakt mot den del av väggen som är närmast.
+        const p = nearestIn(rect, u);
+        if (dist(p, u) > 0.05) u.facing = Math.atan2(p.x - u.x, p.z - u.z);
+      }
       if (u.cooldown === 0) this.strikeStructure(u, s, cx, cz);
       return;
     }
@@ -4417,7 +4484,7 @@ export class World {
         const i = Math.floor(v.z) * this.grid.size + Math.floor(v.x);
         crowd.set(i, (crowd.get(i) ?? 0) + 1);
       }
-      const free = tilesAround(rect).sides.filter((t) => (crowd.get(t.z * this.grid.size + t.x) ?? 0) < 2);
+      const free = tilesAround(rect).sides.filter((t) => (crowd.get(t.z * this.grid.size + t.x) ?? 0) < (UNIT_TYPES[u.kind].onlyStructures ? 1 : 2));
       const way = findPathToAny(this.gridOf(u.owner), u.x, u.z, free);
       if (way) return way;
     }
@@ -4427,7 +4494,7 @@ export class World {
   /** Ett slag eller skott mot en byggnad. */
   private strikeStructure(u: Unit, s: Producer, cx: number, cz: number): void {
     const def = UNIT_TYPES[u.kind];
-    const damage = this.damageToStructure(u.owner, u.kind, s.id);
+    const damage = this.damageToStructure(u.owner, u.kind, s.id, this.crewAttack(u));
     if (def.explodes) {
       this.explode(u);
       return;
@@ -4447,6 +4514,7 @@ export class World {
       u.swing = { targetId: s.id, at: this.time + this.meleeTuning.strikeDelay };
     } else {
       this.hitStructure(s.id, damage, u.owner);
+      if (def.blast) this.ramBlast(u, s.id);
     }
     u.lastAttackAt = this.time;
     u.cooldown = def.cooldown;
@@ -4576,6 +4644,141 @@ export class World {
     return 1 + techSum(this.techs[owner] ?? NO_TECHS, (t) => t.buildRate);
   }
 
+  // ---------- Murbräckor ----------
+
+  /** Alla som sitter i murbräckan. */
+  riders(ram: Unit): Unit[] {
+    return UNIT_TYPES[ram.kind].carries ? this.units.filter((u) => u.garrisonedIn === ram.id) : [];
+  }
+
+  /** Bara fotfolket gör murbräckan snabbare och starkare (skyttar och villagers är bara skyddade, som i AoE2). */
+  private crew(ram: Unit): number {
+    return this.riders(ram).filter((u) => UNIT_TYPES[u.kind].class === 'infantry').length;
+  }
+
+  /** Extra skada mot byggnader från fotfolket inuti. */
+  crewAttack(u: Unit): number {
+    return UNIT_TYPES[u.kind].carries ? this.crew(u) * this.siegeTuning.crewAttack : 0;
+  }
+
+  /** Enhetens fart (rutor/s före tempot), med fotfolket som skjuter på inuti murbräckan. */
+  speedOf(u: Unit): number {
+    return this.stats(u.owner, u.kind).speed + (UNIT_TYPES[u.kind].carries ? this.crew(u) * this.siegeTuning.crewSpeed : 0);
+  }
+
+  /** Kan enheten slå målet? Murbräckan slår bara belägringsvapen (och byggnader). */
+  private canStrike(u: Unit, t: Unit): boolean {
+    return !UNIT_TYPES[u.kind].onlyStructures || UNIT_TYPES[t.kind].class === 'siege';
+  }
+
+  canBoard(u: Unit, ram: Unit): boolean {
+    return u !== ram && !!UNIT_TYPES[ram.kind].carries && ram.hp > 0 && u.owner === ram.owner && canRide(u.kind) && u.garrisonedIn === null;
+  }
+
+  /** Lediga platser i murbräckan. De som är på väg in räknas (utom `except`, som får en ny order). */
+  ramRoom(ram: Unit, except: Unit[] = []): number {
+    const n = this.units.filter((u) => u.garrisonedIn === ram.id || (u.order.type === 'board' && u.order.ramId === ram.id && u.hp > 0 && !except.includes(u))).length;
+    return Math.max(0, (UNIT_TYPES[ram.kind].carries ?? 0) - n);
+  }
+
+  private updateBoard(u: Unit, o: Extract<Order, { type: 'board' }>, dt: number): void {
+    const ram = this.unitById(o.ramId);
+    if (!ram || !this.canBoard(u, ram) || this.riders(ram).length >= (UNIT_TYPES[ram.kind].carries ?? 0)) {
+      this.nextOrder(u);
+      return;
+    }
+    if (dist(u, ram) - UNIT_TYPES[u.kind].radius - UNIT_TYPES[ram.kind].radius > BOARD_REACH || !this.reaches(u, ram)) {
+      this.follow(u, ram, dt);
+      return;
+    }
+    u.garrisonedIn = ram.id;
+    u.order = { type: 'idle' };
+    u.queue = [];
+    u.resume = null;
+    u.path = [];
+    u.swing = null;
+  }
+
+  /** De som sitter i en murbräcka följer med den. */
+  private moveRiders(): void {
+    for (const u of this.units) {
+      if (u.garrisonedIn === null) continue;
+      const ram = this.unitById(u.garrisonedIn);
+      if (!ram) continue; // ett vanligt skydd
+      u.x = u.px = ram.x;
+      u.z = u.pz = ram.z;
+    }
+  }
+
+  /** Alla kliver ut runt murbräckan. */
+  private unload(ram: Unit): void {
+    const inside = this.riders(ram);
+    const g = this.gridOf(ram.owner);
+    inside.forEach((u, i) => {
+      u.garrisonedIn = null;
+      u.x = u.px = ram.x;
+      u.z = u.pz = ram.z;
+      u.facing = ram.facing;
+      // Ut åt sidorna och bakåt, aldrig genom väggen den står vid.
+      const a = ram.facing + Math.PI + (i - (inside.length - 1) / 2) * 0.7;
+      const x = ram.x + Math.sin(a) * 0.9;
+      const z = ram.z + Math.cos(a) * 0.9;
+      if (!isBlocked(g, Math.floor(x), Math.floor(z)) && this.reaches(ram, { x, z })) {
+        u.x = u.px = x;
+        u.z = u.pz = z;
+      }
+    });
+  }
+
+  /** De uppgraderade murbräckornas stöt skadar också det som står bredvid målet: byggnader (murbitar) och belägringsvapen. */
+  private ramBlast(u: Unit, targetId: number): void {
+    const r = UNIT_TYPES[u.kind].blast!;
+    const extra = this.crewAttack(u);
+    for (const s of this.structures()) {
+      if (s.id === targetId || s.owner === u.owner || s.owner < 0 || distToRect(u, solidPart(s)) > r) continue;
+      this.hitStructure(s.id, this.damageToStructure(u.owner, u.kind, s.id, extra), u.owner);
+    }
+    for (const t of this.units) {
+      if (t.id === targetId || t.owner === u.owner || t.owner < 0 || !this.hittable(t) || !this.canStrike(u, t)) continue;
+      if (dist(u, t) - UNIT_TYPES[t.kind].radius <= r) this.hit(t, this.damageFor(u, t), u);
+    }
+  }
+
+  /** Kan ägarens villagers laga vapnet (eget, skadat)? */
+  canMend(owner: number, t: Unit): boolean {
+    return t.owner === owner && canBeMended(t.kind) && t.hp > 0 && t.garrisonedIn === null && t.hp < this.stats(t.owner, t.kind).hp;
+  }
+
+  /** Villager: lagar ett belägringsvapen. Går efter om det rör sig. Kostar högst halva priset, i takt med hälsan. */
+  private updateMend(u: Unit, o: Extract<Order, { type: 'mend' }>, dt: number): void {
+    const t = this.unitById(o.targetId);
+    if (!t || !this.canMend(u.owner, t)) {
+      this.nextOrder(u);
+      return;
+    }
+    if (dist(u, t) - UNIT_TYPES[u.kind].radius - UNIT_TYPES[t.kind].radius > MEND_REACH) {
+      this.follow(u, t, dt);
+      return;
+    }
+    u.path = [];
+    u.facing = Math.atan2(t.x - u.x, t.z - u.z);
+    const max = this.stats(t.owner, t.kind).hp;
+    const share = t.mendedAt === this.time ? 0.5 : 1;
+    const hp = Math.min(max - t.hp, REPAIR_HP_PER_SECOND * MEND_RATE * share * this.structureTuning.repair * this.tuning.build * dt);
+    const cost = UNIT_TYPES[t.kind].cost;
+    const stock = this.stock[u.owner];
+    const part = (hp / max) * REPAIR_COST;
+    if (RESOURCE_KINDS.some((k) => stock[k] < (cost[k] ?? 0) * part)) {
+      this.events.push({ type: 'repairStopped', owner: u.owner, x: u.x, z: u.z });
+      this.nextOrder(u);
+      return;
+    }
+    for (const k of RESOURCE_KINDS) stock[k] -= (cost[k] ?? 0) * part;
+    u.isBuilding = true;
+    t.mendedAt = this.time;
+    t.hp += hp;
+  }
+
   // ---------- Munkar ----------
 
   /** Varför munken inte kan omvända målet (enhet eller byggnad), eller null om det går. */
@@ -4636,7 +4839,7 @@ export class World {
       for (const e of this.units) {
         if (e.owner === u.owner || e.owner < 0 || !this.canSeeUnit(u.owner, e)) continue;
         const d = dist(u, e) - UNIT_TYPES[u.kind].radius - UNIT_TYPES[e.kind].radius;
-        if (d > range || d >= bd || UNIT_TYPES[e.kind].deploys || this.convertLock(u.owner, e.id) !== null) continue;
+        if (d > range || d >= bd || UNIT_TYPES[e.kind].deploys || UNIT_TYPES[e.kind].carries || this.convertLock(u.owner, e.id) !== null) continue;
         bd = d;
         best = e;
       }
@@ -4690,8 +4893,8 @@ export class World {
     const def = UNIT_TYPES[u.kind];
     const t = this.unitById(o.targetId);
     const s = t ? undefined : this.producerById(o.targetId)!;
-    // Byggnader och blidor: munken måste stå intill.
-    const reach = s || UNIT_TYPES[t!.kind].deploys ? BUILD_REACH : this.convertRange(u.owner);
+    // Byggnader, blidor och murbräckor: munken måste stå intill.
+    const reach = s || UNIT_TYPES[t!.kind].deploys || UNIT_TYPES[t!.kind].carries ? BUILD_REACH : this.convertRange(u.owner);
     const edge = s ? distToRect(u, solidPart(s)) - def.radius : dist(u, t!) - def.radius - UNIT_TYPES[t!.kind].radius;
     if (t && !this.canSeeUnit(u.owner, t) && edge > reach) {
       this.nextOrder(u); // försvann i dimman
@@ -4768,6 +4971,7 @@ export class World {
 
   /** Enheten byter ägare: den glömmer sina ordrar och får den nya ägarens uppgraderingar (i AoE2 behåller den sina gamla). */
   private switchSides(t: Unit, owner: number): void {
+    this.unload(t);
     t.owner = owner;
     t.hp = Math.min(t.hp, this.stats(owner, t.kind).hp);
     t.order = { type: 'idle' };
@@ -4784,7 +4988,8 @@ export class World {
 
   /** Enheter i skydd läker sakta (dubbelt så fort i borgen, sex gånger så fort med örtagård). Inte belägringsvapen. */
   private healInShelter(u: Unit, dt: number): void {
-    if (UNIT_TYPES[u.kind].class === 'siege') return;
+    // I en murbräcka läker ingen (som i AoE2).
+    if (UNIT_TYPES[u.kind].class === 'siege' || this.unitById(u.garrisonedIn!)) return;
     const max = this.stats(u.owner, u.kind).hp;
     if (u.hp <= 0 || u.hp >= max) return;
     const castle = this.buildingById(u.garrisonedIn!)?.kind === 'castle' ? SHELTER_HEAL_CASTLE / SHELTER_HEAL : 1;
@@ -5014,6 +5219,7 @@ export class World {
       const d = dist(u, e);
       // Belägringsvapen kan inte skjuta på fiender som står för nära.
       if (def.minRange && d - def.radius - UNIT_TYPES[e.kind].radius < def.minRange) continue;
+      if (def.onlyStructures && !this.canStrike(u, e)) continue;
       if (d < bd) {
         bd = d;
         best = e;
@@ -5028,7 +5234,7 @@ export class World {
       u.deploy = Math.max(0, u.deploy - dt / Math.max(0.01, this.siegeTuning.pack));
       return;
     }
-    let step = this.stats(u.owner, u.kind).speed * this.tuning.move * dt;
+    let step = this.speedOf(u) * this.tuning.move * dt;
     while (step > 0 && u.path.length > 0) {
       const p = u.path[0];
       const dx = p.x - u.x;
@@ -5269,6 +5475,14 @@ function animalSpots(t: Unit): Point[] {
 
 function inRect(r: FootprintRect, tx: number, tz: number): boolean {
   return covers(r, tx, tz);
+}
+
+/** Punkten i byggnaden som är närmast. */
+function nearestIn(b: FootprintRect, p: { x: number; z: number }): Point {
+  if (b.gateAxis) {
+    return tilesOf(b).map((t) => nearestIn({ tx: t.x, tz: t.z, size: 1 }, p)).reduce((a, q) => (dist(q, p) < dist(a, p) ? q : a));
+  }
+  return { x: Math.max(b.tx, Math.min(b.tx + b.size, p.x)), z: Math.max(b.tz, Math.min(b.tz + b.size, p.z)) };
 }
 
 function distToRect(u: { x: number; z: number }, b: FootprintRect): number {

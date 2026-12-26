@@ -13,6 +13,8 @@ export type UnitKind =
   | 'drabant' | 'eliteDrabant' | 'petard' | 'trebuchet'
   // Belägringsverkstaden (borgtiden): katapult (sten med områdesskada) och ballista (bult som går igenom leden).
   | 'mangonel' | 'scorpion'
+  // Murbräckan (borgtiden) och dess två steg i imperietiden: river byggnader, tål pilar, fotfolk kan kliva in.
+  | 'ram' | 'cappedRam' | 'siegeRam'
   // Djur (som i AoE2): får (går att ta och flytta), hjortar (flyr, spejaren kan driva dem), vildsvin (slår tillbaka).
   | 'sheep' | 'deer' | 'boar';
 
@@ -76,6 +78,12 @@ export interface UnitDef {
   deployedArmor?: { melee: number; pierce: number };
   /** Sprängare: spränger sig själv intill målet och skadar allt fientligt inom radien (rutor). */
   explodes?: number;
+  /** Murbräcka: slår bara byggnader och belägringsvapen, aldrig vanliga enheter. */
+  onlyStructures?: boolean;
+  /** Murbräcka: så många fotsoldater, skyttar eller villagers får plats inuti (se canRide). */
+  carries?: number;
+  /** Murbräcka: varje stöt skadar också andra byggnader och belägringsvapen inom så här många rutor (från dess mitt). */
+  blast?: number;
   /** Stenens träffsäkerhet mot byggnader och mot enheter (0–1, saknas = träffar alltid där den siktar). */
   accuracy?: { building: number; unit: number };
 }
@@ -169,6 +177,24 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     name: 'Ballista', plural: 'ballistor', icon: ICON.scorpion, class: 'siege', hp: 40, speed: 1.9, radius: 0.4,
     damage: 11, attackType: 'pierce', range: 7, minRange: 2, passThrough: true, vsBuildings: 3, cooldown: 3.6, armor: { melee: 0, pierce: 7 },
     projectileSpeed: 14, aggro: 8, sight: 9, cost: { wood: 75, gold: 75 }, trainTime: 15, age: 'castle',
+  },
+  // Murbräckorna (AoE2 DE:s rams): tak på hjul med en stock som svänger. River byggnader fort och pilar biter inte alls,
+  // men rustningen mot närstrid är negativ: till och med villagers slår sönder dem. Fotfolk inuti gör dem snabbare och
+  // starkare (se siegeTuning.crew*). Uppgraderade murbräckor träffar flera murbitar på en gång.
+  ram: {
+    name: 'Murbräcka', plural: 'murbräckor', icon: ICON.ram, class: 'siege', hp: 175, speed: 1.8, radius: 0.5,
+    damage: 2, attackType: 'melee', range: 0.2, vsBuildings: 150, bonus: { siege: 40 }, onlyStructures: true, carries: 6,
+    cooldown: 5, armor: { melee: -3, pierce: 180 }, aggro: 5, sight: 5, cost: { wood: 160, gold: 75 }, trainTime: 18, age: 'castle',
+  },
+  cappedRam: {
+    name: 'Förstärkt murbräcka', plural: 'förstärkta murbräckor', icon: ICON.cappedRam, class: 'siege', hp: 200, speed: 1.8, radius: 0.5,
+    damage: 3, attackType: 'melee', range: 0.2, vsBuildings: 160, bonus: { siege: 50 }, onlyStructures: true, carries: 6, blast: 1.5,
+    cooldown: 5, armor: { melee: -2, pierce: 190 }, aggro: 5, sight: 5, cost: { wood: 160, gold: 75 }, trainTime: 18, age: 'imperial',
+  },
+  siegeRam: {
+    name: 'Belägringsmurbräcka', plural: 'belägringsmurbräckor', icon: ICON.siegeRam, class: 'siege', hp: 270, speed: 1.8, radius: 0.5,
+    damage: 4, attackType: 'melee', range: 0.2, vsBuildings: 200, bonus: { siege: 65 }, onlyStructures: true, carries: 6, blast: 2,
+    cooldown: 5, armor: { melee: -1, pierce: 195 }, aggro: 5, sight: 5, cost: { wood: 160, gold: 75 }, trainTime: 18, age: 'imperial',
   },
   // --- Borgen ---
   // Drabanten: spelets egen unika enhet. Snabbt fotfolk med stor sköld som pilar knappt biter på, bra mot skyttar
@@ -276,7 +302,7 @@ export const TRAINS: Partial<Record<ProducerKind, UnitKind[]>> = {
   archery: ['archer', 'skirmisher'],
   stable: ['scout', 'knight'],
   monastery: ['monk'],
-  siegeWorkshop: ['mangonel', 'scorpion'],
+  siegeWorkshop: ['ram', 'mangonel', 'scorpion'],
   castle: ['drabant', 'petard', 'trebuchet'],
 };
 
@@ -342,6 +368,8 @@ export type TechId =
   | 'blastFurnace' | 'plateMail' | 'plateBarding' | 'bracer' | 'ringArmor'
   // Linjeuppgraderingar i produktionsbyggnaderna (borgtiden)
   | 'longswordsmanUp' | 'pikemanUp' | 'crossbowmanUp' | 'eliteSkirmisherUp' | 'lightCavalryUp'
+  // Belägringsverkstaden (imperietiden)
+  | 'cappedRamUp' | 'siegeRamUp'
   // Borgen (imperietiden)
   | 'conscription' | 'eliteDrabantUp' | 'hoardings' | 'sappers' | 'spies'
   // Klostret
@@ -483,6 +511,8 @@ export const TECHS: Record<TechId, TechDef> = {
   lightCavalryUp: { name: 'Lätt ryttare', icon: '🏇', help: 'Spejare blir lätta ryttare: 60 hälsa, 7 skada, synvidd 10. Gäller också de som redan finns.', cost: { food: 150, gold: 50 }, time: 23, age: 'castle', upgrade: { from: 'scout', to: 'lightCavalry' } },
   // Borgen (imperietiden, som i AoE2: Conscription).
   conscription: { name: 'Värnplikt', icon: '📯', help: 'Kasern, skyttebana och stall tränar 33 % fortare', cost: { food: 150, gold: 150 }, time: 30, age: 'imperial', trainRate: 0.33 },
+  cappedRamUp: { name: 'Förstärkt murbräcka', icon: ICON.cappedRam, help: 'Murbräckor får järnbeslagen stock: 200 hälsa, +160 mot byggnader, och stöten träffar allt inom 1,5 rutor (flera murbitar på en gång). Gäller också de som redan finns.', cost: { food: 300 }, time: 25, age: 'imperial', upgrade: { from: 'ram', to: 'cappedRam' } },
+  siegeRamUp: { name: 'Belägringsmurbräcka', icon: ICON.siegeRam, help: 'Förstärkta murbräckor får tak av järnplåt: 270 hälsa, +200 mot byggnader, och stöten träffar allt inom 2 rutor. Gäller också de som redan finns.', cost: { food: 1000 }, time: 38, age: 'imperial', requiresTech: 'cappedRamUp', upgrade: { from: 'cappedRam', to: 'siegeRam' } },
   eliteDrabantUp: { name: 'Livdrabant', icon: ICON.eliteDrabant, help: 'Drabanter blir livdrabanter: 70 hälsa, 12 skada, 0/8 rustning, +10 mot skyttar. Gäller också de som redan finns.', cost: { food: 1200, gold: 550 }, time: 20, age: 'imperial', upgrade: { from: 'drabant', to: 'eliteDrabant' } },
   hoardings: { name: 'Skyttegångar', icon: ICON.hoardings, help: 'Borgar får 21 % mer hälsa', cost: { food: 400, wood: 400 }, time: 38, age: 'imperial', castleHp: 0.21 },
   sappers: { name: 'Undergrävning', icon: '⛏️', help: 'Villagers gör +15 skada mot byggnader', cost: { food: 400, wood: 200 }, time: 5, age: 'imperial', classes: ['villager'], vsBuildings: 15 },
@@ -551,6 +581,7 @@ export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
   mine: ['goldMining', 'goldShaft', 'stoneMining', 'stoneShaft'],
   blacksmith: ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor', 'ironCasting', 'chainMail', 'chainBarding', 'bodkinArrow', 'leatherArmor', 'blastFurnace', 'plateMail', 'plateBarding', 'bracer', 'ringArmor'],
   barracks: ['longswordsmanUp', 'pikemanUp'],
+  siegeWorkshop: ['cappedRamUp', 'siegeRamUp'],
   archery: ['crossbowmanUp', 'eliteSkirmisherUp'],
   stable: ['lightCavalryUp'],
   monastery: ['fervor', 'sanctity', 'redemption', 'atonement', 'herbalMedicine', 'devotion', 'heresy', 'faith', 'illumination', 'blockPrinting', 'theocracy'],
@@ -723,14 +754,25 @@ export function buildingBonus(attacker: UnitKind, techs: ReadonlySet<TechId>, ta
   return n * siege;
 }
 
-/** Skada per träff mot en byggnad, före stridstempot: som mot enheter, men bonusen dämpas av murarskrå och byggmästare. */
-export function structureDamage(attacker: UnitKind, attack: number, techs: ReadonlySet<TechId>, target: BuildingKind, s: StructureStats): number {
+/**
+ * Skada per träff mot en byggnad, före stridstempot: som mot enheter, men bonusen dämpas av murarskrå och byggmästare.
+ * extra = mer bonusskada (fotfolket i en murbräcka).
+ */
+export function structureDamage(attacker: UnitKind, attack: number, techs: ReadonlySet<TechId>, target: BuildingKind, s: StructureStats, extra = 0): number {
   const d = UNIT_TYPES[attacker];
   const armor = d.attackType === 'melee' ? s.meleeArmor : s.pierceArmor;
   const resisted = d.class === 'siege' || d.class === 'villager' ? s.bonusArmor : 0;
-  return Math.max(1, Math.max(0, attack - armor) + Math.max(0, buildingBonus(attacker, techs, target) - resisted));
+  return Math.max(1, Math.max(0, attack - armor) + Math.max(0, buildingBonus(attacker, techs, target) + extra - resisted));
 }
 
+/** Får plats i en murbräcka: fotfolk, skyttar till fots och villagers (som i AoE2). */
+export const canRide = (kind: UnitKind): boolean => ['infantry', 'archer', 'villager'].includes(UNIT_TYPES[kind].class);
+/** Murbräckans fotfolk: extra skada mot byggnader per fotsoldat, och extra fart (AoE2 DE: +0,05 – full murbräcka går då lika fort som en svärdsman). */
+export const RAM_CREW_ATTACK = 10;
+export const RAM_CREW_SPEED = 0.1;
+/** Villagers lagar belägringsvapen i en fjärdedel av takten för byggnader (som i AoE2). Priset är halva vapnets, i takt med hälsan. */
+export const MEND_RATE = 0.25;
+export const canBeMended = (kind: UnitKind): boolean => UNIT_TYPES[kind].class === 'siege' && !UNIT_TYPES[kind].explodes;
 /** Kan enheten skada byggnader (allt som gör skada, utom djur)? */
 export const canRaze = (kind: UnitKind): boolean => UNIT_TYPES[kind].damage > 0 && !isAnimal(kind);
 

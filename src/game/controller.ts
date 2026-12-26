@@ -33,7 +33,7 @@ export type InfoTopic =
   | { type: 'unit'; kind: UnitKind }
   | { type: 'building'; kind: ProducerKind };
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver' | 'raze' | 'repair' | 'convert' | 'heal' | 'aim';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver' | 'raze' | 'repair' | 'convert' | 'heal' | 'aim' | 'board' | 'mend';
 
 /** Ikon och verb för att samla från en fyndighet. */
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
@@ -952,7 +952,7 @@ export class Controller {
 
     const enemy = this.enemyNearScreen(cx, cy, settings.aimAssist);
     if (enemy) return this.attackContext(enemy, units);
-    const heal = this.healContext(cx, cy, settings.aimAssist, units);
+    const heal = this.healContext(cx, cy, settings.aimAssist, units) ?? this.ramContext(cx, cy, settings.aimAssist, units);
     if (heal) return heal;
     const hunt = this.huntContext(cx, cy, settings.aimAssist, units);
     if (hunt) return hunt;
@@ -1217,6 +1217,14 @@ export class Controller {
       this.lastTap = 'hela';
       return;
     }
+    // Fotfolk markerat: tryck på en egen murbräcka = kliv in. Villagers och ett skadat belägringsvapen = laga det.
+    const ramCtx = this.ramContext(sx, sy, 30, this.selectedUnits());
+    if (ramCtx && ground) {
+      this.executeAt(ramCtx, ground.x, ground.z);
+      this.lastUnitTap = null;
+      this.lastTap = ramCtx.label.toLowerCase();
+      return;
+    }
     // Korshårsläget: egna enheter och byggnader markeras bara med korshåret, inte med ett tryck på kartan (ägarens önskan).
     const own = this.onlyCrosshairSelect ? undefined : this.unitNearScreen(sx, sy, this.unitTapRadius(sx, sy, 30), (u) => u.owner === PLAYER && !u.carcass);
     if (own) {
@@ -1364,6 +1372,17 @@ export class Controller {
     if (!monks.length || monks.length < units.length) return null;
     const t = this.unitNearScreen(sx, sy, Math.max(radius, 1), (u) => monks.some((m) => this.world.canHeal(m, u)));
     return t ? { kind: 'heal', icon: '💚', label: 'Hela', targetId: t.id } : null;
+  }
+
+  /** Ett eget belägringsvapen under punkten: markerade villagers lagar det om det är skadat, annars kliver fotfolket in i en murbräcka med plats. */
+  private ramContext(sx: number, sy: number, radius: number, units: Unit[]): ContextInfo | null {
+    if (!units.length) return null;
+    // Närmast fingret bland alla egna enheter, så att ett tryck på en soldat bredvid fortfarande markerar soldaten.
+    const t = this.unitNearScreen(sx, sy, Math.max(radius, 1), (u) => u.owner === PLAYER && !u.carcass);
+    if (!t) return null;
+    if (this.world.canMend(PLAYER, t) && units.every((u) => u.kind === 'villager')) return { kind: 'mend', icon: '🔧', label: 'Laga', targetId: t.id };
+    if (!settings.ramTapBoard || !units.some((u) => this.world.canBoard(u, t)) || this.world.ramRoom(t, units) <= 0) return null;
+    return { kind: 'board', icon: '🛖', label: 'Kliv in', targetId: t.id };
   }
 
   /** Byggnaden eller stadshuset på rutan: fiendens rivs (eller omvänds av munkar), den egna lagas av villagers. */
@@ -1514,6 +1533,16 @@ export class Controller {
   /** Släpper ut alla ur ett skydd (utan att återgå till arbetet). */
   ungarrison(shelterId: number): void {
     this.issue({ type: 'ungarrison', unitIds: [], shelterId });
+  }
+
+  /** De markerade murbräckorna med någon inuti. */
+  loadedRams(): Unit[] {
+    return this.selectedUnits().filter((u) => this.world.riders(u).length > 0);
+  }
+
+  /** Släpper ut alla ur murbräckan (utan id: ur de markerade). */
+  unloadRams(id?: number): void {
+    this.issue({ type: 'unload', unitIds: id !== undefined ? [id] : this.loadedRams().map((u) => u.id) });
   }
 
   /** Släpper ut alla ur ett skydd och skickar tillbaka dem till sina senaste arbeten. */
@@ -1895,6 +1924,19 @@ export class Controller {
       case 'heal': {
         this.issue({ type: 'heal', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
         const t = this.world.unitById(ctx.targetId!);
+        this.ping(t ? t.x : x, t ? t.z : z, 0x7bd36b);
+        return;
+      }
+      case 'board':
+      case 'mend': {
+        const t = this.world.unitById(ctx.targetId!);
+        if (ctx.kind === 'mend') this.issue({ type: 'mend', unitIds: ids, targetId: ctx.targetId!, queue: this.queueHeld });
+        else {
+          const room = t ? this.world.ramRoom(t, this.selectedUnits()) : 0;
+          const n = t ? this.selectedUnits().filter((u) => this.world.canBoard(u, t)).length : 0;
+          this.issue({ type: 'board', unitIds: ids, ramId: ctx.targetId!, queue: this.queueHeld });
+          if (n > room) notify(`🛖 ${room} av ${n} får plats i murbräckan`);
+        }
         this.ping(t ? t.x : x, t ? t.z : z, 0x7bd36b);
         return;
       }

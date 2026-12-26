@@ -17,7 +17,7 @@ export const BATTLE_UNITS: UnitKind[] = [
   'archer', 'crossbowman', 'skirmisher', 'eliteSkirmisher',
   'scout', 'lightCavalry', 'knight',
   'drabant', 'eliteDrabant', 'petard',
-  'mangonel', 'scorpion', 'trebuchet',
+  'ram', 'cappedRam', 'siegeRam', 'mangonel', 'scorpion', 'trebuchet',
   'monk', 'villager',
 ];
 

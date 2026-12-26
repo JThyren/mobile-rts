@@ -99,6 +99,8 @@ const SMITH: { tech: TechId; cls: 'infantry' | 'archer' | 'cavalry' | 'melee' }[
 ];
 
 const LINE_UPS: TechId[] = ['crossbowmanUp', 'eliteSkirmisherUp', 'pikemanUp', 'longswordsmanUp', 'lightCavalryUp', 'eliteDrabantUp'];
+/** Murbräckorna är få: deras uppgraderingar lönar sig från två. */
+const RAM_UPS: TechId[] = ['cappedRamUp', 'siegeRamUp'];
 
 /** Akademins och klostrets uppgraderingar, i ordning. Villkoren håller dem borta tills det finns något som har nytta av dem. */
 const LATE_TECHS: { tech: TechId; when: (ai: Ai) => boolean }[] = [
@@ -343,7 +345,7 @@ export class Ai {
   private unitPower(w: World, owner: number, kind: UnitKind): number {
     const d = UNIT_TYPES[kind];
     if (!isMilitary(kind) || d.damage <= 0) return 0;
-    if (d.deploys || d.explodes) return 4; // gjorda för byggnader, nästan inget värda i ett slag
+    if (d.deploys || d.explodes || d.onlyStructures) return 4; // gjorda för byggnader, nästan inget värda i ett slag
     const s = w.stats(owner, kind);
     let p = Math.sqrt(s.hp * (s.damage / d.cooldown));
     if (d.range >= 1) p *= 1.2;
@@ -1012,6 +1014,9 @@ export class Ai {
         return 'scout';
       case 'siegeWorkshop': {
         // Katapulter mot klumpar av skyttar och fotfolk, ballistor mot massor av fotfolk; några få.
+        // Murbräckor när det finns något att riva: de går först mot byggnaderna och tar emot pilarna.
+        const rams = this.army.length >= 25 ? 3 : 2;
+        if (this.sites.length && this.army.length >= 8 && !lowGold && count('ram') < rams) return 'ram';
         const siege = count('mangonel') + count('scorpion');
         if (siege >= Math.max(2, Math.round(this.army.length / 8)) || lowGold) return null;
         return count('scorpion') < count('mangonel') && mix.inf > 0.3 ? 'scorpion' : 'mangonel';
@@ -1109,6 +1114,10 @@ export class Ai {
     for (const t of LINE_UPS) {
       const from = TECHS[t].upgrade!.from;
       if (this.army.filter((u) => u.kind === from).length >= 3 && this.research(w, t)) return;
+    }
+    for (const t of RAM_UPS) {
+      const from = TECHS[t].upgrade!.from;
+      if (this.army.filter((u) => u.kind === from).length >= 2 && (t === 'cappedRamUp' || this.rich('food')) && this.research(w, t)) return;
     }
   }
 
@@ -1423,21 +1432,24 @@ export class Ai {
   }
 
   /**
-   * Med blidor i gruppen: ställ dem mot närmaste borg, torn eller stadshus och låt resten hålla sig utanför skotthåll runt
-   * dem. false = inga blidor med, eller inget sådant mål i närheten.
+   * Med blidor eller minst två murbräckor i gruppen: skicka dem mot närmaste borg, torn eller stadshus och låt resten hålla
+   * sig runt dem (blidorna står utanför skotthåll, murbräckorna tar emot pilarna). false = inget att belägra med, eller inget
+   * sådant mål i närheten.
    */
   private siegeCastle(w: World, group: Unit[], c: { x: number; z: number }): boolean {
     const trebs = group.filter((u) => u.kind === 'trebuchet' && dist(u, c) < 20);
-    if (!trebs.length) return false;
+    const rams = group.filter((u) => UNIT_TYPES[u.kind].onlyStructures && dist(u, c) < 20);
+    if (!trebs.length && rams.length < 2) return false;
+    const siege = [...trebs, ...rams];
     const mid = (s: Producer) => ({ x: s.tx + s.size / 2, z: s.tz + s.size / 2 });
     const goal = this.sites.filter((s) => (s.kind === 'castle' || s.kind === 'tower' || s.kind === 'bombardTower' || s.kind === 'townCenter') && dist(mid(s), c) < 32)
       .sort((a, b) => dist(mid(a), c) - dist(mid(b), c) || a.id - b.id)[0];
     if (!goal) return false;
-    const ids = trebs.filter((u) => !(u.order.type === 'raze' && u.order.buildingId === goal.id)).map((u) => u.id);
+    const ids = siege.filter((u) => !(u.order.type === 'raze' && u.order.buildingId === goal.id)).map((u) => u.id);
     if (ids.length) w.issue({ type: 'attack', unitIds: ids, targetId: goal.id });
-    const guard = this.center(trebs);
+    const guard = this.center(trebs.length ? trebs : rams);
     for (const u of group) {
-      if (u.kind === 'trebuchet' || u.order.type === 'attack' || dist(u, guard) < 5) continue;
+      if (siege.includes(u) || u.order.type === 'attack' || dist(u, guard) < 5) continue;
       if (u.order.type === 'move' && Math.hypot(u.order.x - guard.x, u.order.z - guard.z) < 4) continue;
       w.issue({ type: 'move', unitIds: [u.id], x: guard.x, z: guard.z, attackMove: true });
     }

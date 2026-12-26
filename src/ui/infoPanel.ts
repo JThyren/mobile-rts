@@ -283,7 +283,7 @@ export class InfoPanel {
       stats += row('🎯 Räckvidd', b.range < 1 ? 'närstrid' : `${plusSum(b.range, s.range)}${d.minRange ? ` (minst ${d.minRange})` : ''}`);
       stats += row('⏱️ Anfaller var', `${num(d.cooldown)} s`);
     }
-    if (s.speed > 0) stats += row('🏃 Fart, rutor/s', plusSum(b.speed * w.tuning.move, s.speed * w.tuning.move, 2));
+    if (s.speed > 0) stats += row('🏃 Fart, rutor/s', plusSum(b.speed * w.tuning.move, (own && unit && d.carries ? w.speedOf(unit) : s.speed) * w.tuning.move, 2));
     stats += row('👁️ Synvidd', plusSum(b.sight, s.sight));
     if (kind === 'monk' && owner >= 0) {
       const range = w.convertRange(owner);
@@ -292,7 +292,9 @@ export class InfoPanel {
       if (unit) stats += row('🙏 Tro just nu', unit.faith >= 1 ? 'full' : `${Math.floor(unit.faith * 100)} %`);
       stats += row('💚 Helar', `${num(w.monkTuning.heal)}/s inom ${HEAL_RANGE} rutor`);
     }
-    const raze = d.vsBuildings || d.vsWalls ? this.razeText(kind, Math.max(0, owner)) : '';
+    const inside = unit && d.carries ? w.riders(unit).length : 0;
+    if (d.carries && own && unit) stats += row('🛖 Inuti', `${inside} av ${d.carries}`);
+    const raze = d.vsBuildings || d.vsWalls ? this.razeText(kind, Math.max(0, owner)) + (own && unit && w.crewAttack(unit) ? ` <b class="up">+${w.crewAttack(unit)}</b>` : '') : '';
     if (raze) stats += row('🏠 Mot byggnader', raze);
     if (d.food) stats += row(`${RESOURCES.food.icon} Mat`, String(Math.ceil(unit?.carcass ? unit.food : d.food)));
     if (kind === 'villager' && owner >= 0) {
@@ -312,6 +314,12 @@ export class InfoPanel {
       body += `<p>Hämtar reliker ${RELIC_ICON} till klostret, som ger guld.</p>`;
     }
     if (d.deploys) body += `<p>Måste ställas upp innan den skjuter (${num(w.siegeTuning.pack)} s) och packas ihop innan den kan åka vidare. Uppställd biter pilar nästan inte alls, men svärd och ryttare desto mer. Träffar sällan enheter – gjord för byggnader.</p>`;
+    if (d.carries) {
+      body += `<p>River byggnader och belägringsvapen men kan inte slå vanliga enheter. Pilar biter knappt, men närstrid gör extra skada – skydda den.</p>`;
+      body += `<p>${d.carries} fotsoldater, skyttar eller villagers får plats: markera dem och tryck på murbräckan. Varje fotsoldat ger +${num(w.siegeTuning.crewAttack)} mot byggnader och gör den snabbare. Alla kommer ut oskadda om den krossas.</p>`;
+      if (d.blast) body += `<p>Stöten skadar alla byggnader inom ${num(d.blast)} rutor, t.ex. flera murbitar på en gång.</p>`;
+    }
+    if (owner === PLAYER && d.class === 'siege' && !d.explodes) body += '<p>Skadad? Markera villagers och tryck på den, så lagar de den.</p>';
     if (d.explodes) body += '<p>Spränger sig själv mot byggnader och murar. Klarar en stenport på två, men nästan inget mot en borg.</p>';
     const loose = !d.deploys && !d.splash && !d.passThrough && b.range >= 1 && d.class !== 'monk';
     if (loose && w.arrowsMiss) body += w.techs[owner]?.has('ballistics') ? '<p>Siktlära: pilarna träffar också mål som rör sig.</p>' : `<p>Pilarna siktar där målet står och missar ofta den som rör sig, tills ${TECHS.ballistics.name.toLowerCase()} är klar i akademin.</p>`;

@@ -222,7 +222,7 @@ export class Director {
         t.strike = { at: u.swing.at, target: u.swing.targetId };
         if (audible) {
           if (u.kind === 'boar') this.at('boarAngry', u.x, u.z);
-          else this.at('swing', u.x, u.z, 1, 1, Math.max(0, u.swing.at - w.time - 0.2));
+          else if (UNIT_TYPES[u.kind].class !== 'siege') this.at('swing', u.x, u.z, 1, 1, Math.max(0, u.swing.at - w.time - 0.2));
         }
       }
     }
@@ -230,6 +230,7 @@ export class Director {
       if (audible) {
         this.heat = Math.min(4, this.heat + 0.25);
         const wall = u.order.type === 'raze' ? w.producerById(t.strike.target) : undefined;
+        if (UNIT_TYPES[u.kind].onlyStructures) this.at('ram', u.x, u.z);
         this.at(wall ? wallHit(wall.kind) : this.hitSound(u.kind, w.unitById(t.strike.target)?.kind ?? this.units.get(t.strike.target)?.kind), u.x, u.z);
       }
       t.strike = null;
@@ -253,7 +254,7 @@ export class Director {
     if (u.kind !== 'villager') return;
     const w = this.world;
     const o = u.order;
-    if (o.type === 'build' && u.isBuilding) {
+    if ((o.type === 'build' || o.type === 'mend') && u.isBuilding) {
       // Samma klocka som hammaren i animationen (render/figures/human.ts), så att slaget hörs när det syns.
       const beat = ((clock + ((u.id * 0.618034) % 1) * 9) / 0.75) % 1;
       if (beat < t.beat && audible && w.time - u.lastWorkAt > 1.4) this.tool('hammer', u.x, u.z, clock);

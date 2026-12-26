@@ -12,7 +12,7 @@ type Techs = ReadonlySet<TechId>;
 const NONE: Techs = new Set<TechId>();
 
 /** Ett värde som en uppgradering ändrar. */
-export type StatKey = 'hp' | 'damage' | 'meleeArmor' | 'pierceArmor' | 'range' | 'speed' | 'sight' | 'cooldown' | 'bonus';
+export type StatKey = 'hp' | 'damage' | 'meleeArmor' | 'pierceArmor' | 'range' | 'speed' | 'sight' | 'cooldown' | 'bonus' | 'vsBuildings';
 export interface StatChange {
   stat: StatKey;
   from: number;
@@ -38,6 +38,7 @@ function diff(a: UnitKind, at: Techs, b: UnitKind, bt: Techs): StatChange[] {
     for (const c of new Set([...Object.keys(da.bonus ?? {}), ...Object.keys(db.bonus ?? {})]) as Set<UnitClass>) {
       add('bonus', da.bonus?.[c] ?? 0, db.bonus?.[c] ?? 0, c);
     }
+    add('vsBuildings', da.vsBuildings ?? 0, db.vsBuildings ?? 0);
     add('cooldown', da.cooldown, db.cooldown);
   }
   return out;

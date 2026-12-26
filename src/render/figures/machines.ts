@@ -1,7 +1,7 @@
 // Belägringsvapen och träningsdockan. Måtten är i meter, som för människorna.
 //
 // Hjulen rullar med sträckan. Katapultens arm slår upp mot den vadderade bommen och vevas ner igen,
-// ballistans bågarmar och sträng dras bakåt när den laddas.
+// ballistans bågarmar och sträng dras bakåt när den laddas. Murbräckans stock hänger i rep under taket och svänger.
 
 import * as THREE from 'three';
 import type { UnitKind } from '../../sim/defs';
@@ -12,7 +12,9 @@ import { Mesher, lerp, mix, smooth, type V3, type Weights } from './mesher';
 /** Spelenheter per meter. */
 const MACHINE_SCALE = 0.41;
 
-export type MachineKind = Extract<UnitKind, 'mangonel' | 'scorpion' | 'trebuchet' | 'dummy'>;
+export type MachineKind = Extract<UnitKind, 'mangonel' | 'scorpion' | 'trebuchet' | 'dummy' | 'ram' | 'cappedRam' | 'siegeRam'>;
+type RamKind = Extract<MachineKind, 'ram' | 'cappedRam' | 'siegeRam'>;
+const isRam = (kind: MachineKind): kind is RamKind => kind === 'ram' || kind === 'cappedRam' || kind === 'siegeRam';
 
 const c = (hex: number): THREE.Color => new THREE.Color(hex);
 const OAK = c(0x8a6540);
@@ -253,6 +255,98 @@ function buildTrebuchet(m: Mesher, team: TeamColors): void {
   pennon(m, T_FLAG, 1.5, team);
 }
 
+// ---------- Murbräckor ----------
+
+const R_AXLE = 0.36;
+const R_WHEELS: [string, V3][] = [['w0', [-0.74, R_AXLE, -0.78]], ['w1', [0.74, R_AXLE, -0.78]], ['w2', [-0.74, R_AXLE, 0.78]], ['w3', [0.74, R_AXLE, 0.78]]];
+/** Takets nock och takfot (halva bredden, höjden), och hur långt det sticker ut bak och fram. */
+const R_RIDGE = 2.1;
+const R_EAVE = { x: 0.98, y: 1.18 };
+const R_BACK = -1.34;
+const R_FRONT = 1.2;
+const R_LOG = 0.98;
+/** Så långt svänger stocken bakåt och framåt. */
+const R_PULL = -0.5;
+const R_HIT = 0.55;
+const R_FLAG: V3 = [0, R_RIDGE, -0.95];
+const RAM_BONES: BoneDef[] = [
+  ['base', null, 0, 0, 0],
+  ...R_WHEELS.map(([n, p]): BoneDef => [n, 'base', ...p]),
+  ['log', 'base', 0, R_LOG, 0],
+  ['pole', 'base', ...R_FLAG], ['flag', 'pole', ...R_FLAG],
+];
+
+/** Tak på hjul med en stock i rep: hudar och trubbig stock, plankor och järnhuvud, eller järnplåt och spets. */
+function buildRam(m: Mesher, team: TeamColors, kind: RamKind): void {
+  const slope = Math.atan2(R_RIDGE - R_EAVE.y, R_EAVE.x);
+  const side = Math.hypot(R_RIDGE - R_EAVE.y, R_EAVE.x);
+  const iron = kind === 'siegeRam';
+  // Ram, axlar och låga plankväggar.
+  for (const s of [-1, 1]) {
+    beam(m, [s * 0.55, 0.5, -1.22], [s * 0.55, 0.5, 1.12], 0.15, 0.19, OAK);
+    for (let i = 0; i < 6; i++) m.box([s * 0.6, 0.86, -1.0 + i * 0.38], [0.05, 0.6, 0.35], i % 2 ? OAK : mix(OAK, OAK_DARK, 0.45), 'base');
+    if (kind !== 'ram') m.box([s * 0.63, 0.86, -0.05], [0.04, 0.07, 2.3], COLOR.iron, 'base');
+    for (const z of [-1.14, -0.05, 1.04]) {
+      beam(m, [s * 0.52, 0.5, z], [s * 0.52, 1.5, z], 0.11, 0.12, OAK_DARK);
+      beam(m, [s * R_EAVE.x * 0.96, R_EAVE.y, z], [0, R_RIDGE - 0.05, z], 0.09, 0.1, OAK_DARK);
+    }
+  }
+  for (const z of [-1.14, 1.04]) beam(m, [-0.52, 0.48, z], [0.52, 0.48, z], 0.13, 0.12, OAK_DARK);
+  for (const [, p] of R_WHEELS.filter((_, i) => i % 2 === 0)) m.limb([[-0.82, p[1], p[2], 0.05], [0.82, p[1], p[2], 0.05]], 6, COLOR.iron, 'base');
+  beam(m, [0, R_RIDGE - 0.06, R_BACK + 0.04], [0, R_RIDGE - 0.06, R_FRONT + 0.1], 0.12, 0.12, OAK);
+  // Taket. k = 0 vid nocken, 1 vid takfoten.
+  const slab = (s: number, k: number, z: number, w: number, len: number, h: number, up: number, color: THREE.Color): void => {
+    const x = R_EAVE.x * k + Math.sin(slope) * up;
+    const y = R_RIDGE - (R_RIDGE - R_EAVE.y) * k + Math.cos(slope) * up;
+    m.box([s * x, y, z], [w * side, h, len], color, 'base', [0, 0, -s * slope]);
+  };
+  const depth = R_FRONT - R_BACK;
+  const mid = (R_FRONT + R_BACK) / 2;
+  for (const s of [-1, 1]) {
+    if (kind === 'ram') {
+      // Överlappande djurhudar i olika bruna toner.
+      slab(s, 0.5, mid, 1, depth, 0.05, 0, c(0x5a3f28));
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+        const t = ((i * 7 + j * 5 + (s > 0 ? 3 : 0)) % 5) / 4;
+        slab(s, 0.27 + j * 0.47, R_BACK + 0.34 + i * 0.62 + (j ? 0.05 : -0.02), 0.52, 0.6, 0.05, 0.05 - j * 0.015, mix(c(0x74512f), c(0xa67d50), t));
+      }
+    } else if (kind === 'cappedRam') {
+      // Grova plankor längs taket med järnband över.
+      for (let j = 0; j < 5; j++) slab(s, 0.1 + j * 0.2, mid, 0.215, depth, 0.07, 0.03 - (j % 2) * 0.012, j % 2 ? c(0x94704a) : c(0xa9845a));
+      for (const z of [-0.72, 0.58]) slab(s, 0.5, z, 1.02, 0.09, 0.05, 0.075, COLOR.iron);
+    } else {
+      // Nitade järnplåtar.
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+        const z = R_BACK + depth * (i + 0.5) / 4;
+        slab(s, 0.26 + j * 0.49, z, 0.5, depth / 4 - 0.03, 0.07, 0.04, (i + j) % 2 ? c(0x8b939b) : c(0x767e87));
+        for (const dz of [-0.24, 0.24]) for (const dk of [-0.19, 0.19]) slab(s, 0.26 + j * 0.49 + dk, z + dz, 0.05, 0.06, 0.04, 0.085, COLOR.steel);
+      }
+    }
+    // Lagfärg: breda band runt taket fram och bak, och en list längs takfoten.
+    for (const z of [R_BACK + 0.13, R_FRONT - 0.13]) slab(s, 0.5, z, 1.03, 0.27, 0.05, 0.1, team.main);
+    slab(s, 0.97, mid, 0.09, depth + 0.02, 0.1, 0.05, iron ? COLOR.iron : team.dark);
+  }
+  m.box([0, R_RIDGE + 0.07, mid], [0.2, 0.09, depth + 0.02], team.main, 'base');
+  // Stocken hänger i två rep.
+  for (const z of [-0.62, 0.62]) {
+    for (const x of [-0.13, 0.13]) m.limb([[x * 0.4, R_RIDGE - 0.1, z, 0.022], [x, R_LOG, z, 0.022]], 5, ROPE, (_x, y) => [['base', smooth(R_LOG, R_RIDGE - 0.1, y)], ['log', 1 - smooth(R_LOG, R_RIDGE - 0.1, y)]]);
+    m.limb([[0, R_LOG, z - 0.07, 0.185], [0, R_LOG, z + 0.07, 0.185]], 10, ROPE, 'log');
+  }
+  const tip = 1.42;
+  m.limb([[0, R_LOG, -1.24, 0.13], [0, R_LOG, -1.2, 0.165], [0, R_LOG, 0.4, 0.165], [0, R_LOG, tip, 0.15], [0, R_LOG, tip + 0.03, 0.1]], 10, kind === 'ram' ? c(0x9b7448) : OAK, 'log');
+  if (kind === 'ram') {
+    for (const z of [tip - 0.3, tip - 0.05]) m.limb([[0, R_LOG, z - 0.035, 0.178], [0, R_LOG, z + 0.035, 0.178]], 10, COLOR.iron, 'log');
+  } else {
+    // Järnhuvud: trubbigt med krage, eller en fyrkantig spets.
+    const steel = iron ? COLOR.steel : c(0x7d858d);
+    m.limb([[0, R_LOG, tip - 0.36, 0.2], [0, R_LOG, tip - 0.28, 0.2]], 10, COLOR.iron, 'log');
+    if (iron) m.limb([[0, R_LOG, tip - 0.3, 0.19], [0, R_LOG, tip - 0.02, 0.26], [0, R_LOG, tip + 0.1, 0.24], [0, R_LOG, tip + 0.42, 0.02]], 4, steel, 'log');
+    else m.limb([[0, R_LOG, tip - 0.3, 0.185], [0, R_LOG, tip - 0.05, 0.215], [0, R_LOG, tip + 0.1, 0.225], [0, R_LOG, tip + 0.2, 0.14], [0, R_LOG, tip + 0.22, 0.02]], 10, steel, 'log');
+  }
+  for (const [n, p] of R_WHEELS) wheel(m, n, p, R_AXLE, 0.13);
+  pennon(m, R_FLAG, 1.0, team);
+}
+
 // ---------- Träningsdocka ----------
 
 const DUMMY_BONES: BoneDef[] = [['base', null, 0, 0, 0], ['top', 'base', 0, 0.35, 0]];
@@ -279,7 +373,8 @@ function buildDummy(m: Mesher, team: TeamColors): void {
 
 // ---------- Figuren ----------
 
-const BONES: Record<MachineKind, BoneDef[]> = { mangonel: MANGONEL_BONES, scorpion: SCORPION_BONES, trebuchet: TREBUCHET_BONES, dummy: DUMMY_BONES };
+const BONES: Record<MachineKind, BoneDef[]> = { mangonel: MANGONEL_BONES, scorpion: SCORPION_BONES, trebuchet: TREBUCHET_BONES, dummy: DUMMY_BONES, ram: RAM_BONES, cappedRam: RAM_BONES, siegeRam: RAM_BONES };
+const WHEELS: Record<MachineKind, [string, V3][]> = { mangonel: M_WHEELS, scorpion: S_WHEELS, trebuchet: T_WHEELS, dummy: [], ram: R_WHEELS, cappedRam: R_WHEELS, siegeRam: R_WHEELS };
 const GEOMETRY = new Map<string, THREE.BufferGeometry>();
 function machineGeometry(kind: MachineKind, owner: number, teamHex: number): THREE.BufferGeometry {
   const key = `${kind}:${owner}`;
@@ -290,6 +385,7 @@ function machineGeometry(kind: MachineKind, owner: number, teamHex: number): THR
     if (kind === 'mangonel') buildMangonel(m, team);
     else if (kind === 'scorpion') buildScorpion(m, team);
     else if (kind === 'trebuchet') buildTrebuchet(m, team);
+    else if (isRam(kind)) buildRam(m, team, kind);
     else buildDummy(m, team);
     g = m.build();
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), kind === 'trebuchet' ? 6 : 2.6);
@@ -360,13 +456,28 @@ export class Machine implements Figure {
     const step = this.lastYaw === null ? 0 : mover.yaw - this.lastYaw;
     this.lastYaw = mover.yaw;
     this.rolled += mover.dist;
-    for (const [n, p] of this.kind === 'mangonel' ? M_WHEELS : this.kind === 'trebuchet' ? T_WHEELS : S_WHEELS) B[n].rotation.x += (mover.dist - step * p[0]) / p[1];
+    for (const [n, p] of WHEELS[this.kind]) B[n].rotation.x += (mover.dist - step * p[0]) / p[1];
     const jolt = smooth(0.2, 1.5, mover.speed) * 0.008 * Math.sin(this.rolled * 9);
 
     // Vimpeln fladdrar.
     B.flag.rotation.y = 0.25 * Math.sin(i.time * 3.1) + 0.12 * Math.sin(i.time * 7.3);
 
     const s = i.sinceAttack;
+    if (isRam(this.kind)) {
+      // Stocken dras bakåt innan nästa stöt, slår i väggen när skadan landar och svänger ut. Flaggan är uppe när någon sitter inuti.
+      const hit = Math.max(0.08, i.strike);
+      const after = s - hit;
+      let z = 0.05 * smooth(0.2, 1, mover.speed) * Math.sin(this.rolled * 5);
+      if (s < hit) z = lerp(R_PULL, R_HIT, (s / hit) ** 2);
+      else {
+        if (after < 3) z += R_HIT * Math.cos(after * 3.6) * Math.exp(-after * 1.5);
+        if (i.fighting && mover.speed < 0.3) z = lerp(z, R_PULL, 1 - smooth(0.1, 1.3, i.cooldown));
+      }
+      B.log.position.set(0, R_LOG + 0.16 * z * z, z);
+      B.base.position.set(0, jolt, after > 0 && after < 0.5 ? -0.05 * Math.sin(after * 22) * Math.exp(-after * 8) : 0);
+      B.pole.scale.setScalar(i.manned ? 1 : 0.0001);
+      return;
+    }
     const kick = s < 0.6 ? Math.sin(Math.min(1, s / 0.1) * (Math.PI / 2)) * Math.exp(-Math.max(0, s - 0.1) * 7) : 0;
     B.base.position.set(0, jolt + (this.kind === 'mangonel' ? 0.03 * kick : 0), -0.1 * kick);
     B.base.rotation.x = (this.kind === 'mangonel' ? 0.05 : -0.03) * kick;

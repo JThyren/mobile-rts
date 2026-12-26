@@ -36,6 +36,8 @@ export interface FigureInput {
   relic: boolean;
   /** Blida: 0 = ihoppackad, 1 = uppställd. */
   deploy: number;
+  /** Murbräcka: någon sitter inuti (då är flaggan uppe, som i AoE2). */
+  manned: boolean;
 }
 
 /** En enhet som sköter sin egen modell, riktning och animation. */

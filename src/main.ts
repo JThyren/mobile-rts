@@ -629,6 +629,8 @@ function frame(): void {
   world.siegeTuning.splash = settings.siegeSplash;
   world.siegeTuning.friendlyFire = settings.siegeFriendlyFire;
   world.siegeTuning.pack = settings.trebuchetPack;
+  world.siegeTuning.crewAttack = settings.ramCrewAttack;
+  world.siegeTuning.crewSpeed = settings.ramCrewSpeed;
   world.structureTuning.enabled = settings.structureDamage;
   world.structureTuning.damage = settings.structureDamageRate;
   world.structureTuning.repair = settings.repairRate;
@@ -741,7 +743,7 @@ function frame(): void {
   worldView.updateNodes({
     camera: rig.camera, amounts: world.seenNodeAmount[0], felled: world.seenNodeFelled[0], visible: world.visible[0], nodes: world.nodes, buildings: known,
   });
-  shelterButtons.update();
+  shelterButtons.update(alpha);
 
   // Solen och skuggkameran följer det man tittar på.
   sun.target.position.copy(rig.target);

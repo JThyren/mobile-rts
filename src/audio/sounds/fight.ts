@@ -122,6 +122,17 @@ export const FIGHT: Record<string, SoundSpec> = {
       return k.add(a, whoosh(k, 0.5, 600, 2100, 1.1, 0.35, 2.4), 0.02, 0.75);
     },
   },
+  ram: {
+    label: 'Murbräckans stock', group: 'fight', variants: 3, gain: -6, gap: 0.08, max: 3, bend: 0.06,
+    make: (k) => {
+      const a = k.empty(0.7);
+      // En dov, tung stöt: stocken i väggen, och sedan ramen som knakar till när den svänger tillbaka.
+      k.add(a, thud(k, 62, 0.26, 700, 0.007), 0, 1);
+      k.add(a, wood(k, 1.4, 1.1, 0.7), 0, 0.8);
+      k.add(a, wood(k, 0.8, 1), 0.05, 0.3);
+      return k.add(a, k.creak(0.34, line([[0, 34], [0.34, 58]]), woodModes(0.6, 0.6), line([[0, 0], [0.12, 0.6], [0.34, 0]])), 0.3, 0.3);
+    },
+  },
   catapult: {
     label: 'Katapulten skjuter', group: 'fight', variants: 3, gain: -4, gap: 0.08, max: 3, bend: 0.05,
     make: (k) => {

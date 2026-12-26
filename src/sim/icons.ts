@@ -72,6 +72,10 @@ export const ICON = {
   plateBarding: ch(55),
   bracer: ch(56), // skyttens armskena med spännen
   brigandine: ch(57), // nitad jacka
+  // Murbräckorna
+  ram: ch(58), // tak av hudar på hjul, stock med trubbig ände
+  cappedRam: ch(59), // brädtak, stock med järnhuvud
+  siegeRam: ch(60), // järnplåtstak, stock med spetsigt järnhuvud
 } as const;
 
 export type IconName = keyof typeof ICON;

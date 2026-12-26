@@ -19,7 +19,7 @@ export function createFigure(kind: UnitKind, owner: number, teamHex: number | un
       return new Human(kind, owner, teamHex!, id, relic);
     case 'sheep': case 'deer': case 'boar':
       return new Animal(kind, owner, teamHex, id, carcass);
-    case 'mangonel': case 'scorpion': case 'trebuchet': case 'dummy':
+    case 'mangonel': case 'scorpion': case 'trebuchet': case 'dummy': case 'ram': case 'cappedRam': case 'siegeRam':
       return new Machine(kind, owner, teamHex!);
   }
 }

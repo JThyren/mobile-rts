@@ -191,7 +191,7 @@ export class UnitsView {
       sinceHit: Math.max(0, time - u.lastHitAt),
       job, working, sinceWork: Math.max(0, time - u.lastWorkAt),
       carry: u.carry > 0.5 ? Math.min(1, u.carry / CARRY_CAPACITY) : 0, carryKind: u.carryKind,
-      relic, deploy: u.deploy,
+      relic, deploy: u.deploy, manned: !!def.carries && this.world.riders(u).length > 0,
     });
   }
 
@@ -203,7 +203,7 @@ export class UnitsView {
     if (o.type === 'convert' || o.type === 'heal') return { job: null, working: false, fighting: this.world.time - u.lastAttackAt < 0.8 || (o.type === 'convert' && o.prayed > 0) };
     if (u.kind !== 'villager') return { job: null, working: false, fighting: false };
     switch (o.type) {
-      case 'build':
+      case 'build': case 'mend':
         return { job: 'hammer', working: u.isBuilding, fighting: false };
       case 'farm':
         return { job: o.phase === 'return' ? null : 'hoe', working: o.phase === 'work', fighting: false };
@@ -641,7 +641,7 @@ export class UnitsView {
 const BAR_Y: Record<UnitKind, number> = {
   villager: 0.92, swordsman: 0.98, spearman: 0.98, archer: 0.96, skirmisher: 0.96, scout: 1.3, knight: 1.45, dummy: 0.95,
   longswordsman: 1.05, pikeman: 1.05, crossbowman: 0.96, eliteSkirmisher: 1.0, lightCavalry: 1.35, monk: 0.95,
-  mangonel: 1.2, scorpion: 1.0, trebuchet: 1.9,
+  mangonel: 1.2, scorpion: 1.0, trebuchet: 1.9, ram: 1.25, cappedRam: 1.25, siegeRam: 1.3,
   drabant: 1.1, eliteDrabant: 1.15, petard: 0.98,
   sheep: 0.65, deer: 1.12, boar: 0.78,
 };

@@ -37,6 +37,7 @@ export const STAT_NAME: Record<StatKey, string> = {
   sight: 'Synvidd',
   cooldown: 'Tid mellan anfall',
   bonus: 'Bonusskada',
+  vsBuildings: 'Extra mot byggnader',
 };
 
 /** Enhetens ikon och namn. */
