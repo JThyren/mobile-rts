@@ -617,6 +617,7 @@ function frame(): void {
   world.spotTuning.node = settings.gatherSpotsNode;
   world.spotTuning.carcass = settings.gatherSpotsCarcass;
   world.spotTuning.wait = settings.gatherWait;
+  world.spotTuning.search = settings.gatherSearch;
   world.treeTuning.fellHits = settings.treeFellHits;
   world.treeTuning.chopSeconds = settings.treeChopTime;
   world.treeTuning.loneMax = settings.loneTreeMax;

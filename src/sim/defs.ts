@@ -1069,6 +1069,8 @@ export const GATHER_SPOTS_NODE = 8;
 export const GATHER_SPOTS_CARCASS = 7;
 /** Så länge letar en villager efter en ledig plats när det är fullt överallt, sedan blir den ledig (sekunder). */
 export const GATHER_WAIT = 2;
+/** Finns ingen likadan med plats inom RETASK_RADIUS letar villagern så här långt bort, i utforskad mark utan fiendesoldater (rutor). */
+export const GATHER_SEARCH = 16;
 
 export function canAfford(stock: Stock, cost: Cost): boolean {
   return RESOURCE_KINDS.every((k) => stock[k] >= (cost[k] ?? 0));
