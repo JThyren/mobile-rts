@@ -608,6 +608,8 @@ export class World {
    * resten går vidare till nästa åker i kön. Blir det villagers över står de lediga.
    */
   farmSpread: boolean[] = [true, true];
+  /** Per spelare: byggarna lämnar det de bär när en avlämning eller åker blir klar. */
+  buildDropOff: boolean[] = [true, true];
   /** Efter ett färdigt bygge fortsätter villagern automatiskt till närmaste ofärdiga bygge inom denna radie (0 = av). */
   autoBuildRadius = AUTO_BUILD_RADIUS;
   /** Djurens inställningar (se AnimalTuning). */
@@ -2061,6 +2063,7 @@ export class World {
           break;
         }
         if (!b || b.progress >= 1) {
+          if (b) this.dropAtNewBuilding(u, b);
           // Byggde villagern en åker börjar den odla den (om ingen annan redan gör det), som i AoE2.
           // Byggde flera villagers åkern tillsammans stannar en (den första) och resten går vidare
           // till nästa bygge i kön, så att varje åker i raden får en bonde.
@@ -2169,6 +2172,16 @@ export class World {
     }
     u.carry = 0;
     u.path = [];
+  }
+
+  /**
+   * En avlämning eller åker blev klar: byggarna vid den lämnar allt de bär, av vilken sort det än är
+   * (ägarens önskan). Den som fortfarande är på väg dit behåller sin last.
+   */
+  private dropAtNewBuilding(u: Unit, b: Building): void {
+    if (!this.buildDropOff[u.owner] || u.carry <= 0 || b.owner !== u.owner) return;
+    if (b.kind !== 'farm' && !BUILDING_TYPES[b.kind].dropoff) return;
+    if (distToRect(u, b) <= UNIT_TYPES[u.kind].radius + BUILD_REACH + 0.3) this.deposit(u);
   }
 
   /** Knappen Lämna: gå till närmaste avlämning, lämna allt och fortsätt sedan med ordern som ligger kvar. */

@@ -609,6 +609,7 @@ function frame(): void {
   tu.train = settings.tempoTrain;
   world.autoReseed[0] = settings.farmAutoReseed;
   world.farmSpread[0] = settings.farmSpread;
+  world.buildDropOff[0] = settings.buildDropOff;
   world.autoBuildRadius = settings.autoBuildRadius;
   if (world.mode !== 'battle') world.reveal[0] = settings.revealMap as RevealMode;
   world.animalTuning.carcassDecay = settings.carcassDecay;

@@ -208,6 +208,7 @@ Förr flyttades de som stod på platsen direkt ut när en byggnad placerades. Nu
    - Inställningar (⚙ Tempo): högst antal villagers per träd (8), per bärbuske/guld/sten (8) och per dött djur (7).
 5. **Inringat träd** (mitt i skogen): villagern tar närmaste nåbara träd i stället.
 6. **Bygger villagern en avlämning** och har inget mer i kön börjar den samla närmaste passande fyndighet (som i AoE2).
+   - **Lasten lämnas när bygget är klart** (ägarens önskan): när en kvarn, ett sågverk, ett gruvläger, ett stadshus eller en **åker** blir färdig lämnar alla som byggde den det de bär, av vilken sort det än är (ved vid en åker går alltså bra). Den som fortfarande är på väg dit behåller sin last. Gäller även när en åker sås om, och för datorspelaren. Andra byggnader (hus, kasern …) tar inte emot något. ⚙ Byggande → *Lämna lasten när bygget är klart*.
 7. Byter villagern resurssort släpps det den bar.
 8. **Byggkostnader** betalas vid placering. Avbrutet bygge = **full återbetalning**. Byggmenyn visar kostnaden och gråar det man inte har råd med; spökbyggnaden blir röd med "saknar 10 🪵".
 9. Markeringsraden visar vad villagers gör: "5 villagers – 🪵 3 · 🍖 2".
