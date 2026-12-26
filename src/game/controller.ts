@@ -744,9 +744,11 @@ export class Controller {
     this.issue({ type: 'trade', unitIds: [], owner: PLAYER, resource, action });
   }
 
-  /** Spelarens befolkning: använd / tak. */
-  pop(): { used: number; cap: number } {
-    return { used: this.world.popUsed(PLAYER), cap: this.world.popCap(PLAYER) };
+  /** Spelarens befolkning: använd / tak, och hur många av dem som är villagers (också de i skydd). */
+  pop(): { used: number; cap: number; villagers: number } {
+    let villagers = 0;
+    for (const u of this.world.units) if (u.owner === PLAYER && u.kind === 'villager') villagers++;
+    return { used: this.world.popUsed(PLAYER), cap: this.world.popCap(PLAYER), villagers };
   }
 
   /** Det spelaren vet om kartan (krigsdimman): allt man trycker på läses härifrån. */

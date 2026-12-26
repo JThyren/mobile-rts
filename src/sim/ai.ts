@@ -98,7 +98,9 @@ const SMITH: { tech: TechId; cls: 'infantry' | 'archer' | 'cavalry' | 'melee' }[
   { tech: 'ringArmor', cls: 'archer' },
 ];
 
-const LINE_UPS: TechId[] = ['crossbowmanUp', 'eliteSkirmisherUp', 'pikemanUp', 'longswordsmanUp', 'lightCavalryUp', 'eliteDrabantUp'];
+const LINE_UPS: TechId[] = ['crossbowmanUp', 'eliteSkirmisherUp', 'pikemanUp', 'longswordsmanUp', 'lightCavalryUp', 'eliteDrabantUp', 'twoHandedSwordsmanUp', 'championUp', 'halberdierUp'];
+/** Kasernens tekniker: värda priset när det finns så här många som har nytta av dem. */
+const FOOT_TECHS: { tech: TechId; min: number }[] = [{ tech: 'squires', min: 6 }, { tech: 'gambesons', min: 6 }, { tech: 'arson', min: 8 }];
 /** Murbräckorna är få: deras uppgraderingar lönar sig från två. */
 const RAM_UPS: TechId[] = ['cappedRamUp', 'siegeRamUp'];
 
@@ -202,7 +204,7 @@ export class Ai {
     this.dropSites(w);
     this.ecoTechs(w);
     this.militaryBuildings(w);
-    this.smithFirst(w);
+    if (!this.smithFirst(w)) this.lineFirst(w);
     this.trainArmy(w);
     this.militaryTechs(w);
     this.lateTechs(w);
@@ -1065,13 +1067,13 @@ export class Ai {
     }
   }
 
-  private research(w: World, tech: TechId): boolean {
+  private research(w: World, tech: TechId, queued = 0): boolean {
     const o = this.owner;
     if (!w.canResearch(o, tech) || w.techLock(o, tech)) return false;
     const producer = w.producers().find((p) => {
       if (p.owner !== o || !p.done) return false;
       if (!(RESEARCHES[p.kind] ?? []).includes(tech)) return false;
-      return w.queueOf(p.id).queue.length <= (p.kind === 'townCenter' ? 1 : 0);
+      return w.queueOf(p.id).queue.length <= (p.kind === 'townCenter' ? 1 : queued);
     });
     if (!producer) return false;
     const cost = w.techCost(o, tech);
@@ -1097,15 +1099,31 @@ export class Ai {
    * Från borgtiden: är armén stor nog går nästa uppgradering i smedjan före fler soldater, och datorn sparar till den.
    * Annars äter soldaterna upp allt och de dyra nivåerna blir aldrig av.
    */
-  private smithFirst(w: World): void {
+  private smithFirst(w: World): boolean {
+    const o = this.owner;
+    const age = ageIndex(w.age[o]);
+    if (age < 2 || this.saving || this.underAttack || this.army.length < this.lv.minArmy[age]) return false;
+    const free = w.producers().some((p) => p.owner === o && p.done && p.kind === 'blacksmith' && !w.queueOf(p.id).queue.length);
+    if (!free) return false;
+    const next = SMITH.find((s) => this.smithUsers(s.cls) >= 6 && w.canResearch(o, s.tech) && !w.techLock(o, s.tech));
+    if (!next) return false;
+    if (!this.research(w, next.tech)) this.reserve(w.techCost(o, next.tech));
+    return true;
+  }
+
+  /**
+   * Samma sak för linjerna: är många av armén av en sort sparar datorn till deras uppgradering, och den får ställas
+   * i kö efter en soldat. Annars är kasernens kö aldrig tom och uppgraderingen blir aldrig av.
+   */
+  private lineFirst(w: World): void {
     const o = this.owner;
     const age = ageIndex(w.age[o]);
     if (age < 2 || this.saving || this.underAttack || this.army.length < this.lv.minArmy[age]) return;
-    const free = w.producers().some((p) => p.owner === o && p.done && p.kind === 'blacksmith' && !w.queueOf(p.id).queue.length);
-    if (!free) return;
-    const next = SMITH.find((s) => this.smithUsers(s.cls) >= 6 && w.canResearch(o, s.tech) && !w.techLock(o, s.tech));
-    if (next && !this.research(w, next.tech)) this.reserve(w.techCost(o, next.tech));
+    const next = LINE_UPS.find((t) => this.army.filter((u) => u.kind === TECHS[t].upgrade!.from).length >= 6 && w.canResearch(o, t) && !w.techLock(o, t) &&
+      w.producers().some((p) => p.owner === o && p.done && (RESEARCHES[p.kind] ?? []).includes(t)));
+    if (next && !this.research(w, next, 1)) this.reserve(w.techCost(o, next));
   }
+
 
   private militaryTechs(w: World): void {
     if (this.army.length < 4) return;
@@ -1114,6 +1132,13 @@ export class Ai {
     for (const t of LINE_UPS) {
       const from = TECHS[t].upgrade!.from;
       if (this.army.filter((u) => u.kind === from).length >= 3 && this.research(w, t)) return;
+    }
+    if (ageIndex(w.age[this.owner]) >= 2) {
+      for (const { tech, min } of FOOT_TECHS) {
+        const t = TECHS[tech];
+        const users = this.army.filter((u) => UNIT_TYPES[u.kind].class === 'infantry' && (!t.kinds || t.kinds.includes(u.kind))).length;
+        if (users >= min && this.research(w, tech)) return;
+      }
     }
     for (const t of RAM_UPS) {
       const from = TECHS[t].upgrade!.from;

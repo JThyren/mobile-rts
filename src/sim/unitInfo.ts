@@ -147,7 +147,9 @@ export function techsFor(kind: UnitKind): TechId[] {
   return (Object.keys(TECHS) as TechId[]).filter((id) => {
     const t = TECHS[id];
     if (t.upgrade) return baseKind(t.upgrade.from) === line;
-    if (kind === 'villager' && (t.gather || t.carry || t.farmFood || t.buildRate || (t.vsBuildings && t.classes?.includes('villager')))) return true;
+    if (kind === 'villager' && (t.gather || t.carry || t.farmFood || t.buildRate)) return true;
+    // Mordbrand: skadan mot byggnader är inte ett av enhetens vanliga värden.
+    if (t.vsBuildings && t.classes?.includes(UNIT_TYPES[kind].class)) return true;
     if (kind === 'monk' && (t.convertRange || t.faithRate || t.convertSiege || t.convertMonks || t.oneRests)) return true;
     const d = UNIT_TYPES[kind];
     if (d.class === 'siege' && t.siegeVsBuildings && d.vsBuildings) return true;

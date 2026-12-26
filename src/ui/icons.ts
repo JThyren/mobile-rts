@@ -59,6 +59,20 @@ const swordV = () =>
   `<rect x="14.9" y="21" width="2.2" height="6" fill="${WOOD_D}" stroke="${O}" stroke-width="0.8"/>` +
   `<circle cx="16" cy="28.4" r="1.7" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.9"/>`;
 
+/** Tvåhandssvärd på höjden: lång klinga, bred parerstång och plats för två händer. */
+const greatswordV = (guard = STEEL_D, edge = STEEL_L) =>
+  `<path d="M16 -4 L18.3 -0.4 V18 H13.7 V-0.4Z" fill="${STEEL}" stroke="${edge}" stroke-width="1.1"/><path d="M16 -1 V17" stroke="#fff" stroke-width="0.9" opacity="0.65"/>` +
+  `<path d="M8.6 17.2 Q16 20.4 23.4 17.2 L23.8 19.6 Q16 22.4 8.2 19.6Z" fill="${guard}" stroke="${O}" stroke-width="1"/>` +
+  `<rect x="14.6" y="20.8" width="2.8" height="11" rx="0.6" fill="#8c2b22" stroke="${O}" stroke-width="0.9"/><path d="M14.8 24 H17.2 M14.8 27 H17.2 M14.8 30 H17.2" stroke="${O}" stroke-width="0.7"/>` +
+  `<circle cx="16" cy="33.4" r="2.2" fill="${guard}" stroke="${O}" stroke-width="1"/>`;
+/** Hellebard på höjden: spets, yxblad åt höger och hake åt vänster. */
+const halberdV = () =>
+  bar('M16 8 V33', WOOD, 2, 1.1) +
+  `<path d="M16 -3.4 L18 6.4 H14Z" fill="${STEEL}" stroke="${STEEL_L}" stroke-width="1"/>` +
+  `<path d="M16.8 7.2 L20 6.6 L26.4 3.6 Q29 10 26.4 16.6 L20 13.4 L16.8 12.8Z" fill="${STEEL}" stroke="${STEEL_L}" stroke-width="1.1" stroke-linejoin="round"/><path d="M26 5.4 Q27.6 10 26 14.8" fill="none" stroke="#fff" stroke-width="1" opacity="0.7"/>` +
+  `<path d="M15.2 7.6 L7.6 10.4 L15.2 12.4Z" fill="${STEEL_D}" stroke="${STEEL_L}" stroke-width="1.1" stroke-linejoin="round"/>` +
+  `<rect x="14.4" y="6.4" width="3.2" height="7.4" rx="0.6" fill="${STEEL_D}" stroke="${O}" stroke-width="0.9"/>`;
+
 /** Trähjul med ekrar. */
 function wheel(cx: number, cy: number, r: number, spokes: number): string {
   let s = '';
@@ -297,6 +311,22 @@ const DRAWN: Record<IconName, string> = {
     bar('M16 16.5 V31', WOOD, 2, 1.1) +
     `<circle cx="16" cy="12.4" r="6.6" fill="none" stroke="${O}" stroke-width="4.4"/><circle cx="16" cy="12.4" r="6.6" fill="none" stroke="${GOLD}" stroke-width="2.2"/>` +
     `<path d="M16 6.4 V18.4 M10 12.4 H22" stroke="${O}" stroke-width="3.6"/><path d="M16 6.6 V18.2 M10.2 12.4 H21.8" stroke="${GOLD_L}" stroke-width="1.8"/>`,
+  greatsword: rot(40, `<g transform="translate(1.6 1.4) scale(0.9)">${greatswordV()}</g>`),
+  champion:
+    `<path d="M9 5.4 Q-0.6 15 6.6 24.6 Q10.4 29 16 29.4 Q21.6 29 25.4 24.6 Q32.6 15 23 5.4" fill="none" stroke="${GOLD_D}" stroke-width="1.6"/>` +
+    [[6.6, 7.6, -30], [4, 12.4, -8], [3.8, 17.8, 14], [6, 22.8, 38], [10.4, 27, 62]].map(([x, y, a]) =>
+      [x, 32 - x].map((cx, i) => `<ellipse cx="${cx}" cy="${y}" rx="2.1" ry="3.5" transform="rotate(${i ? -a : a} ${cx} ${y})" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.9"/>`).join('')).join('') +
+    `<g transform="translate(3.7 3.4) scale(0.77)">${greatswordV(GOLD, STEEL_L)}</g>`,
+  halberd: rot(32, `<g transform="translate(1 2) scale(0.92)">${halberdV()}</g>`),
+  squires:
+    `<path d="M12.4 3.4 H22.6 V17.6 Q23.4 19.6 27 20.8 Q30.4 22 30.4 25.4 V26.4 H12.4Z" fill="#8a5a30" stroke="${O}" stroke-width="1.4" stroke-linejoin="round"/>` +
+    `<rect x="11.6" y="2.6" width="11.8" height="4.6" rx="1" fill="#c08a50" stroke="${O}" stroke-width="1.2"/><path d="M12 26 H30.6 V29 H18.6 L17.8 27.8 V29.4 H12Z" fill="#4a2c14" stroke="${O}" stroke-width="1.1" stroke-linejoin="round"/>` +
+    `<path d="M12.6 15.4 H22.4" stroke="${GOLD}" stroke-width="2"/><path d="M8.4 9 H2.6 M8.4 16 H2.2 M8.4 23 H2.6" stroke="${O}" stroke-width="3.6" stroke-linecap="round"/><path d="M8.4 9 H2.6 M8.4 16 H2.2 M8.4 23 H2.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>`,
+  gambeson: armor(
+    '#3f6fc4',
+    `<pattern id="p" width="3.6" height="32" patternUnits="userSpaceOnUse"><path d="M1.8 0 V32" stroke="#1f3f7a" stroke-width="0.9"/></pattern>`,
+    `<path d="M16 3 V31" stroke="#f3ead6" stroke-width="1.5"/>` + [9, 14, 25].map((y) => `<circle cx="16" cy="${y}" r="1.1" fill="${GOLD}" stroke="${GOLD_D}" stroke-width="0.6"/>`).join('') + `<rect x="8" y="18.4" width="16" height="2.8" fill="#5a3517"/>`,
+  ),
   spear: rot(40, spearV('leaf')),
   pikes: rot(-40, spearV('pike', 9)) + rot(40, spearV('pike', 9)),
   crossbow:

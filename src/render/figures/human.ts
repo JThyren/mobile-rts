@@ -13,7 +13,7 @@ import { J, STRING_REST, TOOLS, buildHuman, humanBones, looks, type HumanKind } 
 /** Spelenheter per meter. En aning större än hästarna, så att en ensam man syns på mobilen. */
 const HUMAN_SCALE = 0.445;
 /** Tunga soldater är lite större, som förut. */
-const SIZE: Partial<Record<HumanKind, number>> = { longswordsman: 1.05, pikeman: 1.02, villager: 0.98, drabant: 1.05, eliteDrabant: 1.09 };
+const SIZE: Partial<Record<HumanKind, number>> = { longswordsman: 1.05, twoHandedSwordsman: 1.06, champion: 1.09, pikeman: 1.02, halberdier: 1.04, villager: 0.98, drabant: 1.05, eliteDrabant: 1.09 };
 
 // ---------- Poser ----------
 
@@ -152,8 +152,18 @@ const PIKE: Melee = {
   back: P({ r: [-0.24, 1.15, -0.34], d: [0.2, 0.03, 1], on: 0.52, twist: -0.8, bend: 0.05, crouch: 0.12, push: -0.07, step: 0.24, slide: 0.55 }),
   hit: P({ r: [-0.13, 1.16, 0.1], d: [0.12, 0.0, 1], on: 0.5, twist: -0.15, bend: 0.26, crouch: 0.17, push: 0.12, step: 0.29, slide: 0.55 }),
 };
+/** Tvåhandssvärd: höger hand vid parerstången, vänster längst ner på handtaget. I vila ligger klingan mot axeln. */
+const GREATSWORD: Melee = {
+  idle: P({ r: [-0.1, 1.22, 0.25], d: [-0.42, 0.8, -0.32], e: [0.3, 0.5, 0.8], on: -0.2, step: 0.04 }),
+  move: P({ r: [-0.12, 1.2, 0.24], d: [-0.42, 0.75, -0.42], e: [0.3, 0.5, 0.8], on: -0.2, twist: -0.1, bend: 0.07 }),
+  guard: P({ r: [-0.1, 1.14, 0.3], d: [0.1, 0.78, 0.55], on: -0.2, twist: -0.3, bend: 0.12, crouch: 0.1, step: 0.2 }),
+  back: P({ r: [-0.13, 1.68, 0.02], d: [-0.1, 0.45, -0.88], on: -0.2, twist: -0.5, bend: -0.02, crouch: 0.07, push: -0.04, step: 0.21 }),
+  hit: P({ r: [0.02, 1.04, 0.48], d: [0.22, -0.3, 0.92], e: [0.7, -0.7, 0], on: -0.2, twist: 0.32, bend: 0.34, crouch: 0.16, push: 0.12, step: 0.27 }),
+};
 const MELEE: Partial<Record<HumanKind, Melee>> = {
-  swordsman: SWORD, spearman: SPEAR, pikeman: PIKE,
+  swordsman: SWORD, spearman: SPEAR, pikeman: PIKE, halberdier: PIKE, twoHandedSwordsman: GREATSWORD,
+  // Mästaren vilar på svärdet med spetsen i marken.
+  champion: { ...GREATSWORD, idle: P({ r: [-0.03, 1.13, 0.31], d: [0, -1, 0.06], e: [1, 0, 0], on: -0.16, step: 0.05 }) },
   drabant: { ...SWORD, idle: P({ r: [-0.27, 0.98, 0.16], d: [-0.08, 0.95, 0.25], l: [0.24, 1.08, 0.2], le: [0.35, 0, 0.95] }) },
   eliteDrabant: { ...SWORD, idle: P({ r: [-0.27, 0.98, 0.16], d: [-0.08, 0.95, 0.25], l: [0.24, 1.08, 0.2], le: [0.35, 0, 0.95] }) },
   // Facklan hålls högt och bort från krutet.
@@ -331,7 +341,7 @@ function humanGeometry(kind: HumanKind, owner: number, teamHex: number, look: nu
     const m = new Mesher(boneIndex(humanBones(kind)));
     buildHuman(m, kind, teamColors(teamHex), look);
     g = m.build();
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0.2), kind === 'pikeman' ? 3 : 1.9);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0.2), kind === 'pikeman' || kind === 'halberdier' ? 3 : 1.9);
     GEOMETRY.set(key, g);
   }
   return g;

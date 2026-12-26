@@ -13,7 +13,7 @@ export const BATTLE_MAX_HEIGHT = 4;
 
 /** Enheterna som går att ställa upp, i menyns ordning (fotfolk, skyttar, ryttare, borgens, belägring, munkar, villagers). */
 export const BATTLE_UNITS: UnitKind[] = [
-  'swordsman', 'longswordsman', 'spearman', 'pikeman',
+  'swordsman', 'longswordsman', 'twoHandedSwordsman', 'champion', 'spearman', 'pikeman', 'halberdier',
   'archer', 'crossbowman', 'skirmisher', 'eliteSkirmisher',
   'scout', 'lightCavalry', 'knight',
   'drabant', 'eliteDrabant', 'petard',

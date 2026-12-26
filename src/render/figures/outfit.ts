@@ -5,12 +5,12 @@
 
 import * as THREE from 'three';
 import type { UnitKind } from '../../sim/defs';
-import { COLOR, at, ell, heaterShield, roundShield, spear, sword, type TeamColors } from './gear';
+import { COLOR, at, ell, greatsword, halberd, heaterShield, roundShield, spear, sword, type TeamColors } from './gear';
 import { Mesher, chain, lerp, mix, smooth, type V3, type WeightFn, type Weights } from './mesher';
 import type { BoneDef } from './figure';
 
 export type HumanKind = Extract<UnitKind,
-  'villager' | 'swordsman' | 'longswordsman' | 'spearman' | 'pikeman' | 'archer' | 'crossbowman' | 'skirmisher' | 'eliteSkirmisher' | 'monk' | 'drabant' | 'eliteDrabant' | 'petard'>;
+  'villager' | 'swordsman' | 'longswordsman' | 'twoHandedSwordsman' | 'champion' | 'spearman' | 'pikeman' | 'halberdier' | 'archer' | 'crossbowman' | 'skirmisher' | 'eliteSkirmisher' | 'monk' | 'drabant' | 'eliteDrabant' | 'petard'>;
 
 // ---------- Skelett ----------
 
@@ -281,6 +281,34 @@ export function buildHuman(m: Mesher, kind: HumanKind, t: TeamColors, look: numb
       m.tube([ell(1.42, 0.01, 0.2, 0.145), ell(1.48, 0.01, 0.17, 0.125), ell(1.53, 0.012, 0.1, 0.09)], 12, () => t.light, () => [['chest', 1]]);
       at(m, GR, () => sword(m, 'weapon', 1.0, 0.042));
       return at(m, G, () => heaterShield(m, 'off', 1.3, t.main, COLOR.steel));
+    case 'twoHandedSwordsman':
+      // Ringbrynja under en lång vapenrock i lagfärg, salad med nackskydd och ett svärd över axeln.
+      buildBody(m, { ...base, torso: t.main, ...straight(COLOR.mail), hand: COLOR.steelDark, legs: COLOR.mail, boots: COLOR.steelDark, hem: 0.44, trim: COLOR.linen, belt: COLOR.leatherDark, mantle: null, bulk: 1.12 });
+      panel(m, 0.44, 0.47, 1.05, 0.2, 1, COLOR.linen);
+      buildHead(m, skin, hair, look === 1);
+      m.tube([ell(1.4, 0.0, 0.225, 0.16), ell(1.47, 0.0, 0.2, 0.15), ell(1.54, 0.01, 0.125, 0.12), ell(1.6, 0.012, 0.115, 0.115)].map((r, i) => ({ ...r, grow: (a: number) => (a < 0.75 && i > 2 ? 0.8 : 1) })), 12, () => COLOR.mail, mantleW);
+      m.loft([
+        wavy(1.68, 0.0, 0.155, 0.2, (f) => (f > 0.3 ? 0.085 : -0.07 * (1 - f))), wavy(1.74, 0.015, 0.146, 0.17, (f) => (f > 0.3 ? 0.035 : -0.01)), wavy(1.8, 0.02, 0.142, 0.158, () => 0),
+        wavy(1.88, 0.015, 0.115, 0.132, () => 0), wavy(1.93, 0.01, 0.062, 0.076, () => 0), wavy(1.945, 0.01, 0.012, 0.014, () => 0),
+      ], () => COLOR.steel, headW);
+      m.limb([[0, 1.8, 0.175, 0.01], [0, 1.95, 0.05, 0.02], [0, 1.94, -0.05, 0.018], [0, 1.8, -0.15, 0.01]], 5, t.light, 'head', 0.8);
+      pauldrons(m, COLOR.steel, 1.25);
+      return at(m, GR, () => greatsword(m, 'weapon', 1.12, 0.046, COLOR.steelDark));
+    case 'champion':
+      // Hel rustning med guldkanter, sluten hjälm med plym, mantel i lagfärg och ett förgyllt tvåhandssvärd.
+      buildBody(m, { ...base, torso: COLOR.steel, ...straight(COLOR.steel), hand: COLOR.steelDark, legs: COLOR.steel, boots: COLOR.steelDark, hem: 0.6, skirt: t.main, trim: COLOR.gold, belt: COLOR.gold, mantle: null, bulk: 1.16 });
+      buildHead(m, skin, hair, false);
+      cape(m, t.main);
+      m.tube([ell(1.1, 0.005, 0.19, 0.15), ell(1.18, 0.015, 0.2, 0.162), ell(1.31, 0.022, 0.228, 0.178), ell(1.41, 0.015, 0.22, 0.16), ell(1.48, 0.01, 0.17, 0.125), ell(1.52, 0.012, 0.11, 0.1)], 14, (_x, y) => (y < 1.13 || y > 1.485 ? COLOR.gold : COLOR.steel), chestW);
+      m.box([0, 1.3, 0.198], [0.13, 0.17, 0.012], t.main, 'chest');
+      m.tube([ell(1.53, 0.02, 0.105, 0.11), ell(1.6, 0.03, 0.122, 0.142), ell(1.68, 0.04, 0.138, 0.172), ell(1.76, 0.032, 0.146, 0.172), ell(1.84, 0.02, 0.13, 0.148), ell(1.92, 0.01, 0.08, 0.095), ell(1.945, 0.01, 0.02, 0.025)], 13, () => COLOR.steel, headW);
+      m.box([0, 1.735, 0.2], [0.17, 0.022, 0.02], COLOR.dark, 'head');
+      m.tube([ell(1.765, 0.03, 0.15, 0.176), ell(1.785, 0.028, 0.149, 0.173)], 13, () => COLOR.gold, headW);
+      for (const x of [-0.05, 0, 0.05]) m.box([x, 1.65, 0.208], [0.012, 0.05, 0.012], COLOR.dark, 'head');
+      m.limb([[0, 1.92, 0.0, 0.022], [0, 2.06, -0.02, 0.06], [0, 2.05, -0.16, 0.062], [0, 1.9, -0.27, 0.04], [0, 1.74, -0.3, 0.008]], 7, t.light, 'head', 0.65);
+      pauldrons(m, COLOR.steel, 1.45);
+      for (const [s, n] of [[-1, 'r'], [1, 'l']] as const) m.ball([s * 0.232, 1.475, -0.005], [0.05, 0.03, 0.06], 7, COLOR.gold, () => [['chest', 0.5], [`${n}a1`, 0.5]]);
+      return at(m, GR, () => greatsword(m, 'weapon', 1.14, 0.052, COLOR.gold));
     case 'spearman':
       buildBody(m, { ...base, ...straight(COLOR.linen), hand: skin });
       buildHead(m, skin, hair, look === 1);
@@ -309,6 +337,19 @@ export function buildHuman(m: Mesher, kind: HumanKind, t: TeamColors, look: numb
       m.loft([wavy(1.77, 0.025, 0.2, 0.25, (f, s) => 0.09 * f * f - 0.02 * s), wavy(1.78, 0.025, 0.2, 0.25, (f, s) => 0.09 * f * f - 0.02 * s), wavy(1.79, 0.025, 0.143, 0.158, () => 0), wavy(1.87, 0.02, 0.12, 0.137, () => 0), wavy(1.94, 0.015, 0.06, 0.08, () => 0), wavy(1.955, 0.015, 0.015, 0.02, () => 0)], () => COLOR.steel, headW);
       m.limb([[0, 1.8, 0.17, 0.012], [0, 1.93, 0.13, 0.04], [0, 2.0, 0.015, 0.055], [0, 1.93, -0.1, 0.04], [0, 1.8, -0.14, 0.012]], 5, COLOR.steelDark, 'head', 0.3);
       return at(m, GR, () => spear(m, 'weapon', 1.15, 2.0, 0.022, 0.26, t.main));
+    case 'halberdier':
+      // Bröstharnesk över puffärmar i två färger, bred barett med vit fjäder och hellebard.
+      buildBody(m, { ...base, torso: COLOR.steel, sleeve: t.light, forearm: COLOR.white, hand: COLOR.leather, legs: COLOR.white, boots: COLOR.leatherDark, hem: 0.68, skirt: t.main, trim: COLOR.white, belt: COLOR.gold, mantle: null, bulk: 1.08 });
+      buildHead(m, skin, hair, true);
+      m.tube([ell(1.08, 0.005, 0.182, 0.144), ell(1.16, 0.015, 0.188, 0.155), ell(1.3, 0.02, 0.21, 0.17), ell(1.4, 0.015, 0.205, 0.154), ell(1.47, 0.01, 0.165, 0.12), ell(1.51, 0.012, 0.105, 0.095)], 14, (_x, y) => (y < 1.1 || y > 1.475 ? COLOR.gold : COLOR.steel), chestW);
+      for (const [s, n] of [[-1, 'r'], [1, 'l']] as const) {
+        m.ball([s * 0.212, 1.4, -0.008], [0.095, 0.1, 0.1], 9, t.main, () => [['chest', 0.35], [`${n}a1`, 0.65]]);
+        m.ball([s * 0.228, 1.27, -0.014], [0.078, 0.07, 0.082], 9, COLOR.white, `${n}a1`);
+      }
+      m.tube([ell(1.49, 0.012, 0.125, 0.115), ell(1.53, 0.015, 0.135, 0.13), ell(1.56, 0.015, 0.1, 0.1)], 11, () => COLOR.white, () => [['chest', 1]]);
+      m.tube([ell(1.785, 0.015, 0.13, 0.145), ell(1.79, 0.01, 0.225, 0.235), ell(1.82, 0.0, 0.245, 0.255), ell(1.86, -0.01, 0.21, 0.22), ell(1.885, -0.015, 0.1, 0.11), ell(1.888, -0.015, 0.02, 0.02)], 14, (_x, y) => (y < 1.8 ? t.dark : t.main), headW);
+      m.limb([[0.14, 1.87, 0.1, 0.012], [0.17, 1.97, 0.0, 0.045], [0.16, 2.0, -0.14, 0.055], [0.12, 1.92, -0.3, 0.012]], 6, COLOR.white, 'head', 0.5);
+      return at(m, GR, () => halberd(m, 'weapon', 1.1, 1.62, t.main));
     case 'archer':
       buildBody(m, { ...base, ...straight(COLOR.wool), forearm: COLOR.leather, hem: 0.7, belt: COLOR.leatherDark });
       buildHead(m, skin, hair, look === 1);

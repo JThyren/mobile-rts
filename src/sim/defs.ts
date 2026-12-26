@@ -7,6 +7,8 @@ export type UnitKind =
   | 'villager' | 'swordsman' | 'spearman' | 'archer' | 'skirmisher' | 'scout' | 'knight' | 'dummy'
   // Borgtidens uppgraderingar av linjerna (som i AoE2): enheterna byter typ när uppgraderingen är klar.
   | 'longswordsman' | 'pikeman' | 'crossbowman' | 'eliteSkirmisher' | 'lightCavalry'
+  // Kasernens steg i imperietiden
+  | 'twoHandedSwordsman' | 'champion' | 'halberdier'
   // Klostret (borgtiden): munken hämtar reliker till klostret (som i AoE2).
   | 'monk'
   // Borgen: spelets egen unika enhet (drabant), sprängaren och blidan (imperietiden).
@@ -94,7 +96,7 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     damage: 3, attackType: 'melee', range: 0.25, cooldown: 1.5, armor: { melee: 0, pierce: 0 }, vsBuildings: 3,
     aggro: 0, sight: 4, cost: { food: 50 }, trainTime: 12, age: 'dark',
   },
-  // Svärdslinjen: grundmodellen finns i mörka tiden och feodaltiden. Senare ett steg i borgtiden och två i sista epoken.
+  // Svärdslinjen: grundmodellen finns i mörka tiden och feodaltiden. Sedan ett steg i borgtiden och två i imperietiden.
   swordsman: {
     name: 'Svärdsman', plural: 'svärdsmän', icon: '🗡️', class: 'infantry', hp: 50, speed: 2.4, radius: 0.3,
     damage: 6, attackType: 'melee', range: 0.3, cooldown: 1.3, armor: { melee: 0, pierce: 1 }, vsBuildings: 2,
@@ -136,6 +138,23 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
     name: 'Långsvärdsman', plural: 'långsvärdsmän', icon: '⚔️', class: 'infantry', hp: 60, speed: 2.4, radius: 0.31,
     damage: 9, attackType: 'melee', range: 0.35, cooldown: 1.3, armor: { melee: 1, pierce: 1 }, vsBuildings: 3,
     aggro: 6, sight: 6, cost: { food: 50, gold: 20 }, trainTime: 14, age: 'castle',
+  },
+  // Imperietidens två steg i svärdslinjen: svärd med två händer, ingen sköld.
+  twoHandedSwordsman: {
+    name: 'Tvåhandssvärdsman', plural: 'tvåhandssvärdsmän', icon: ICON.greatsword, class: 'infantry', hp: 65, speed: 2.4, radius: 0.31,
+    damage: 12, attackType: 'melee', range: 0.35, cooldown: 1.3, armor: { melee: 1, pierce: 1 }, vsBuildings: 4,
+    aggro: 6, sight: 6, cost: { food: 50, gold: 20 }, trainTime: 14, age: 'imperial',
+  },
+  champion: {
+    name: 'Mästersvärdsman', plural: 'mästersvärdsmän', icon: ICON.champion, class: 'infantry', hp: 70, speed: 2.4, radius: 0.32,
+    damage: 14, attackType: 'melee', range: 0.35, cooldown: 1.3, armor: { melee: 1, pierce: 1 }, vsBuildings: 4,
+    aggro: 6, sight: 6, cost: { food: 50, gold: 20 }, trainTime: 14, age: 'imperial',
+  },
+  // Imperietidens steg i spjutlinjen.
+  halberdier: {
+    name: 'Hellebardiär', plural: 'hellebardiärer', icon: ICON.halberd, class: 'infantry', hp: 60, speed: 2.5, radius: 0.3,
+    damage: 6, attackType: 'melee', range: 0.55, cooldown: 1.5, armor: { melee: 0, pierce: 0 },
+    vsBuildings: 1, bonus: { cavalry: 32 }, aggro: 6, sight: 6, cost: { food: 35, wood: 25 }, trainTime: 12, age: 'imperial',
   },
   pikeman: {
     name: 'Pikenerare', plural: 'pikenerare', icon: ICON.pikes, class: 'infantry', hp: 55, speed: 2.5, radius: 0.3,
@@ -368,6 +387,8 @@ export type TechId =
   | 'blastFurnace' | 'plateMail' | 'plateBarding' | 'bracer' | 'ringArmor'
   // Linjeuppgraderingar i produktionsbyggnaderna (borgtiden)
   | 'longswordsmanUp' | 'pikemanUp' | 'crossbowmanUp' | 'eliteSkirmisherUp' | 'lightCavalryUp'
+  // Kasernen: imperietidens linjeuppgraderingar och fotfolkets tekniker
+  | 'twoHandedSwordsmanUp' | 'championUp' | 'halberdierUp' | 'arson' | 'squires' | 'gambesons'
   // Belägringsverkstaden (imperietiden)
   | 'cappedRamUp' | 'siegeRamUp'
   // Borgen (imperietiden)
@@ -394,6 +415,8 @@ export interface TechDef {
   advance?: Age;
   /** Vilka klasser som får effekten. */
   classes?: UnitClass[];
+  /** Bara de här enhetstyperna i klassen (saknas = alla). */
+  kinds?: readonly UnitKind[];
   /** Extra hälsa. */
   hp?: number;
   /** Gånghastighet, andel (0.1 = +10 %). */
@@ -504,8 +527,15 @@ export const TECHS: Record<TechId, TechDef> = {
   bracer: { name: 'Armskena', icon: ICON.bracer, help: ARROW_HELP, cost: { food: 300, gold: 200 }, time: 20, age: 'imperial', requiresTech: 'bodkinArrow', classes: ['archer'], attack: 1, range: 1, sight: 1 },
   ringArmor: { name: 'Brigantin', icon: ICON.brigandine, help: '+1/+2 rustning för skyttar', cost: { food: 250, gold: 250 }, time: 35, age: 'imperial', requiresTech: 'leatherArmor', classes: ['archer'], meleeArmor: 1, pierceArmor: 2 },
   // Linjeuppgraderingar (borgtiden). Alla enheter i linjen byter modell, namn och värden.
-  longswordsmanUp: { name: 'Långsvärdsman', icon: '⚔️', help: 'Svärdsmän blir långsvärdsmän: 60 hälsa, 9 skada, 1/1 rustning. Gäller också de som redan finns.', cost: { food: 200, gold: 65 }, time: 23, age: 'castle', upgrade: { from: 'swordsman', to: 'longswordsman' } },
-  pikemanUp: { name: 'Pikenerare', icon: ICON.pikes, help: 'Spjutbärare blir pikenerare: 55 hälsa, 4 skada, +22 mot ryttare, längre pik. Gäller också de som redan finns.', cost: { food: 215, gold: 90 }, time: 23, age: 'castle', upgrade: { from: 'spearman', to: 'pikeman' } },
+  longswordsmanUp: { name: 'Långsvärdsman', icon: '⚔️', help: 'Svärdsmän blir långsvärdsmän: 60 hälsa, 9 skada, 1/1 rustning. Gäller också de som redan finns.', cost: { food: 150, gold: 65 }, time: 20, age: 'castle', upgrade: { from: 'swordsman', to: 'longswordsman' } },
+  pikemanUp: { name: 'Pikenerare', icon: ICON.pikes, help: 'Spjutbärare blir pikenerare: 55 hälsa, 4 skada, +22 mot ryttare, längre pik. Gäller också de som redan finns.', cost: { food: 160, gold: 90 }, time: 18, age: 'castle', upgrade: { from: 'spearman', to: 'pikeman' } },
+  twoHandedSwordsmanUp: { name: 'Tvåhandssvärdsman', icon: ICON.greatsword, help: 'Långsvärdsmän blir tvåhandssvärdsmän: 65 hälsa, 12 skada. Gäller också de som redan finns.', cost: { food: 200, gold: 100 }, time: 23, age: 'imperial', requiresTech: 'longswordsmanUp', upgrade: { from: 'longswordsman', to: 'twoHandedSwordsman' } },
+  championUp: { name: 'Mästersvärdsman', icon: ICON.champion, help: 'Tvåhandssvärdsmän blir mästersvärdsmän: 70 hälsa, 14 skada. Gäller också de som redan finns.', cost: { food: 650, gold: 350 }, time: 35, age: 'imperial', requiresTech: 'twoHandedSwordsmanUp', upgrade: { from: 'twoHandedSwordsman', to: 'champion' } },
+  halberdierUp: { name: 'Hellebardiär', icon: ICON.halberd, help: 'Pikenerare blir hellebardiärer: 60 hälsa, 6 skada, +32 mot ryttare. Gäller också de som redan finns.', cost: { food: 300, gold: 600 }, time: 25, age: 'imperial', requiresTech: 'pikemanUp', upgrade: { from: 'pikeman', to: 'halberdier' } },
+  // Kasernens tekniker (AoE2 DE: Arson, Squires, Gambesons).
+  arson: { name: 'Mordbrand', icon: '🔥', help: 'Fotfolk gör +2 skada mot byggnader', cost: { food: 75, gold: 25 }, time: 13, age: 'feudal', classes: ['infantry'], vsBuildings: 2 },
+  squires: { name: 'Väpnare', icon: ICON.squires, help: 'Fotfolk går 10 % fortare', cost: { food: 100 }, time: 20, age: 'castle', classes: ['infantry'], speed: 0.1 },
+  gambesons: { name: 'Vapenrock', icon: ICON.gambeson, help: 'Svärdsmän (alla steg i linjen): +1 rustning mot pilar', cost: { food: 50, gold: 100 }, time: 13, age: 'castle', classes: ['infantry'], kinds: ['swordsman', 'longswordsman', 'twoHandedSwordsman', 'champion'], pierceArmor: 1 },
   crossbowmanUp: { name: 'Armborstskytt', icon: ICON.crossbow, help: 'Bågskyttar blir armborstskyttar: 35 hälsa, 5 skada, räckvidd 5. Gäller också de som redan finns.', cost: { food: 125, gold: 75 }, time: 18, age: 'castle', upgrade: { from: 'archer', to: 'crossbowman' } },
   eliteSkirmisherUp: { name: 'Elitkastare', icon: ICON.javelins, help: 'Kastare blir elitkastare: 35 hälsa, +4 mot skyttar, 0/4 rustning, räckvidd 5. Gäller också de som redan finns.', cost: { wood: 230, gold: 130 }, time: 25, age: 'castle', upgrade: { from: 'skirmisher', to: 'eliteSkirmisher' } },
   lightCavalryUp: { name: 'Lätt ryttare', icon: '🏇', help: 'Spejare blir lätta ryttare: 60 hälsa, 7 skada, synvidd 10. Gäller också de som redan finns.', cost: { food: 150, gold: 50 }, time: 23, age: 'castle', upgrade: { from: 'scout', to: 'lightCavalry' } },
@@ -580,7 +610,7 @@ export const RESEARCHES: Partial<Record<ProducerKind, TechId[]>> = {
   mill: ['horseCollar', 'heavyPlow'],
   mine: ['goldMining', 'goldShaft', 'stoneMining', 'stoneShaft'],
   blacksmith: ['forging', 'scaleMail', 'scaleBarding', 'fletching', 'paddedArmor', 'ironCasting', 'chainMail', 'chainBarding', 'bodkinArrow', 'leatherArmor', 'blastFurnace', 'plateMail', 'plateBarding', 'bracer', 'ringArmor'],
-  barracks: ['longswordsmanUp', 'pikemanUp'],
+  barracks: ['longswordsmanUp', 'twoHandedSwordsmanUp', 'championUp', 'pikemanUp', 'halberdierUp', 'arson', 'squires', 'gambesons'],
   siegeWorkshop: ['cappedRamUp', 'siegeRamUp'],
   archery: ['crossbowmanUp', 'eliteSkirmisherUp'],
   stable: ['lightCavalryUp'],
@@ -613,13 +643,16 @@ export interface UnitStats {
   sight: number;
 }
 
+/** Gäller uppgraderingens värden den här enhetstypen? */
+const techFits = (t: TechDef, kind: UnitKind): boolean => !!t.classes?.includes(UNIT_TYPES[kind].class) && (!t.kinds || t.kinds.includes(kind));
+
 export function unitStats(kind: UnitKind, techs: ReadonlySet<TechId>): UnitStats {
   const d = UNIT_TYPES[kind];
   const s: UnitStats = { damage: d.damage, meleeArmor: d.armor.melee, pierceArmor: d.armor.pierce, range: d.range, hp: d.hp, speed: d.speed, sight: d.sight };
   let speed = 0;
   for (const id of techs) {
     const t = TECHS[id];
-    if (!t.classes?.includes(d.class) || (t.rangedOnly && d.range < 1)) continue;
+    if (!techFits(t, kind) || (t.rangedOnly && d.range < 1)) continue;
     s.hp += t.hp ?? 0;
     s.sight += t.sight ?? 0;
     speed += t.speed ?? 0;
@@ -747,7 +780,7 @@ export function buildingBonus(attacker: UnitKind, techs: ReadonlySet<TechId>, ta
   let siege = 1;
   for (const id of techs) {
     const t = TECHS[id];
-    if (!t.classes?.includes(d.class)) continue;
+    if (!techFits(t, attacker)) continue;
     n += t.vsBuildings ?? 0;
     if (d.class === 'siege') siege += (t.siegeVsBuildings ?? 0) * (d.explodes ? 2 : 1);
   }

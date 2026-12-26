@@ -76,6 +76,12 @@ export const ICON = {
   ram: ch(58), // tak av hudar på hjul, stock med trubbig ände
   cappedRam: ch(59), // brädtak, stock med järnhuvud
   siegeRam: ch(60), // järnplåtstak, stock med spetsigt järnhuvud
+  // Kasernen
+  greatsword: ch(61), // tvåhandssvärd med långt handtag
+  champion: ch(62), // tvåhandssvärd i en gyllene lagerkrans
+  halberd: ch(63), // hellebard
+  squires: ch(64), // stövel med fartstreck
+  gambeson: ch(65), // stoppad vapenrock
 } as const;
 
 export type IconName = keyof typeof ICON;

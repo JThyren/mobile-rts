@@ -640,7 +640,7 @@ export class UnitsView {
 /** Hälsostapelns höjd per enhetstyp. */
 const BAR_Y: Record<UnitKind, number> = {
   villager: 0.92, swordsman: 0.98, spearman: 0.98, archer: 0.96, skirmisher: 0.96, scout: 1.3, knight: 1.45, dummy: 0.95,
-  longswordsman: 1.05, pikeman: 1.05, crossbowman: 0.96, eliteSkirmisher: 1.0, lightCavalry: 1.35, monk: 0.95,
+  longswordsman: 1.05, twoHandedSwordsman: 1.06, champion: 1.14, pikeman: 1.05, halberdier: 1.05, crossbowman: 0.96, eliteSkirmisher: 1.0, lightCavalry: 1.35, monk: 0.95,
   mangonel: 1.2, scorpion: 1.0, trebuchet: 1.9, ram: 1.25, cappedRam: 1.25, siegeRam: 1.3,
   drabant: 1.1, eliteDrabant: 1.15, petard: 0.98,
   sheep: 0.65, deer: 1.12, boar: 0.78,

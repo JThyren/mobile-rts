@@ -42,6 +42,27 @@ export function sword(m: Mesher, bone: string, len: number, w: number): void {
   m.limb([[0, 0.07, 0, w], [0, len * 0.8, 0, w * 0.82], [0, len, 0, 0.004]], 4, COLOR.steel, bone, 0.28);
 }
 
+/** Tvåhandssvärd: handtaget räcker till två händer under greppet, bred parerstång. */
+export function greatsword(m: Mesher, bone: string, len: number, w: number, fittings: THREE.Color): void {
+  m.limb([[0, -0.32, 0, 0.018], [0, -0.14, 0, 0.022], [0, 0.05, 0, 0.022]], 6, COLOR.leatherDark, bone);
+  m.ball([0, -0.35, 0], [0.04, 0.042, 0.04], 7, fittings, bone);
+  m.limb([[0, 0.085, -0.19, 0.014], [0, 0.06, -0.09, 0.02], [0, 0.06, 0.09, 0.02], [0, 0.085, 0.19, 0.014]], 5, fittings, bone);
+  m.limb([[0, 0.07, 0, w * 0.8], [0, 0.17, 0, w], [0, len * 0.84, 0, w * 0.78], [0, len, 0, 0.004]], 4, COLOR.steel, bone, 0.26);
+}
+
+/** Hellebard: skaft, lång spets, yxblad framåt och hake bakåt, vimpel under huvudet. */
+export function halberd(m: Mesher, bone: string, below: number, above: number, tassel: THREE.Color): void {
+  m.limb([[0, -below, 0, 0.016], [0, -below + 0.05, 0, 0.022], [0, 0, 0, 0.024], [0, above, 0, 0.02]], 6, COLOR.woodDark, bone);
+  m.limb([[0, above - 0.36, 0, 0.026], [0, above + 0.03, 0, 0.03]], 6, COLOR.steelDark, bone);
+  m.limb([[0, above, 0, 0.026], [0, above + 0.1, 0, 0.04], [0, above + 0.42, 0, 0.002]], 5, COLOR.steel, bone, 0.6);
+  m.loft([[0.015, 0.024, 0.075, 0.075], [0.09, 0.02, 0.09, 0.09], [0.2, 0.013, 0.17, 0.17], [0.27, 0.003, 0.2, 0.2]].map(([z, t, down, up]): V3[] => {
+    const y = above - 0.16;
+    return [[-t, y - down, z], [t, y - down, z], [t, y + up, z], [-t, y + up, z]];
+  }), () => COLOR.steel, () => [[bone, 1]]);
+  m.limb([[0, above - 0.14, -0.01, 0.05], [0, above - 0.17, -0.12, 0.035], [0, above - 0.24, -0.23, 0.003]], 4, COLOR.steel, bone, 0.4);
+  m.limb([[0, above - 0.35, 0, 0.034], [0, above - 0.42, 0, 0.05], [0, above - 0.56, 0, 0.03]], 7, tassel, bone);
+}
+
 export function sabre(m: Mesher, bone: string): void {
   m.limb([[0, -0.1, 0, 0.022], [0, 0.05, 0, 0.02]], 5, COLOR.leatherDark, bone);
   m.box([0, 0.055, 0.01], [0.04, 0.03, 0.18], COLOR.gold, bone);

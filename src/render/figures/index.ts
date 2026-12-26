@@ -13,7 +13,7 @@ export function createFigure(kind: UnitKind, owner: number, teamHex: number | un
   switch (kind) {
     case 'scout': case 'lightCavalry': case 'knight':
       return new Horseman(kind, owner, teamHex!, id);
-    case 'villager': case 'swordsman': case 'longswordsman': case 'spearman': case 'pikeman':
+    case 'villager': case 'swordsman': case 'longswordsman': case 'twoHandedSwordsman': case 'champion': case 'spearman': case 'pikeman': case 'halberdier':
     case 'archer': case 'crossbowman': case 'skirmisher': case 'eliteSkirmisher': case 'monk':
     case 'drabant': case 'eliteDrabant': case 'petard':
       return new Human(kind, owner, teamHex!, id, relic);

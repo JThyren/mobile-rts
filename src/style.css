@@ -592,6 +592,22 @@ body {
   background: #7bd36b;
 }
 .res-pop.full .res-value { color: #c8402c; }
+/* Hur många av befolkningen som är villagers */
+.res-vills {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 3px;
+  padding-left: 7px;
+  border-left: 1px solid rgba(58, 50, 38, 0.25);
+}
+/* Smala telefoner: tätare rad så att den inte når pausknappen */
+@media (max-width: 740px) {
+  .resource-bar { gap: 4px; }
+  .res { min-width: 0; gap: 3px; padding: 0 6px 0 5px; font-size: 14px; }
+  .res-icon { font-size: 14px; }
+  .res-vills { margin-left: 1px; padding-left: 5px; }
+}
 
 /* Riv: första trycket gör knappen röd */
 .action-btn.confirm {

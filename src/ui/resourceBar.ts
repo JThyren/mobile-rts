@@ -1,6 +1,6 @@
-// Resursraden överst: mat, trä, guld, sten med ikon och färgkodning.
+// Resursraden överst: mat, trä, guld, sten med ikon och färgkodning, sedan befolkningen och hur många av dem som är villagers.
 
-import { RESOURCES, RESOURCE_KINDS, type Stock } from '../sim/defs';
+import { RESOURCES, RESOURCE_KINDS, UNIT_TYPES, type Stock } from '../sim/defs';
 import { settings } from '../settings';
 
 export class ResourceBar {
@@ -30,7 +30,7 @@ export class ResourceBar {
     this.pop = document.createElement('div');
     this.pop.className = 'res res-pop';
     this.pop.style.setProperty('--res', '#8fb7e0');
-    this.pop.innerHTML = '<span class="res-icon">👥</span><span class="res-value"></span>';
+    this.pop.innerHTML = `<span class="res-icon">👥</span><span class="res-value"></span><span class="res-vills"><span class="res-icon">${UNIT_TYPES.villager.icon}</span><span class="vill-value"></span></span>`;
     this.el.appendChild(this.pop);
     // Epok och matchens klocka (som i AoE2), med stapel medan nästa epok forskas.
     this.age = document.createElement('div');
@@ -56,12 +56,15 @@ export class ResourceBar {
     bar.style.width = research ? `${research.progress * 100}%` : '0';
   }
 
-  update(stock: Stock, pop: { used: number; cap: number }): void {
-    const key = RESOURCE_KINDS.map((k) => Math.floor(stock[k])).join(',') + `|${pop.used}/${pop.cap}`;
+  update(stock: Stock, pop: { used: number; cap: number; villagers: number }): void {
+    const key = RESOURCE_KINDS.map((k) => Math.floor(stock[k])).join(',') + `|${pop.used}/${pop.cap}/${settings.villagerCount ? pop.villagers : ''}`;
     if (key === this.last) return;
     this.last = key;
     for (const k of RESOURCE_KINDS) this.values.get(k)!.textContent = String(Math.floor(stock[k]));
     this.pop.querySelector('.res-value')!.textContent = `${pop.used}/${pop.cap}`;
+    const vills = this.pop.querySelector<HTMLElement>('.res-vills')!;
+    vills.style.display = settings.villagerCount ? '' : 'none';
+    vills.querySelector('.vill-value')!.textContent = String(pop.villagers);
     this.pop.classList.toggle('full', pop.used >= pop.cap);
   }
 }

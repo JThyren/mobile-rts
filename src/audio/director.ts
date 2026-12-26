@@ -53,7 +53,7 @@ interface BuildingTrack {
   seen: number;
 }
 
-const wearsMetal = (kind: UnitKind): boolean => ['swordsman', 'longswordsman', 'knight', 'lightCavalry'].includes(kind);
+const wearsMetal = (kind: UnitKind): boolean => ['swordsman', 'longswordsman', 'twoHandedSwordsman', 'champion', 'knight', 'lightCavalry'].includes(kind);
 const chance = (p: number): boolean => Math.random() < p;
 const between = (a: number, b: number): number => a + Math.random() * (b - a);
 
@@ -244,7 +244,7 @@ export class Director {
       if (c === 'animal') return by === 'villager' ? 'butcher' : 'hitFlesh';
     }
     if (by === 'villager' || by === 'boar') return 'hitBlunt';
-    if (by === 'spearman' || by === 'pikeman') return on && wearsMetal(on) && chance(0.4) ? 'hitMetal' : 'hitSpear';
+    if (by === 'spearman' || by === 'pikeman' || by === 'halberdier') return on && wearsMetal(on) && chance(0.4) ? 'hitMetal' : 'hitSpear';
     // Svärd mot svärd och rustning klingar, mot tyg och skinn låter det dovt. Ibland tar skölden emot.
     if (on && wearsMetal(on)) return chance(0.75) ? 'hitMetal' : 'hitWood';
     return chance(0.8) ? 'hitFlesh' : 'hitWood';

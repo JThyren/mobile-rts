@@ -527,7 +527,7 @@ Idén från början: ekonomin ska kunna skötas med få tryck medan tummarna är
 ### Produktion, enheter, smedja och marknad (byggt – M2b del 1)
 - **Producera:** tryck på en egen byggnad eller på **stadshuset** → åtgärdsfältet visar vad den tränar/forskar med kostnad under namnet (gråat om det inte går att betala, siffra i hörnet = antal i kö). Betalas när det läggs i kön, som i AoE2. **Kön** syns som en rad ovanför fältet med en förloppsstapel; tryck på en sak i kön = ta bort den (pengarna tillbaka). Högst 10 i kö. Rivs byggnaden betalas kön tillbaka.
 - **Samlingsplats:** med byggnaden markerad, tryck på marken = samlingsplats (vit flagga). Tryck på en fyndighet = nya villagers börjar samla där (bästa fyndigheten nära, se insamlingen). Utan samlingsplats kommer enheten ut på framsidan.
-- **Befolkning:** 👥 använd/tak i resursraden (rött när fullt). Stadshuset +5 (sandlådan +15), hus +5, tak 200. Vid fullt väntar enheten i kön (texten säger "bygg hus"); forskning fortsätter.
+- **Befolkning:** 👥 använd/tak i resursraden (rött när fullt), och bredvid **antalet villagers** (🧑‍🌾, också de i skydd; går att stänga av under ⚙ Visning). Stadshuset +5 (sandlådan +15), hus +5, tak 200. Vid fullt väntar enheten i kön (texten säger "bygg hus"); forskning fortsätter.
 - **Vad som tränas var:** stadshuset villager · kasern svärdsman, spjutbärare · skyttebana bågskytt, kastare · stall spejare, pansarryttare · belägringsverkstad katapult, ballista (borgtiden). Matchen startar med 3 villagers och 1 spejare, sandlådan med 5 villagers, 6 svärdsmän och 1 spejare.
 - **Strid:** skada = max(1, skada − rustning) + klassbonus, × höjdbonus. Närstrid räknas mot närstridsrustning, pilar mot pilrustning. Bågskyttar skjuter pilar som flyger i en båge och träffar när de når fram (missar inte än). Stå kvar/defensiv-skyttar skjuter på allt inom räckvidd.
 - **Närstrid mot enheter som rör sig** (ägarens önskan): närstridsenheter kunde inte träffa en fiende som gick, eftersom de stannade precis vid räckviddens kant och målet hann ur räckhåll innan slaget. Nu:
@@ -553,13 +553,13 @@ Uppmätt (1 mot 1): spjutbärare slår spejare på ca 3 s · spejare slår bågs
 Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare och 3 mot 5 bågskyttar utan förluster – men två spjutbärare (halva kostnaden) slår den utan förluster.
 - **Obalans att lösa:** bågskyttar förlorar mot svärdsmän även 5 mot 5, eftersom de inte backar undan ("kitar"). Förslag: skyttar backar automatiskt från närstridare inom ~1,5 rutor, eller bonus mot fotfolk.
 
-- **Linjer som kommer med epokerna** (egna namn; borgtidens steg är byggda, se *Borgtiden* nedan, sista epokens steg kommer senare):
+- **Linjer som kommer med epokerna** (egna namn; borgtidens steg och kasernens steg i imperietiden är byggda, se *Borgtiden* och *Kasernen* nedan, övriga steg i sista epoken kommer senare):
   - Tunga ryttarlinjen: Pansarryttare (borg) → Kyrassiär (sista epoken) → Gardesryttare (sista epoken).
   - Ryttarlinjen: Spejare → (feodal: blir automatiskt en lite bättre spejare) → Lätt ryttare (borg) → Stormryttare (sista epoken).
   - Skyttelinjen: Bågskytt → Armborstskytt (borg) → Tung armborstskytt (sista epoken).
   - Kastarlinjen (mot-skytt): Kastare (feodal) → Elitkastare (borg) → Tungkastare (sista epoken). Räknas som skytt och får skyttarnas uppgraderingar i smedjan.
-  - Spjutlinjen: Spjutbärare → Pikenerare (borg) → Hellebardiär (sista epoken).
-  - Svärdslinjen: Svärdsman (mörk och feodal) → Långsvärdsman (borg) → två steg i sista epoken: Tvåhandssvärdsman → Mästersvärdsman.
+  - Spjutlinjen: Spjutbärare → Pikenerare (borg) → Hellebardiär (imperie, byggd).
+  - Svärdslinjen: Svärdsman (mörk och feodal) → Långsvärdsman (borg) → två steg i imperietiden: Tvåhandssvärdsman → Mästersvärdsman (byggda).
 - **Smedjan** (⚒️, 150 trä, byggtid 13 s = en tredjedel av AoE2:s 40 s, ekonomimenyn som i AoE2 DE, feodaltiden). **Fungerar som i AoE2 DE** (ägarens önskan):
   - **Tre nivåer, fem uppgraderingar per nivå:** feodaltiden (tabellen nedan), borgtiden och imperietiden (se *Borgtiden*). Varje nivå kräver den förra i samma kedja.
   - **Piluppgraderingarna** (fjäderpilar, pansarpilar, armskena) ger skyttar, torn, kanontorn och borgar +1 skada, +1 räckvidd och +1 synvidd var. Stadshuset får skadan och synvidden, inte räckvidden. Belägringsvapen, villagers och munkar påverkas inte av smedjan.
@@ -583,13 +583,27 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 
 | Uppgradering | Byggnad | Kostnad (AoE2 DE) | Tid | Ny enhet: liv, skada, räckvidd, rustning, annat |
 |---|---|---|---|---|
-| ⚔️ Långsvärdsman | kasern | 200 mat · 65 guld | 23 s | 60 · 9 · närstrid · 1/1 (svärdsman 50 · 6 · 0/1) |
-| 🔱 Pikenerare | kasern | 215 mat · 90 guld | 23 s | 55 · 4, **+22 mot ryttare** · 0,55 · 0/0 (spjutbärare 45 · 3 +14) |
+| ⚔️ Långsvärdsman | kasern | 150 mat · 65 guld | 20 s | 60 · 9 · närstrid · 1/1 (svärdsman 50 · 6 · 0/1) |
+| 🔱 Pikenerare | kasern | 160 mat · 90 guld | 18 s | 55 · 4, **+22 mot ryttare** · 0,55 · 0/0 (spjutbärare 45 · 3 +14) |
 | 🏹 Armborstskytt | skyttebana | 125 mat · 75 guld | 18 s | 35 · 5 · 5 · 0/0, ser 8 (bågskytt 30 · 4 · 4) |
 | 🎯 Elitkastare | skyttebana | 230 trä · 130 guld | 25 s | 35 · 3, **+4 mot skyttar** · 5 · 0/4 (kastare 30 · 2 +3 · 4 · 0/3) |
 | 🐎 Lätt ryttare | stall | 150 mat · 50 guld | 23 s | 60 · 7 · närstrid · 0/2, fart 3,9, ser 10 (spejare 45 · 3) |
 
 - Uppmätt (1 mot 1 om inget annat sägs): långsvärdsman slår svärdsman · pikenerare slår pansarryttare på ca 6 s · pansarryttare slår långsvärdsman · 5 armborstskyttar slår 5 bågskyttar utan förluster · 5 elitkastare slår 5 armborstskyttar utan förluster · 3 långsvärdsmän slår 5 armborstskyttar som inte backar (samma obalans som tidigare) · 2 lätta ryttare slår 3 armborstskyttar.
+- **Kasernen** (ägarens önskan: som i AoE2 DE). Siffrorna är teknikträdets, tiderna ungefär halva. Långsvärdsmannens och pikenerarens pris följer nu också DE:s senaste (150 och 160 mat). DE har inte kvar *Supplies*, och örnkrigare hör till vissa civilisationer, så de finns inte här. AoE2:s Man-at-Arms i feodaltiden är med flit borttagen: svärdsmannen är grundmodellen där.
+
+| Uppgradering | AoE2 DE | Epok | Kräver | Kostnad | Tid | Ger |
+|---|---|---|---|---|---|---|
+| Tvåhandssvärdsman | Two-Handed Swordsman | imperie | långsvärdsman | 200 mat · 100 guld | 23 s | 65 hälsa · 12 skada · 1/1 · +4 mot byggnader |
+| Mästersvärdsman | Champion | imperie | tvåhandssvärdsman | 650 mat · 350 guld | 35 s | 70 hälsa · 14 skada · 1/1 · +4 mot byggnader |
+| Hellebardiär | Halberdier | imperie | pikenerare | 300 mat · 600 guld | 25 s | 60 hälsa · 6 skada, **+32 mot ryttare** · 0/0 |
+| 🔥 Mordbrand | Arson | feodal | – | 75 mat · 25 guld | 13 s | fotfolk +2 mot byggnader (här också murar och torn) |
+| Väpnare | Squires | borg | – | 100 mat | 20 s | fotfolk går 10 % fortare |
+| Vapenrock | Gambesons | borg | – | 50 mat · 100 guld | 13 s | hela svärdslinjen +1 rustning mot pilar |
+
+  - Uppmätt utan smedja: mästersvärdsman slår tvåhandssvärdsman, långsvärdsman, pansarryttare och hellebardiär en mot en. Hellebardiären slår en pansarryttare på 4 s men förlorar mot två. Tre mästersvärdsmän slår tre livdrabanter.
+  - Modeller: tvåhandssvärdsmannen har lång vapenrock i lagfärg, salad och svärdet mot axeln, ingen sköld. Mästaren har hel rustning med guldkanter, sluten hjälm med plym, mantel och vilar på svärdet. Hellebardiären har bröstharnesk, puffärmar, bred barett med fjäder och hellebard.
+  - AI:n sparar till en linjeuppgradering när sex eller fler i armén har nytta av den (efter smedjan), och forskar kasernens tekniker när den har gott om fotfolk.
 - **Smedjans andra nivå** (borgtiden, kräver första nivån, kostnader som AoE2 DE, tider halva):
 
 | Uppgradering | Kräver | Effekt | Kostnad | Tid |

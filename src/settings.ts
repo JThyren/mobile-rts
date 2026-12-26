@@ -298,6 +298,7 @@ export const SETTINGS = [
   { key: 'gridCols', section: 'Visning', label: 'Rutnät: kolumner', type: 'range', min: 3, max: 7, step: 1, default: 5 },
   { key: 'gridCell', section: 'Visning', label: 'Rutnät: rutstorlek', type: 'range', min: 40, max: 76, step: 2, default: 56, unit: 'px' },
   { key: 'compactButtons', section: 'Visning', label: 'Små knappar', type: 'toggle', default: true, help: 'Mindre knappar och ikoner i åtgärdsfältet, köraden och TC-kortet så att de täcker mindre av kartan. Av = de gamla stora knapparna.' },
+  { key: 'villagerCount', section: 'Visning', label: 'Visa antal villagers', type: 'toggle', default: true, help: 'Överst, bredvid befolkningen: hur många villagers du har, också de som står i skydd.' },
   { key: 'showFps', section: 'Visning', label: 'Visa FPS', type: 'toggle', default: true },
   { key: 'showZones', section: 'Visning', label: 'Visa tumzoner', type: 'toggle', default: false },
   { key: 'touchDebug', section: 'Visning', label: 'Visa tryckdiagnos', type: 'toggle', default: false, help: 'Visar i infofältet uppe till vänster vad senaste beröringen tolkades som (tryck, box, håll, kant …) och vad trycket gjorde. Bra för att hitta fel.' },
