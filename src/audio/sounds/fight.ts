@@ -171,6 +171,17 @@ export const FIGHT: Record<string, SoundSpec> = {
       return a;
     },
   },
+  rigUp: {
+    label: 'Blidan ställs upp eller packas ihop', group: 'fight', variants: 3, gain: -11, gap: 0.3, max: 2, bend: 0.05,
+    make: (k) => {
+      const a = k.empty(1.5);
+      // Rep som sträcks, timmer som reses och en kil som slås fast.
+      for (let i = 0; i < 2; i++) k.add(a, k.creak(0.5, line([[0, 30 + i * 8], [0.5, 58]]), woodModes(0.85, 0.7), hump(0, 0.5, 0.5)), i * 0.5, 0.6);
+      k.add(a, wood(k, 1.5, 1, 0.8), 0.42, 0.7);
+      for (let i = 0; i < 2; i++) k.add(a, wood(k, k.r(0.6, 0.8), 1, 1.1), 0.95 + i * 0.24, 0.55);
+      return a;
+    },
+  },
   cannon: {
     label: 'Kanontornet skjuter', group: 'fight', variants: 3, gain: 0, gap: 0.12, max: 2, bend: 0.05,
     make: (k) => {

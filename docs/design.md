@@ -367,7 +367,7 @@ Alla byggnader och stadshus har hälsa och rustning som i AoE2 DE, per epok (`DU
 | ♨️ Hett beck | Murder Holes | borg | 200 mat · 100 sten | 18 s | torn och borgar +4 skada per pil mot dem som står intill väggen |
 | Befäst mur | Fortified Wall | borg | 200 mat · 100 trä | 25 s | stenmur 3000 hälsa och 12/12 rustning, stenport 4000 |
 | 🏗️ Trampkran | Treadmill Crane | borg | 200 trä · 50 sten | 10 s | bygger 20 % fortare |
-| ⚗️ Krutlära | Chemistry | imperie | 300 mat · 200 guld | 50 s | +1 skada för allt som skjuter; krävs för kanontorn |
+| ⚗️ Krutlära | Chemistry | imperie | 300 mat · 200 guld | 50 s | +1 skada för allt som skjuter, blidor +10 % och glödande stenar; krävs för kanontorn |
 | 🛠️ Krigsingenjörer | Siege Engineers | imperie | 500 mat · 600 trä | 23 s | belägringsvapen +1 räckvidd, +20 % mot byggnader |
 | Skottgluggar | Arrowslits | imperie | 250 mat · 250 trä | 13 s | torn +1, vakttorn +2, kastal +3 skada |
 | Kanontorn | Bombard Tower | imperie (kräver Krutlära) | 800 mat · 400 trä | 30 s | låser upp kanontornet |
@@ -460,7 +460,7 @@ Målet om 10–15 minuters matcher får stämmas av när epokerna finns.
 - Alla provbilder finns i `tools/icon/utkast/` (används inte i spelet).
 
 ### Ljud (byggt – ägarens önskan)
-Allt som händer i spelet hörs: 110 ljud i 302 varianter. Nästan alla räknas fram i kod när spelet startar, precis som modellerna. **Fåret är inspelat** (ägaren tyckte att det framräknade bräket lät konstgjort): fem riktiga bräk, ca 80 kB, också i slaktljudet. Musik och röster som svarar med ord ingår inte.
+Allt som händer i spelet hörs: 111 ljud i 305 varianter. Nästan alla räknas fram i kod när spelet startar, precis som modellerna. **Fåret är inspelat** (ägaren tyckte att det framräknade bräket lät konstgjort): fem riktiga bräk, ca 80 kB, också i slaktljudet. Musik och röster som svarar med ord ingår inte.
 
 - **Så låter vad:**
   - *Arbete:* yxa i stående och fällt träd, hacka i guld och sten, hammare på byggen, hacka på åkern, bär, slakt. Hugget hörs när verktyget träffar i bilden. Trädet knakar, faller och slår i marken samtidigt som i animationen. Lämnat trä, mat, guld och sten låter olika.
@@ -671,7 +671,13 @@ Pansarryttare: slår en svärdsman, en spjutbärare (på ca 8 s), två spejare o
 - **Tränar** (ägarens önskan, som i AoE2 DE med egna namn; tider halva):
   - **Drabant** (75 mat · 35 guld, 8 s, borgtiden): spelets unika enhet, efter förebild av AoE2:s huskarl. Snabbt infanteri med hög rustning mot pilar (0/6) och bonus mot skyttar. Blir **Livdrabant** (70 hälsa, 12 skada, 0/8) i imperietiden för 1200 mat · 550 guld.
   - **Sprängare** (petard: 65 mat · 20 guld, 13 s, borgtiden): spränger sig själv mot byggnader (500 bonusskada, 900 mot murar, 100 mot borgar).
-  - **Blida** (trebuchet: 200 trä · 200 guld, 25 s, imperietiden): räckvidd 16, 200 skada och +250 mot byggnader, var 10:e sekund. Måste ställas upp innan den skjuter och packas ihop innan den går (5 s, inställning), sköter det själv. Dålig träffsäkerhet mot enheter. Skjuter själv på byggnader inom räckhåll.
+  - **Blida** (trebuchet: 200 trä · 200 guld, 25 s, imperietiden): räckvidd 16, 200 skada och +250 mot byggnader, var 10:e sekund. Dålig träffsäkerhet mot enheter. **Två lägen som i AoE2** (ägarens önskan):
+    - *Ihoppackad* är den en låg vagn på fyra hjul med timret surrat på flaket. Den åker men kan inte skjuta, och gör ingenting förrän den får en order. Rustning 2/8.
+    - *Uppställd* står den direkt på marken utan hjul, med stödben, bock, arm och motvikt. Den kan inte flytta sig eller knuffas undan, och skjuter själv på byggnader inom räckhåll. Rustning 1/150 (visas i värderaden).
+    - Uppställning och nedpackning tar 5 s var (⚙ inställning; i AoE2 ungefär 7,5 s enligt spelare). Den gör det själv: anfall = åk inom räckhåll och ställ upp, gå = packa ihop först. En påbörjad upp- eller nedpackning görs klar även om man trycker Stopp.
+    - Knappen **🔧 Ställ upp / 📦 Packa ihop** gör det i förväg, på platsen där den står. Är några av de markerade ihoppackade ställs alla upp.
+    - Stenen släpper när armen är på väg över (0,3 s), är en tredjedel mindre än förut (⚙ *Stenarnas storlek i luften*) och går i en lägre båge så att den syns hela vägen.
+    - **Krutlära:** +10 % skada, både grundskadan och bonusen mot byggnader (AoE2 ger bara +1, som inte märks på 450). Blidans och katapultens stenar glöder med en svans av eld och gnistor vid nedslaget. En borg faller på 10 stenar i stället för 11.
 - **Uppgraderingar** (imperietiden): 📯 Värnplikt (ovan), **Skyttegångar** (Hoardings, 400 mat · 400 trä: +21 % hälsa för borgar), **⛏️ Undergrävning** (Sappers, 400 mat · 200 trä: villagers +15 skada mot byggnader), **🕵️ Kunskapare** (Spies, 200 guld per fiendevillager: du ser allt fienden ser).
 - **Kvar:** en unik teknik per civilisation (spelet har inga civilisationer).
 

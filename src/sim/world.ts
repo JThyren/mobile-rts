@@ -143,6 +143,8 @@ export interface Unit {
   mendedAt: number;
   /** Blida: 0 = ihoppackad, 1 = uppställd och kan skjuta. */
   deploy: number;
+  /** Blida: vill stå uppställd (sant) eller ihoppackad. En påbörjad upp- eller nedpackning görs klar även om ordern försvinner. */
+  raised: boolean;
 }
 
 /** En relik (som i AoE2). Ligger på marken, bärs av en munk eller står i ett kloster. id = index. */
@@ -297,6 +299,10 @@ export interface Projectile {
   mode?: 'ground' | 'bolt' | 'aim';
   /** 'ground': skaderadien (saknas = katapultens inställning). */
   radius?: number;
+  /** 'ground': sekunder kvar tills armen släpper stenen. */
+  wait?: number;
+  /** 'ground': stenen glöder (krutlära). */
+  hot?: boolean;
   /** 'aim': skyttens skada före målets rustning (om pilen träffar någon annan). */
   attack?: number;
   /** 'ground': nedslagspunkten. 'bolt': punkten bulten siktades mot (för renderingen). */
@@ -315,6 +321,8 @@ export interface Impact {
   z: number;
   radius: number;
   time: number;
+  /** En glödande sten slog ner. */
+  hot?: boolean;
 }
 
 /** Belägringens inställningar som påverkar känslan (sätts från inställningarna). */
@@ -370,6 +378,8 @@ export type Command =
   | { type: 'move'; unitIds: number[]; x: number; z: number; attackMove: boolean; queue?: boolean }
   | { type: 'attack'; unitIds: number[]; targetId: number; queue?: boolean }
   | { type: 'stop'; unitIds: number[] }
+  /** Blidor: ställ upp eller packa ihop där de står. */
+  | { type: 'deploy'; unitIds: number[]; up: boolean }
   // owner saknas = spelare 0 (spelaren vid skärmen). AI:n anger sitt eget nummer.
   | { type: 'place'; unitIds: number[]; kind: BuildingKind; tx: number; tz: number; queue: boolean; owner?: number; gateAxis?: GateAxis }
   /** Mur: rutorna i ordning (från wallLine). */
@@ -1393,7 +1403,12 @@ export class World {
         }
         break;
       case 'stop':
+      case 'deploy':
         for (const u of units) {
+          if (cmd.type === 'deploy') {
+            if (!UNIT_TYPES[u.kind].deploys) continue;
+            u.raised = cmd.up;
+          }
           u.dropFirst = false;
           u.queue = [];
           u.resume = null;
@@ -1755,7 +1770,7 @@ export class World {
       cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, stepOut: null, dropFirst: false, garrisonedIn: null, savedWork: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
       carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
-      faith: 1, prayedAt: -99, healedAt: -99, mendedAt: -99, deploy: 0,
+      faith: 1, prayedAt: -99, healedAt: -99, mendedAt: -99, deploy: 0, raised: false,
     };
     // Djur står åt olika håll (deterministiskt, efter id).
     if (isAnimal(kind)) u.facing = (u.id * 2.39996) % (Math.PI * 2);
@@ -2046,8 +2061,9 @@ export class World {
           // Murbräckan ger sig själv på byggnader den ser (som i AoE2).
           const s = this.razeTarget(u, this.razeRadius(u));
           if (s) this.startOrder(u, { type: 'raze', buildingId: s.id, auto: true });
-        } else if (def.deploys && u.stance !== 'standGround' && this.lookNow(u, RAZE_LOOK_TICKS)) {
-          // Blidan skjuter själv på byggnader inom räckhåll (rör sig inte för det).
+        } else if (def.deploys && this.settle(u, dt) && u.stance !== 'standGround' && this.lookNow(u, RAZE_LOOK_TICKS)) {
+          // En uppställd blida skjuter själv på byggnader inom räckhåll (rör sig inte för det). En ihoppackad kan inte
+          // skjuta och väntar på en order (som i AoE2).
           const s = this.razeTarget(u, this.stats(u.owner, u.kind).range);
           if (s) this.startOrder(u, { type: 'raze', buildingId: s.id, auto: true });
         }
@@ -2117,8 +2133,8 @@ export class World {
         const melee = !def.projectileSpeed && !def.splash && !def.passThrough;
         if (edge <= range + 0.05 && (range >= 1 || this.reaches(u, t))) {
           u.path = [];
-          if (def.deploys && !this.deployed(u, dt)) break;
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
+          if (def.deploys && !this.deployed(u, dt)) break;
           if (melee && u.cooldown > 0 && this.meleeTuning.stick && edge > 0.02) {
             // Under slaget och mellan slagen: håll kontakten med ett mål som rör sig (stå inte still och
             // låt det gå undan). Ett påbörjat slag landar ändå, även om målet hinner ur räckhåll.
@@ -4217,6 +4233,12 @@ export class World {
     for (const p of this.projectiles) {
       p.px = p.x;
       p.pz = p.z;
+      if (p.wait) {
+        // Blidans arm är på väg över: stenen har inte släppt än.
+        p.wait = Math.max(0, p.wait - dt);
+        keep.push(p);
+        continue;
+      }
       if (p.mode === 'ground') {
         // Katapultsten: till nedslagspunkten, sedan skada på alla inom radien (hälften i kanten).
         const gx = p.tx!;
@@ -4242,7 +4264,7 @@ export class World {
           const falloff = r <= radius / 2 ? 1 : 1 - (r - radius / 2) / radius;
           this.hit(t, this.siegeDamage(p.shooter, p.damage, t) * falloff, t.owner === p.owner ? undefined : from, t.owner === p.owner ? undefined : p.owner);
         }
-        this.impacts.push({ x: gx, z: gz, radius, time: this.time });
+        this.impacts.push({ x: gx, z: gz, radius, time: this.time, hot: p.hot });
         continue;
       }
       if (p.mode === 'bolt') {
@@ -4384,7 +4406,8 @@ export class World {
       return;
     }
     if (u.queue.length === 0 && u.stance !== 'standGround') {
-      const next = this.razeTarget(u, RAZE_NEXT_RADIUS);
+      // Blidan tar nästa den når utan att packa ihop.
+      const next = this.razeTarget(u, UNIT_TYPES[u.kind].deploys ? this.stats(u.owner, u.kind).range : RAZE_NEXT_RADIUS);
       if (next) {
         this.startOrder(u, { type: 'raze', buildingId: next.id, auto: true });
         return;
@@ -4448,8 +4471,8 @@ export class World {
     }
     if (edge <= reach) {
       u.path = [];
-      if (def.deploys && !this.deployed(u, dt)) return;
       u.facing = Math.atan2(cx - u.x, cz - u.z);
+      if (def.deploys && !this.deployed(u, dt)) return;
       if (def.onlyStructures) {
         // Stocken slår rakt mot den del av väggen som är närmast.
         const p = nearestIn(rect, u);
@@ -4533,13 +4556,21 @@ export class World {
       id: this.nextId++, owner: u.owner, x: u.x, z: u.z, px: u.x, pz: u.z, fromX: u.x, fromZ: u.z,
       targetId, damage: this.stats(u.owner, u.kind).damage, speed: def.projectileSpeed ?? 7, shooter: u.kind, shooterId: u.id,
       mode: 'ground', tx: x, tz: z, ...(def.deploys ? { radius: def.splash } : {}),
+      ...(def.release ? { wait: def.release } : {}), ...(this.techs[u.owner]?.has('chemistry') ? { hot: true } : {}),
     });
   }
 
   /** Blidan ställs upp. Sant när den kan skjuta. */
   private deployed(u: Unit, dt: number): boolean {
-    if (u.deploy < 1) u.deploy = Math.min(1, u.deploy + dt / Math.max(0.01, this.siegeTuning.pack));
-    return u.deploy >= 1;
+    u.raised = true;
+    return this.settle(u, dt);
+  }
+
+  /** Blidan fortsätter att ställa upp sig eller packa ihop. Sant när den står uppställd. */
+  private settle(u: Unit, dt: number): boolean {
+    const step = dt / Math.max(0.01, this.siegeTuning.pack);
+    u.deploy = u.raised ? Math.min(1, u.deploy + step) : Math.max(0, u.deploy - step);
+    return u.raised && u.deploy >= 1;
   }
 
   /** Sprängaren offrar sig: skada på allt fientligt intill, både enheter och byggnader. */
@@ -5230,8 +5261,9 @@ export class World {
 
   private followPath(u: Unit, dt: number): void {
     // Blidan måste packas ihop innan den kan röra sig.
+    if (u.path.length > 0) u.raised = false;
     if (u.deploy > 0 && u.path.length > 0) {
-      u.deploy = Math.max(0, u.deploy - dt / Math.max(0.01, this.siegeTuning.pack));
+      this.settle(u, dt);
       return;
     }
     let step = this.speedOf(u) * this.tuning.move * dt;
@@ -5307,8 +5339,9 @@ export class World {
           d = 1;
         }
         const overlap = min - d;
-        const aFixed = UNIT_TYPES[a.kind].speed === 0;
-        const bFixed = UNIT_TYPES[b.kind].speed === 0;
+        // En blida som är (eller håller på att bli) uppställd knuffas inte undan, utom av en annan som står för tätt.
+        const aFixed = UNIT_TYPES[a.kind].speed === 0 || (a.deploy > 0 && b.deploy === 0);
+        const bFixed = UNIT_TYPES[b.kind].speed === 0 || (b.deploy > 0 && a.deploy === 0);
         if (aFixed && bFixed) continue;
         // Byggare på sina platser står kvar även om axlarna nuddar.
         if (a.owner === b.owner && a.isBuilding && b.isBuilding) continue;

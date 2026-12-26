@@ -285,7 +285,7 @@ const DRAWN: Record<IconName, string> = {
     bar('M23.4 14.6 L4.6 2.8', WOOD_L, 2.2, 1.2) +
     `<path d="M4.4 2.6 Q1.6 6.6 3 10.4" fill="none" stroke="${O}" stroke-width="1.2"/><circle cx="3.6" cy="12" r="2.7" fill="${STONE}" stroke="${O}" stroke-width="1.1"/>` +
     `<path d="M20.4 14.8 H28.6 L27.6 22.6 H21.4Z" fill="${WOOD_D}" stroke="${O}" stroke-width="1.2" stroke-linejoin="round"/><path d="M21 17.4 H28" stroke="${STEEL_D}" stroke-width="1.3"/>` +
-    `<circle cx="17" cy="10.6" r="1.6" fill="${STEEL}" stroke="${O}" stroke-width="0.9"/>` + smallWheel(6.4, 29, 2.6) + smallWheel(25.6, 29, 2.6),
+    `<circle cx="17" cy="10.6" r="1.6" fill="${STEEL}" stroke="${O}" stroke-width="0.9"/>` ,
   fortWall:
     `<rect x="0.8" y="11" width="30.4" height="19.5" fill="${STONE}" stroke="${O}" stroke-width="1.4"/>` + bricks(1.4, 11.6, 29.2, 18.4, 4) +
     `<g fill="${STONE}" stroke="${O}" stroke-width="1.2"><rect x="0.8" y="4.4" width="7" height="6.8"/><rect x="12.5" y="4.4" width="7" height="6.8"/><rect x="24.2" y="4.4" width="7" height="6.8"/></g>` +

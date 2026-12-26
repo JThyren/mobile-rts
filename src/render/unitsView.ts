@@ -16,7 +16,9 @@ import { TEAM_COLORS } from './palette';
 import { createFigure } from './figures';
 import { relicGeometry } from './nature/relic';
 import { FIGURE_MATERIAL, type Figure, type Job } from './figures/figure';
-import { MISSILES } from './figures/missiles';
+import { HOT_MATERIAL, MISSILES } from './figures/missiles';
+import { stoneHeight } from './stonePath';
+import { settings } from '../settings';
 
 /** Spelaren vid den här skärmen (samma som controllerns PLAYER). */
 const PLAYER = 0;
@@ -420,8 +422,9 @@ export class UnitsView {
       const p = projs[i];
       const x = p ? p.px + (p.x - p.px) * alpha : 0;
       const z = p ? p.pz + (p.z - p.pz) * alpha : 0;
-      m.visible = !!p && (p.owner === PLAYER || !this.sees || this.sees(x, z));
+      m.visible = !!p && !p.wait && (p.owner === PLAYER || !this.sees || this.sees(x, z));
       if (!p || !m.visible) return;
+      m.material = p.hot ? HOT_MATERIAL : FIGURE_MATERIAL;
       if (p.mode === 'bolt') {
         // Ballistans bult: nästan rak bana i axelhöjd.
         m.geometry = MISSILES.bolt;
@@ -430,26 +433,32 @@ export class UnitsView {
         m.rotation.set(0, Math.atan2(p.dx ?? 0, p.dz ?? 1), 0);
         return;
       }
-      const ground = p.mode === 'ground';
       const cannon = p.shooter === 'cannon';
-      const treb = p.shooter === 'trebuchet';
-      m.scale.setScalar(treb ? 1.5 : 1);
-      m.geometry = cannon ? MISSILES.ball : ground ? MISSILES.stone : p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? MISSILES.javelin : MISSILES.arrow;
+      if (p.mode === 'ground' && !cannon) {
+        // Stenen går i en hög båge och snurrar.
+        m.geometry = p.hot ? MISSILES.hotStone : MISSILES.stone;
+        m.scale.setScalar(settings.stoneSize);
+        m.position.set(x, stoneHeight(map, p, x, z), z);
+        m.rotation.set(0, Math.atan2(p.x - p.px, p.z - p.pz), 0);
+        m.rotateX(time * 6);
+        return;
+      }
+      m.scale.setScalar(1);
+      m.geometry = cannon ? MISSILES.ball : p.shooter === 'skirmisher' || p.shooter === 'eliteSkirmisher' || p.shooter === 'villager' ? MISSILES.javelin : MISSILES.arrow;
       // Punkten den flyger mot: nedslaget, platsen där målet stod (utan siktlära), enheten eller byggnadens mitt.
       const t = p.tx !== undefined && p.tz !== undefined ? { x: p.tx, z: p.tz } : this.world.unitById(p.targetId) ?? this.structureCentre(p.targetId);
       const done = Math.hypot(x - p.fromX, z - p.fromZ);
       const left = t ? Math.hypot(t.x - x, t.z - z) : 0;
       const f = done / Math.max(0.01, done + left);
-      // Katapultstenen går i en hög båge, pilar i en låg (från tak/torntopp när fromY är satt).
-      const arc = Math.sin(f * Math.PI) * (cannon ? Math.min(0.5, (done + left) * 0.07) : treb ? (done + left) * 0.42 : ground ? Math.min(3.2, (done + left) * 0.4) : Math.min(1.2, (done + left) * 0.18));
-      const endY = cannon ? 0.35 : ground ? 0.75 : 0.55;
-      const fromY = p.fromY ?? (treb ? 3 : undefined);
-      const baseY = fromY !== undefined ? fromY * (1 - f) + endY * f : endY;
+      // Kulor och pilar går i en låg båge (från tak/torntopp när fromY är satt).
+      const arc = Math.sin(f * Math.PI) * (cannon ? Math.min(0.5, (done + left) * 0.07) : Math.min(1.2, (done + left) * 0.18));
+      const endY = cannon ? 0.35 : 0.55;
+      const baseY = p.fromY !== undefined ? p.fromY * (1 - f) + endY * f : endY;
       m.position.set(x, heightAt(map, x, z) + baseY + arc, z);
       const dx = p.x - p.px;
       const dz = p.z - p.pz;
       m.rotation.set(0, Math.atan2(dx, dz), 0);
-      if (ground) m.rotateX(time * 6); // stenen snurrar
+      if (cannon) m.rotateX(time * 6); // kulan snurrar
       else m.rotateX(-Math.cos(f * Math.PI) * 0.6 + (p.fromY !== undefined ? 0.35 : 0)); // näsan upp i början, ner på slutet
     });
 
@@ -472,6 +481,7 @@ export class UnitsView {
       const k = Math.min(1, (time - im.time) / 0.8);
       g.position.set(im.x, heightAt(map, im.x, im.z) + 0.06, im.z);
       const [ring, dust] = g.children as THREE.Mesh[];
+      (ring.material as THREE.MeshBasicMaterial).color.setHex(im.hot ? 0xffa23c : 0xf3e3c3);
       ring.scale.setScalar(im.radius * (0.5 + 0.6 * k));
       (ring.material as THREE.MeshBasicMaterial).opacity = 0.75 * (1 - k);
       dust.scale.setScalar(im.radius * (0.6 + 0.5 * k));

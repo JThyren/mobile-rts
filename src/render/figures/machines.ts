@@ -186,31 +186,43 @@ function buildScorpion(m: Mesher, team: TeamColors): void {
 
 // ---------- Blida ----------
 
+// Två lägen, som i AoE2. Ihoppackad är den en låg vagn med allt timmer hopfällt och surrat på flaket. När den ställs
+// upp sänks flaket till marken, hjulen tas av, stödbenen skjuts ut och bocken reses med armen och motvikten i.
+
 const T_AXLE = 0.34;
 const T_WHEELS: [string, V3][] = [['w0', [-0.95, T_AXLE, -1.0]], ['w1', [0.95, T_AXLE, -1.0]], ['w2', [-0.95, T_AXLE, 1.0]], ['w3', [0.95, T_AXLE, 1.0]]];
-/** Armens lager, dess långa och korta ände, och vinklarna: ihoppackad, spänd och avfyrad. */
-const T_PIVOT: V3 = [0, 2.7, 0];
+/** Så långt sänks flaket när hjulen är av. */
+const T_DROP = 0.37;
+/** Armens lager på toppen av bocken, benens fötter (höjd, avstånd från mitten) och längd. */
+const T_PIVOT: V3 = [0, 3.0, 0];
+const T_FOOT = { y: 0.5, z: 1.15 };
+const T_LEG = Math.hypot(T_PIVOT[1] - T_FOOT.y, T_FOOT.z);
+/** Benens vinkel från lodrätt när bocken står. */
+const T_SPLAY = Math.atan2(T_FOOT.z, T_PIVOT[1] - T_FOOT.y);
 const T_LONG = 3.0;
 const T_SHORT = 0.85;
-const T_PACKED = -0.05;
+/** Ihoppackad: lagrets plats på flaket, timrets lutning bakåt och motviktens plats. */
+const T_BED: V3 = [0, 1.36, 0.5];
+const T_PACKED = -0.17;
+const T_BOX: V3 = [0, 1.74, 1.02];
 const T_COCKED = -0.95;
 const T_FIRED = 1.95;
-/** Så långt sjunker bocken när blidan är ihoppackad. */
-const T_LOW = 1.45;
 const T_FLAG: V3 = [0.62, 0.62, -1.35];
 const TREBUCHET_BONES: BoneDef[] = [
   ['base', null, 0, 0, 0],
   ...T_WHEELS.map(([n, p]): BoneDef => [n, 'base', ...p]),
-  ['frame', 'base', 0, 0, 0],
-  ['arm', 'frame', ...T_PIVOT],
-  ['weight', 'arm', 0, T_PIVOT[1], T_SHORT],
+  ['legF', 'base', ...T_PIVOT], ['legB', 'base', ...T_PIVOT], ['ties', 'base', ...T_PIVOT],
+  ['arm', 'base', ...T_PIVOT],
+  ['weight', 'base', 0, T_PIVOT[1], T_SHORT], ['straps', 'weight', 0, T_PIVOT[1], T_SHORT],
   ['sling', 'arm', 0, T_PIVOT[1], -T_LONG],
+  ['stay', 'base', 0, 0.42, 0], ['lash', 'base', 0, 0.6, 0], ['ammo', 'base', 1.25, 0.39, -0.5],
   ['winch', 'base', 0, 0.72, -1.15],
   ['pole', 'base', ...T_FLAG], ['flag', 'pole', ...T_FLAG],
 ];
+const STONE = c(0x9b978d);
 
 function buildTrebuchet(m: Mesher, team: TeamColors): void {
-  // Slädens ram på fyra hjul.
+  // Flaket: två långa bjälkar med tvärslåar, plankor och järnskodda ändar.
   for (const s of [-1, 1]) {
     beam(m, [s * 0.68, 0.5, -1.6], [s * 0.68, 0.5, 1.5], 0.17, 0.22, OAK);
     for (const z of [-1.56, 1.46]) m.box([s * 0.68, 0.5, z], [0.19, 0.24, 0.12], COLOR.iron, 'base');
@@ -220,39 +232,60 @@ function buildTrebuchet(m: Mesher, team: TeamColors): void {
   for (const z of [-1.35, -0.5, 0.5, 1.3]) beam(m, [-0.66, 0.48, z], [0.66, 0.48, z], 0.15, 0.13, OAK_DARK);
   // Rännan där slungan ligger.
   m.box([0, 0.56, -0.7], [0.36, 0.05, 1.6], c(0x9c7a50), 'base');
-  for (const [, p] of T_WHEELS.filter((_, i) => i % 2 === 0)) m.limb([[-1.0, p[1], p[2], 0.05], [1.0, p[1], p[2], 0.05]], 6, COLOR.iron, 'base');
+  // Axlarna följer med hjulen.
+  for (const [n, p] of T_WHEELS) m.limb([[0, p[1], p[2], 0.05], [p[0] * 1.05, p[1], p[2], 0.05]], 6, COLOR.iron, n);
   // Vinschen baktill.
   m.limb([[-0.85, 0.72, -1.15, 0.05], [-0.6, 0.72, -1.15, 0.055], [-0.59, 0.72, -1.15, 0.085], [0.59, 0.72, -1.15, 0.085], [0.6, 0.72, -1.15, 0.055], [0.85, 0.72, -1.15, 0.05]], 8, OAK, 'winch');
   for (const s of [-1, 1]) for (const a of [0, Math.PI / 2]) m.box([s * 0.88, 0.72, -1.15], [0.04, 0.6, 0.05], OAK_DARK, 'winch', [a + 0.4, 0, 0]);
   rope(m, [-0.16, 0.72, -1.15], [0.16, 0.72, -1.15], 0.11, 'winch', 3);
-  // Bocken: två höga A-ben med tvärslåar och snedsträvor. Den sjunker ner i släden när blidan packas ihop.
+  // Bockens ben: gångjärn i toppen, så att de kan fällas ihop och ligga längs flaket.
   const [, py] = T_PIVOT;
-  for (const s of [-1, 1]) {
-    const x = s * 0.5;
-    beam(m, [x, 0.45, 1.05], [x, py + 0.1, 0.03], 0.15, 0.17, OAK, 'frame');
-    beam(m, [x, 0.45, -1.05], [x, py + 0.1, -0.03], 0.15, 0.17, OAK, 'frame');
-    beam(m, [x, 0.45, 0], [x, py, 0], 0.12, 0.13, OAK_DARK, 'frame');
-    beam(m, [x, 1.15, 0.78], [x, 1.15, -0.78], 0.1, 0.12, OAK_DARK, 'frame');
-    beam(m, [s * 0.68, 0.5, 0], [x, 1.9, 0], 0.09, 0.1, OAK_DARK, 'frame');
-    m.box([x, py + 0.02, 0], [0.18, 0.26, 0.24], COLOR.iron, 'frame');
-    m.box([x + s * 0.09, 1.55, 0], [0.02, 0.4, 0.3], team.main, 'frame');
+  for (const [bone, q, x] of [['legF', 1, 0.57], ['legB', -1, 0.42]] as const) {
+    const on = (t: number, side: number): V3 => [side * x, lerp(py + 0.08, T_FOOT.y - 0.06, t), q * lerp(0, T_FOOT.z, t)];
+    for (const s of [-1, 1]) {
+      beam(m, on(0, s), on(1, s), 0.15, 0.17, OAK, bone);
+      m.box(on(1, s), [0.18, 0.12, 0.2], COLOR.iron, bone);
+    }
+    for (const t of [0.34, 0.86]) beam(m, on(t, -1.1), on(t, 1.1), 0.09, 0.1, OAK_DARK, bone);
   }
-  m.limb([[-0.62, py, 0, 0.06], [0.62, py, 0, 0.06]], 8, COLOR.iron, 'frame');
-  // Armen: grov vid lagret, smal i spetsen, lindad med rep.
+  // Slåar, snedsträvor och skyltar som sätts fast när bocken står.
+  for (const s of [-1, 1]) {
+    const x = s * 0.62;
+    beam(m, [x, 1.25, 0.86], [x, 1.25, -0.86], 0.08, 0.13, OAK_DARK, 'ties');
+    beam(m, [x, 1.95, 0.52], [x, 1.95, -0.52], 0.08, 0.11, OAK_DARK, 'ties');
+    beam(m, [s * 0.68, 0.5, 0], [s * 0.6, py - 0.1, 0], 0.11, 0.12, OAK_DARK, 'ties');
+    beam(m, [s * 1.16, 0.44, 0], [x, 1.9, 0], 0.09, 0.1, OAK_DARK, 'ties');
+    m.box([x + s * 0.06, 1.6, 0], [0.03, 0.5, 0.42], team.main, 'ties');
+    m.box([x + s * 0.06, 1.33, 0], [0.04, 0.05, 0.46], COLOR.gold, 'ties');
+  }
+  // Stödbenen: breda bjälkar tvärs under flaket, med pålar i marken.
+  for (const z of [-1.05, 0, 1.05]) {
+    beam(m, [-1.3, 0.44, z], [1.3, 0.44, z], 0.17, 0.14, OAK, 'stay');
+    for (const s of [-1, 1]) m.limb([[s * 1.22, 0.74, z, 0.05], [s * 1.22, 0.36, z, 0.045]], 6, OAK_DARK, 'stay');
+  }
+  // Surrningen runt timret på flaket.
+  for (const [z, y] of [[-0.35, 1.22], [-1.3, 1.06]]) {
+    m.box([0, y + 0.07, z], [1.36, 0.045, 0.1], ROPE, 'lash');
+    for (const s of [-1, 1]) m.box([s * 0.67, (y + 0.6) / 2 + 0.03, z], [0.045, y - 0.5, 0.1], ROPE, 'lash');
+  }
+  // Stenhögen bredvid, när den är uppställd.
+  for (const [x, y, z, r] of [[0, 0.14, -0.2, 0.17], [0.05, 0.14, 0.14, 0.16], [0.28, 0.13, -0.04, 0.15], [0.1, 0.36, -0.03, 0.15]]) m.ball([1.25 + x, 0.39 + y, -0.5 + z], [r, r * 0.92, r], 7, STONE, 'ammo');
+  // Armen: grov vid lagret, smal i spetsen, lindad med rep. Axeln sitter i armen.
+  m.limb([[-0.66, py, 0, 0.06], [0.66, py, 0, 0.06]], 8, COLOR.iron, 'arm');
   m.limb([[0, py, T_SHORT + 0.12, 0.08], [0, py, T_SHORT, 0.14], [0, py, 0, 0.15], [0, py, -T_LONG * 0.5, 0.1], [0, py, -T_LONG + 0.05, 0.06], [0, py, -T_LONG, 0.03]], 8, OAK, 'arm');
   for (const z of [0.3, -0.35, -0.95, -1.6, -2.2]) m.limb([[0, py, z + 0.05, 0.155 - Math.max(0, -z) * 0.028], [0, py, z - 0.05, 0.152 - Math.max(0, -z) * 0.028]], 9, ROPE, 'arm');
-  // Motvikten: järnbunden kista full med sten, hänger fritt.
+  // Motvikten: järnbunden kista full med sten. Hänger fritt i järnen, eller står på flaket.
   const wz = T_SHORT;
-  for (const s of [-1, 1]) beam(m, [s * 0.2, py + 0.05, wz], [s * 0.24, py - 0.5, wz], 0.06, 0.08, COLOR.iron, 'weight');
+  for (const s of [-1, 1]) beam(m, [s * 0.2, py + 0.05, wz], [s * 0.24, py - 0.5, wz], 0.06, 0.08, COLOR.iron, 'straps');
   m.box([0, py - 0.82, wz], [0.62, 0.62, 0.72], OAK_DARK, 'weight');
   for (const y of [-0.6, -1.04]) m.box([0, py + y, wz], [0.65, 0.07, 0.75], COLOR.iron, 'weight');
   for (const s of [-1, 1]) m.box([s * 0.315, py - 0.82, wz], [0.02, 0.34, 0.4], team.main, 'weight');
-  for (const [x, z, r] of [[-0.14, -0.14, 0.16], [0.15, 0.08, 0.17], [-0.08, 0.18, 0.14]]) m.ball([x, py - 0.49, wz + z], [r, r * 0.8, r], 7, c(0x9b978d), 'weight');
+  for (const [x, z, r] of [[-0.14, -0.14, 0.16], [0.15, 0.08, 0.17], [-0.08, 0.18, 0.14]]) m.ball([x, py - 0.49, wz + z], [r, r * 0.8, r], 7, STONE, 'weight');
   // Slungan med stenen.
-  for (const s of [-1, 1]) rope(m, [s * 0.02, py, -T_LONG], [s * 0.09, py - 0.62, -T_LONG + 0.12], 0.016, 'sling');
-  m.ball([0, py - 0.72, -T_LONG + 0.12], [0.21, 0.2, 0.21], 8, c(0x9b978d), 'sling');
+  for (const s of [-1, 1]) rope(m, [s * 0.02, py, -T_LONG], [s * 0.09, py - 0.5, -T_LONG + 0.12], 0.016, 'sling');
+  m.ball([0, py - 0.56, -T_LONG + 0.12], [0.17, 0.16, 0.17], 8, STONE, 'sling');
   for (const [n, p] of T_WHEELS) wheel(m, n, p, T_AXLE, 0.12);
-  pennon(m, T_FLAG, 1.5, team);
+  pennon(m, T_FLAG, 1.3, team);
 }
 
 // ---------- Murbräckor ----------
@@ -483,19 +516,46 @@ export class Machine implements Figure {
     B.base.rotation.x = (this.kind === 'mangonel' ? 0.05 : -0.03) * kick;
     const reload = i.cooldownTotal * 0.8;
     if (this.kind === 'trebuchet') {
-      // Uppställningen: bocken reser sig ur släden och armen vevas ner. Skottet: motvikten faller och armen slår över.
-      const up = smooth(0, 1, i.deploy);
-      const cocked = lerp(T_PACKED, T_COCKED, up);
-      let a = cocked;
+      // Uppställningen i steg: flaket ner och hjulen av, bocken reses, främre benen fälls ut, armen vevas ner.
+      const up = i.deploy;
+      const down = smooth(0, 0.2, up);
+      const rise = smooth(0.15, 0.68, up);
+      const split = smooth(0.55, 0.8, up);
+      const last = smooth(0.7, 1, up);
+      const part = (b: THREE.Bone, k: number): void => { b.scale.setScalar(Math.max(0.0001, k)); };
+      B.base.position.y -= T_DROP * down;
+      for (const [n, p] of T_WHEELS) {
+        part(B[n], 1 - smooth(0.12, 0.26, up));
+        // Hjulen står kvar på marken medan flaket sänks.
+        B[n].position.y = p[1] + T_DROP * down;
+      }
+      part(B.lash, 1 - smooth(0.04, 0.14, up));
+      B.stay.scale.set(Math.max(0.0001, smooth(0.1, 0.3, up)), up > 0.1 ? 1 : 0.0001, up > 0.1 ? 1 : 0.0001);
+      part(B.ammo, smooth(0.75, 0.95, up));
+      part(B.ties, smooth(0.76, 0.9, up));
+      // Bocken: bakre benen står med fötterna på flaket medan toppen lyfts, de främre ligger intill tills de fälls ut.
+      const lean = lerp(-Math.PI / 2 + T_PACKED, -Math.PI + T_SPLAY, rise);
+      const foot = { y: T_BED[1] + T_LEG * Math.cos(-Math.PI / 2 + T_PACKED), z: T_BED[2] - T_LEG * Math.cos(T_PACKED) };
+      const ay = lerp(foot.y, T_FOOT.y, rise) - T_LEG * Math.cos(lean);
+      const az = lerp(foot.z, -T_FOOT.z, rise) - T_LEG * Math.sin(lean);
+      B.legB.rotation.x = lean + Math.PI - T_SPLAY;
+      B.legF.rotation.x = lerp(lean + Math.PI + T_SPLAY, 0, split);
+      for (const b of [B.legF, B.legB, B.arm]) b.position.set(0, ay, az);
+
+      // Skottet: motvikten faller och armen slår över, svänger ut och vevas ner igen.
+      let a = T_COCKED;
       if (s < 0.4) a = lerp(T_COCKED, T_FIRED, Math.sin((s / 0.4) * (Math.PI / 2)) ** 1.6);
       else if (s < 2) a = T_FIRED - 0.35 * Math.sin((s - 0.4) * 5) * Math.exp(-(s - 0.4) * 1.6);
-      else if (s < reload) a = lerp(T_FIRED, cocked, smooth(2, reload, s));
-      B.frame.position.y = -T_LOW * (1 - up);
+      else if (s < reload) a = lerp(T_FIRED, T_COCKED, smooth(2, reload, s));
+      a = lerp(T_PACKED, a, last);
       B.arm.rotation.x = a;
-      // Motvikten hänger rakt ner och pendlar efter slaget.
-      B.weight.rotation.x = -a + (s < 4 ? 0.3 * Math.sin(s * 6) * Math.exp(-s * 1.1) : 0);
+      // Motvikten lyfts från flaket, hänger rakt ner och pendlar efter slaget.
+      const hang = smooth(0.45, 0.8, up);
+      B.weight.position.set(0, lerp(T_BOX[1], ay - Math.sin(a) * T_SHORT, hang), lerp(T_BOX[2], az + Math.cos(a) * T_SHORT, hang));
+      B.weight.rotation.x = s < 4 ? 0.3 * last * Math.sin(s * 6) * Math.exp(-s * 1.1) : 0;
+      B.straps.scale.y = Math.max(0.0001, hang);
       B.sling.rotation.x = -a * (s < 0.4 ? 0.2 : 1);
-      B.sling.scale.setScalar(i.deploy > 0.7 && (s < 0.3 || s >= reload) ? 1 : 0.0001);
+      part(B.sling, up > 0.95 && (s < 0.3 || s >= reload) ? 1 : 0);
       B.winch.rotation.x = -(a - T_COCKED) * 6;
       return;
     }

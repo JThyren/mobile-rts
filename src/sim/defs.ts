@@ -76,6 +76,8 @@ export interface UnitDef {
   vsCastle?: number;
   /** Blida: måste ställas upp innan den skjuter och packas ihop innan den rör sig (sekunder, se siegeTuning.pack). */
   deploys?: boolean;
+  /** Blida: sekunder från att armen börjar slå tills stenen släpper. */
+  release?: number;
   /** Blida: rustning när den är uppställd (pilar biter inte på den, som i AoE2). */
   deployedArmor?: { melee: number; pierce: number };
   /** Sprängare: spränger sig själv intill målet och skadar allt fientligt inom radien (rutor). */
@@ -239,7 +241,7 @@ export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   trebuchet: {
     name: 'Blida', plural: 'blidor', icon: ICON.trebuchet, class: 'siege', hp: 150, speed: 2.0, radius: 0.5,
     damage: 200, attackType: 'pierce', range: 16, minRange: 4, splash: 0.5, vsBuildings: 250, cooldown: 10,
-    armor: { melee: 2, pierce: 8 }, deployedArmor: { melee: 1, pierce: 150 }, deploys: true, accuracy: { building: 0.8, unit: 0.15 },
+    armor: { melee: 2, pierce: 8 }, deployedArmor: { melee: 1, pierce: 150 }, deploys: true, release: 0.3, accuracy: { building: 0.8, unit: 0.15 },
     projectileSpeed: 9, aggro: 0, sight: 19, cost: { wood: 200, gold: 200 }, trainTime: 25, age: 'imperial',
   },
   // --- Djur. Ägs av ingen (GAIA) tills en spelare hittar fåren. Räknas inte i befolkningen. ---
@@ -437,6 +439,8 @@ export interface TechDef {
   range?: number;
   /** Bara enheter som skjuter (räckvidd minst 1). */
   rangedOnly?: boolean;
+  /** Blidans hela skada (även bonusen mot byggnader), andel. */
+  trebuchetDamage?: number;
   /** Extra synvidd. */
   sight?: number;
   // --- Munkar och omvändelse (se CONVERT_*) ---
@@ -570,7 +574,7 @@ export const TECHS: Record<TechId, TechDef> = {
   arrowslits: { name: 'Skottgluggar', icon: ICON.arrowslit, help: 'Torn +1, vakttorn +2 och kastaler +3 skada', cost: { food: 250, wood: 250 }, time: 13, age: 'imperial', towerAttack: [1, 2, 3] },
   murderHoles: { name: 'Hett beck', icon: '♨️', help: 'Torn och borgar gör +4 skada per pil mot fiender som står intill väggen', cost: { food: 200, stone: 100 }, time: 18, age: 'castle', footDamage: 4 },
   treadmillCrane: { name: 'Trampkran', icon: '🏗️', help: 'Villagers bygger 20 % fortare', cost: { wood: 200, stone: 50 }, time: 10, age: 'castle', buildRate: 0.2 },
-  chemistry: { name: 'Krutlära', icon: '⚗️', help: '+1 skada för skyttar, torn, borgar och belägringsvapen som skjuter. Krävs för kanontorn.', cost: { food: 300, gold: 200 }, time: 50, age: 'imperial', classes: ['archer', 'siege'], attack: 1, rangedOnly: true },
+  chemistry: { name: 'Krutlära', icon: '⚗️', help: '+1 skada för skyttar, torn, borgar och belägringsvapen som skjuter. Blidor gör 10 % mer skada, och stenarna glöder. Krävs för kanontorn.', cost: { food: 300, gold: 200 }, time: 50, age: 'imperial', classes: ['archer', 'siege'], attack: 1, rangedOnly: true, trebuchetDamage: 0.1 },
   siegeEngineers: { name: 'Krigsingenjörer', icon: '🛠️', help: 'Belägringsvapen: +1 räckvidd och 20 % mer bonusskada mot byggnader (sprängare 40 %)', cost: { food: 500, wood: 600 }, time: 23, age: 'imperial', classes: ['siege'], range: 1, siegeVsBuildings: 0.2 },
 };
 
@@ -660,6 +664,7 @@ export function unitStats(kind: UnitKind, techs: ReadonlySet<TechId>): UnitStats
     s.meleeArmor += t.meleeArmor ?? 0;
     s.pierceArmor += t.pierceArmor ?? 0;
     if (t.range && d.range >= 1) s.range += t.range;
+    if (t.trebuchetDamage && d.deploys) s.damage += d.damage * t.trebuchetDamage;
   }
   s.speed = d.speed * (1 + speed);
   return s;
@@ -783,6 +788,7 @@ export function buildingBonus(attacker: UnitKind, techs: ReadonlySet<TechId>, ta
     if (!techFits(t, attacker)) continue;
     n += t.vsBuildings ?? 0;
     if (d.class === 'siege') siege += (t.siegeVsBuildings ?? 0) * (d.explodes ? 2 : 1);
+    if (d.deploys) siege += t.trebuchetDamage ?? 0;
   }
   return n * siege;
 }

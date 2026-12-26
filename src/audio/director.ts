@@ -27,6 +27,8 @@ interface UnitTrack {
   strike: { at: number; target: number } | null;
   workAt: number;
   hitAt: number;
+  /** Blidans uppställning senast (0–1). */
+  rig: number;
   /** Byggarens hammarslag (klockan i animationen). */
   beat: number;
   /** Sträcka sedan senaste steget. */
@@ -165,7 +167,7 @@ export class Director {
       if (!t) {
         t = {
           kind: u.kind, owner: u.owner, x: u.x, z: u.z, heard, carcass: u.carcass, inside: u.garrisonedIn !== null,
-          attackAt: u.lastAttackAt, strike: null, workAt: u.lastWorkAt, hitAt: u.lastHitAt, beat: 0, walked: Math.random(), seen: 0,
+          attackAt: u.lastAttackAt, strike: null, workAt: u.lastWorkAt, hitAt: u.lastHitAt, rig: u.deploy, beat: 0, walked: Math.random(), seen: 0,
         };
         this.units.set(u.id, t);
         // Nytränad: kommer ut ur byggnaden (den som syns, alltså de egna).
@@ -192,6 +194,11 @@ export class Director {
       this.watchStrike(u, t, audible);
       this.watchWork(u, t, clock, audible);
       if (audible && moved > 0.0005) this.watchSteps(u, t, moved, speed);
+      if (u.deploy !== t.rig) {
+        // Blidan ställs upp eller packas ihop: ett ljud när det börjar och ett halvvägs.
+        if (audible && (t.rig === 0 || t.rig === 1 || t.rig < 0.5 !== u.deploy < 0.5)) this.at('rigUp', u.x, u.z);
+        t.rig = u.deploy;
+      }
       if (audible && w.time - u.healedAt < TICK_SECONDS * 1.5) this.at('heal', u.x, u.z);
       t.hitAt = u.lastHitAt;
     }

@@ -162,6 +162,7 @@ export function ruleLines(id: TechId, now: { faith: number; convertRange: number
   if (t.footDamage) up('Fiender intill väggen', `+${t.footDamage} skada per pil`);
   if (t.buildRate) up('Villagers bygger', `${pct(t.buildRate)} fortare`);
   if (t.ballistics) up('Pilar och bultar', 'träffar också mål som rör sig');
+  if (t.trebuchetDamage) up('Blidor', `+${pct(t.trebuchetDamage)} skada, glödande stenar`);
   if (t.siegeVsBuildings) up('Bonusskada mot byggnader', `+${pct(t.siegeVsBuildings)}`);
   if (t.vsBuildings) up('Skada mot byggnader', `+${t.vsBuildings}`);
   if (t.spies) up('Du ser', 'allt som fienden ser');

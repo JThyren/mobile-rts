@@ -1542,6 +1542,20 @@ export class Controller {
     return this.selectedUnits().filter((u) => this.world.riders(u).length > 0);
   }
 
+  /** Knappen för blidorna: sant = ställ upp dem, falskt = packa ihop (alla är redan på väg upp), null = inga markerade. */
+  deployUp(): boolean | null {
+    const trebs = this.selectedUnits().filter((u) => UNIT_TYPES[u.kind].deploys);
+    return trebs.length ? trebs.some((u) => !u.raised) : null;
+  }
+
+  /** Ställer upp eller packar ihop de markerade blidorna där de står. */
+  toggleDeploy(): void {
+    const up = this.deployUp();
+    if (up === null) return;
+    this.issue({ type: 'deploy', unitIds: this.selectedIds(), up });
+    buzz(10);
+  }
+
   /** Släpper ut alla ur murbräckan (utan id: ur de markerade). */
   unloadRams(id?: number): void {
     this.issue({ type: 'unload', unitIds: id !== undefined ? [id] : this.loadedRams().map((u) => u.id) });

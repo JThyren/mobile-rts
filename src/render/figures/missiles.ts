@@ -19,6 +19,9 @@ const feathers = (m: Mesher, z: number, len: number, r: number, color: THREE.Col
   for (const flat of [0.12, 1 / 0.12]) m.limb([[0, 0, z, 0.012 * Math.min(1, flat)], [0, 0, z + len * 0.2, flat < 1 ? r : r * 0.12], [0, 0, z + len, 0.01]], 4, color, 'all', flat);
 };
 
+/** Lyser av sig själv. */
+export const HOT_MATERIAL = new THREE.MeshBasicMaterial({ vertexColors: true });
+
 export const MISSILES = {
   arrow: made((m) => {
     m.limb([[0, 0, -0.48, 0.017], [0, 0, 0.42, 0.017]], 5, COLOR.wood, 'all');
@@ -37,4 +40,9 @@ export const MISSILES = {
   /** Kanontornets järnkula. */
   ball: made((m) => m.ball([0, 0, 0], [0.2, 0.2, 0.2], 8, new THREE.Color(0x35383c), 'all')),
   stone: made((m) => m.ball([0, 0, 0], [0.26, 0.23, 0.25], 8, new THREE.Color(0x9b978d), 'all')),
+  /** Glödande sten (krutlära): ljusa sprickor i mörkröd skorpa. Ritas med HOT_MATERIAL. */
+  hotStone: made((m) => m.ball([0, 0, 0], [0.26, 0.23, 0.25], 10, (x, y, z) => {
+    const k = Math.abs(Math.sin(x * 31 + y * 9) * Math.cos(y * 27 - z * 13) + 0.4 * Math.sin(z * 37));
+    return new THREE.Color(0xffe08a).lerp(new THREE.Color(0xff5a12), Math.min(1, k * 2.2)).lerp(new THREE.Color(0x8c1a06), Math.max(0, k * 1.6 - 0.7));
+  }, 'all')),
 };

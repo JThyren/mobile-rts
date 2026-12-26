@@ -168,7 +168,7 @@ export class InfoPanel {
 
   private unitBar(kind: UnitKind, owner: number, unit: Unit | undefined, act: string, chips: string): string {
     const d = UNIT_TYPES[kind];
-    const parts = [`❤️${this.hpText(kind, owner, unit)}`, ...this.fightParts(kind, owner)];
+    const parts = [`❤️${this.hpText(kind, owner, unit)}`, ...this.fightParts(kind, owner, unit)];
     if (kind === 'villager') {
       // Vad de bär just nu: en villager "7/10🪵", flera summan per resurs "23🪵 8🍖".
       const units = unit ? [unit] : this.current()?.units ?? [];
@@ -184,12 +184,14 @@ export class InfoPanel {
   }
 
   /** Skada, rustning och räckvidd som korta delar. */
-  private fightParts(kind: UnitKind, owner: number): string[] {
+  private fightParts(kind: UnitKind, owner: number, unit?: Unit): string[] {
+    const up = unit && unit.deploy >= 1 ? UNIT_TYPES[kind].deployedArmor : undefined; // uppställd blida
     const b = unitStats(kind, NO_TECHS);
     const s = this.world.stats(owner, kind);
     const out: string[] = [];
     if (b.damage > 0) out.push(`⚔️${plus(b.damage, s.damage)}`);
-    if (!isAnimal(kind)) out.push(`🛡️${plus(b.meleeArmor, s.meleeArmor)}/${plus(b.pierceArmor, s.pierceArmor)}`);
+    if (up) out.push(`🛡️${up.melee}/${up.pierce}`);
+    else if (!isAnimal(kind)) out.push(`🛡️${plus(b.meleeArmor, s.meleeArmor)}/${plus(b.pierceArmor, s.pierceArmor)}`);
     if (b.range >= 1) out.push(`🎯${plus(b.range, s.range)}`);
     return out;
   }
@@ -313,7 +315,7 @@ export class InfoPanel {
       body += `<p>Slåss inte. Tryck på en fiende = omvänd: efter några böner byter den sida. Sedan måste munken vila tills tron är tillbaka (guldstapeln). Tryck på en egen sårad enhet = hela den, och lediga munkar helar sårade i närheten själva.</p>`;
       body += `<p>Hämtar reliker ${RELIC_ICON} till klostret, som ger guld.</p>`;
     }
-    if (d.deploys) body += `<p>Måste ställas upp innan den skjuter (${num(w.siegeTuning.pack)} s) och packas ihop innan den kan åka vidare. Uppställd biter pilar nästan inte alls, men svärd och ryttare desto mer. Träffar sällan enheter – gjord för byggnader.</p>`;
+    if (d.deploys) body += `<p>Åker ihoppackad och kan då inte skjuta. Uppställd står den still. Att ställa upp eller packa ihop tar ${num(w.siegeTuning.pack)} s. Den gör det själv när den får en order, eller med knappen 🔧 Ställ upp / 📦 Packa ihop. Uppställd skjuter den själv på byggnader inom räckhåll. Uppställd biter pilar nästan inte alls, men svärd och ryttare desto mer. Träffar sällan enheter – gjord för byggnader.</p>`;
     if (d.carries) {
       body += `<p>River byggnader och belägringsvapen men kan inte slå vanliga enheter. Pilar biter knappt, men närstrid gör extra skada – skydda den.</p>`;
       body += `<p>${d.carries} fotsoldater, skyttar eller villagers får plats: markera dem och tryck på murbräckan. Varje fotsoldat ger +${num(w.siegeTuning.crewAttack)} mot byggnader och gör den snabbare. Alla kommer ut oskadda om den krossas.</p>`;

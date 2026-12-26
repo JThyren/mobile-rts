@@ -2,13 +2,14 @@
 // rök och eld (mer ju värre skadad), dammet när en byggnad rasar och bråten efteråt, ljuset runt den som
 // omvänds eller helas, och munkens tro. Läser bara simuleringens tillstånd – inget sparas mellan bildrutorna.
 
-import { GATE_DIR, midX, midZ } from '../sim/gates';
+import { GATE_DIR, covers, midX, midZ } from '../sim/gates';
 import * as THREE from 'three';
 import { BUILDING_TYPES, type BuildingKind } from '../sim/defs';
 import { heightAt } from '../sim/testMap';
 import { RUIN_SECONDS, type Ruin, type World } from '../sim/world';
 import { settings } from '../settings';
 import { structureHeight } from './footprint';
+import { stoneHeight } from './stonePath';
 import { BUILDING_MATERIAL, buildingModelTop } from './buildings';
 import { Mason } from './buildings/mason';
 import { P } from './buildings/parts';
@@ -99,11 +100,20 @@ const frac = (v: number): number => v - Math.floor(v);
 
 const BAR = new THREE.PlaneGeometry(1, 1);
 
+const emberMaterial = (): THREE.MeshBasicMaterial => {
+  const m = flat(1);
+  m.map = softDisc();
+  m.blending = THREE.AdditiveBlending;
+  return m;
+};
+
 export class StructureFx {
   readonly root = new THREE.Group();
   private smoke = new Sprites(260, new THREE.PlaneGeometry(1.5, 1.5), smokeMaterial(), 5);
   private fire = new Sprites(200, flameShape(), flat(0.92), 6);
   private glow = new Sprites(160, new THREE.OctahedronGeometry(0.5, 0), flat(0.9), 6);
+  /** Skenet runt glödande stenar. */
+  private ember = new Sprites(260, new THREE.PlaneGeometry(1, 1), emberMaterial(), 7);
   private bars = new Sprites(300, BAR, new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, userData: { noFog: true } }), 12);
   private rings: THREE.Mesh[] = [];
   private rubble = new Map<Ruin, THREE.Mesh>();
@@ -111,13 +121,54 @@ export class StructureFx {
   sees: ((x: number, z: number) => boolean) | null = null;
 
   constructor(private world: World) {
-    for (const s of [this.smoke, this.fire, this.glow, this.bars]) this.root.add(s.mesh);
+    for (const s of [this.smoke, this.fire, this.glow, this.ember, this.bars]) this.root.add(s.mesh);
   }
 
   setWorld(world: World): void {
     this.world = world;
     for (const m of this.rubble.values()) this.dropRubble(m);
     this.rubble.clear();
+  }
+
+  /** Glödande stenar (krutlära): ett sken runt stenen, en svans av eld efter den och gnistor när den slår ner. */
+  private embers(alpha: number, time: number, q: THREE.Quaternion, seen: (x: number, z: number) => boolean): void {
+    const w = this.world;
+    for (const p of w.projectiles) {
+      if (!p.hot || p.wait) continue;
+      const x = p.px + (p.x - p.px) * alpha;
+      const z = p.pz + (p.z - p.pz) * alpha;
+      if (p.owner !== PLAYER && !seen(x, z)) continue;
+      const size = settings.stoneSize;
+      const y = stoneHeight(w.map, p, x, z);
+      this.ember.add(x, y, z, 0.85 * size, 0.85 * size, q, 0.95, 0.42, 0.1);
+      const gone = Math.hypot(x - p.fromX, z - p.fromZ);
+      const [ux, uz] = gone > 0.01 ? [(x - p.fromX) / gone, (z - p.fromZ) / gone] : [0, 0];
+      const tail = Math.min(gone, 1.7);
+      for (let i = 1; i <= 12; i++) {
+        const k = i / 12;
+        const back = tail * k;
+        const [tx, tz] = [x - ux * back, z - uz * back];
+        const r = (0.42 - 0.3 * k) * size * (0.8 + 0.4 * hash(p.id + i, Math.floor(time * 20)));
+        this.ember.add(tx, stoneHeight(w.map, p, tx, tz), tz, r, r, q, 0.9 * (1 - k * 0.75), 0.4 * (1 - k) ** 1.5, 0.06 * (1 - k));
+      }
+    }
+    for (const im of w.impacts) {
+      const t = time - im.time;
+      if (!im.hot || t < 0 || t > 0.8 || !seen(im.x, im.z)) continue;
+      const k = t / 0.8;
+      // Träffar stenen en byggnad slår gnistorna upp ur taket i stället för att gömmas därinne.
+      const roof = [...w.structures()].some((s) => covers(s, Math.floor(im.x), Math.floor(im.z)) && !BUILDING_TYPES[s.kind].walkable) ? 1.3 : 0;
+      const y = heightAt(w.map, im.x, im.z) + roof;
+      const flash = Math.max(0, 1 - t / 0.3);
+      this.ember.add(im.x, y + 0.25, im.z, 1.6 * flash, 1.6 * flash, q, 1, 0.55, 0.15);
+      for (let i = 0; i < 12; i++) {
+        const a = hash(i, im.time) * Math.PI * 2;
+        const v = 0.6 + 1.1 * hash(i + 7, im.time);
+        const up = 2.2 + 2 * hash(i + 19, im.time);
+        const s = 0.2 * (1 - k);
+        this.ember.add(im.x + Math.cos(a) * v * t, y + 0.15 + Math.max(0, up * t - 4.5 * t * t), im.z + Math.sin(a) * v * t, s, s, q, 1, 0.5 * (1 - k), 0.08);
+      }
+    }
   }
 
   private dropRubble(m: THREE.Mesh): void {
@@ -129,8 +180,9 @@ export class StructureFx {
     const w = this.world;
     const time = w.time;
     const q = camera.quaternion;
-    for (const s of [this.smoke, this.fire, this.glow, this.bars]) s.begin();
+    for (const s of [this.smoke, this.fire, this.glow, this.ember, this.bars]) s.begin();
     const seen = (x: number, z: number) => !this.sees || this.sees(x, z);
+    this.embers(alpha, time, q, seen);
 
     for (const s of w.structures()) {
       if (!s.done) continue;
@@ -151,7 +203,7 @@ export class StructureFx {
 
     this.monks(alpha, time, q, selection, seen);
     this.syncRubble(time, q, seen);
-    for (const s of [this.smoke, this.fire, this.glow, this.bars]) s.end();
+    for (const s of [this.smoke, this.fire, this.glow, this.ember, this.bars]) s.end();
   }
 
   private bar(x: number, y: number, z: number, width: number, f: number, q: THREE.Quaternion, color: readonly [number, number, number] | null = null, h = 0.1): void {
