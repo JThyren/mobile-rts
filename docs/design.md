@@ -186,6 +186,12 @@ Kontrollgrupperna låg först under klockan till höger, där ägaren har tummen
 - **Återuppta ofärdiga åkrar och byggen:** med villagers markerade går en egen åker eller ett ofärdigt bygge direkt på markrutan före högre tak framför (t.ex. stadshus eller kvarn), och tryck på ett ofärdigt bygge (inkl. ofärdig åker) har samma snäva enhetsradie (12 px) som andra byggnader så att närstående villagers inte stjäl trycket.
 - Idéer: föreslagna avlämningsplatser vid avlägsna fyndigheter; rader av byggnader (murar/åkrar) senare.
 
+### Alldeles intill grunden (byggt – ägarens önskan)
+- **Ingen bygger på avstånd.** Förr räckte villagern drygt en halv ruta. Nu går varje byggare fram till en **egen plats med kroppen mot grunden**: två platser per ruta längs sidorna och en snett intill varje hörn (hörnen bara när sidorna är fulla eller stängda, t.ex. en murbit inklämd i skogen). Åkrar går även att bygga från själva åkern. Samma sak när en byggnad **lagas**.
+- Den som är framme står still, byggarna knuffar inte undan varandra.
+- **Fullt runt bygget:** villagern tar nästa bygge i kön eller ett annat ofärdigt bygge i närheten med plats, annars väntar den strax bredvid tills en plats blir ledig. Den som är närmast får platsen före den som har långt kvar.
+- ⚙ Byggande → *Avstånd till grunden när man bygger* (0). Avlämning och skydd har kvar sin gamla räckvidd.
+
 ### Flera byggare (byggt – ägarens önskan, som i AoE2)
 - **Första villagern bygger i full takt, varje extra ger en tredjedel till.** Med *n* byggare blir tiden **3t ÷ (n + 2)**, där t är tiden för en villager. Källa: Fandoms wiki, *Villager (Age of Empires II)*. Förr var det helt rakt (dubbelt så många = dubbelt så fort).
 

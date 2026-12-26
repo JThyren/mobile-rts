@@ -39,7 +39,8 @@ export type Order =
   | { type: 'idle' }
   | { type: 'move'; x: number; z: number; attackMove: boolean }
   | { type: 'attack'; targetId: number; auto: boolean }
-  | { type: 'build'; buildingId: number }
+  /** Bygga och laga: at = villagerns plats alldeles intill grunden (se toSite), skip = en plats den inte kom fram till. */
+  | { type: 'build'; buildingId: number; at?: Point; skip?: Point }
   | { type: 'shelter'; shelterId: number }
   /**
    * spot (samla och jaga) = villagerns plats intill resursen, se workSpots. En villager per plats; saknas = ingen plats än.
@@ -444,6 +445,10 @@ const SPOT_CLEARANCE = 0.4;
  * buskar bredvid varandra delar mark). Två villagers på samma sida av en ruta står 0,52 isär.
  */
 const SPOT_SHARE = 0.4;
+/** Så långt från sin plats får en byggare ha knuffats och ändå bygga vidare (den glider tillbaka). */
+const SITE_DRIFT = 0.1;
+/** Så långt från grunden väntar den som inte får plats. */
+const SITE_WAIT_DIST = 1.4;
 /** Kommer en samlare inte framåt på så här många sekunder går den förbi de egna i stället för att knuffas. */
 const WALK_SQUEEZE_SECONDS = 0.6;
 /** Så mycket kortare måste vägen bli för att det ska räknas som framåt (rutor). */
@@ -624,7 +629,7 @@ export class World {
   /** Djurens inställningar (se AnimalTuning). */
   animalTuning: AnimalTuning = { deerScare: DEER_SCARE_RADIUS, carcassDecay: CARCASS_DECAY };
   /** Högst så många villagers samtidigt vid ett träd, en annan fyndighet och ett kadaver (platserna runt den kan vara färre). */
-  spotTuning = { tree: GATHER_SPOTS_TREE, node: GATHER_SPOTS_NODE, carcass: GATHER_SPOTS_CARCASS, wait: GATHER_WAIT, search: GATHER_SEARCH };
+  spotTuning = { tree: GATHER_SPOTS_TREE, node: GATHER_SPOTS_NODE, carcass: GATHER_SPOTS_CARCASS, wait: GATHER_WAIT, search: GATHER_SEARCH, build: 0 };
   /** Fälla träd: hugg som behövs och sekunder per hugg (inställningar). */
   treeTuning = { fellHits: TREE_FELL_HITS, chopSeconds: TREE_CHOP_SECONDS, loneMax: LONE_TREE_MAX };
   /** Avslöja karta per spelare (sätts från inställningarna). */
@@ -1889,13 +1894,11 @@ export class World {
     u.repathTimer = 0;
     // Platsen vid resursen väljs på nytt (någon annan kan ha tagit den under tiden).
     if (order.type === 'gather' || order.type === 'hunt') order.spot = order.fullSince = order.hops = undefined;
+    if (order.type === 'build') order.at = order.skip = undefined;
     u.walk = null;
     if (order.type === 'move') {
       if (order.attackMove) this.attackMovePath(u, order);
       else u.path = findPath(this.gridOf(u.owner), u.x, u.z, order.x, order.z) ?? [];
-    } else if (order.type === 'build') {
-      const b = this.producerById(order.buildingId);
-      if (b) u.path = this.pathToBuilding(u, b, !!BUILDING_TYPES[b.kind].walkable);
     }
   }
 
@@ -2073,7 +2076,7 @@ export class World {
         // En färdig byggnad som är skadad: laga den (som i AoE2). Stadshusen lagas på samma sätt.
         const whole = b && b.progress < 1 ? undefined : this.producerById(o.buildingId);
         if (whole && whole.owner === u.owner && (this.wounds.get(whole.id)?.damage ?? 0) > 0) {
-          this.updateRepair(u, whole, dt);
+          this.updateRepair(u, o, whole, dt);
           break;
         }
         if (!b || b.progress >= 1) {
@@ -2099,8 +2102,8 @@ export class World {
           this.nextOrder(u);
           break;
         }
-        if (distToRect(u, b) <= def.radius + BUILD_REACH) {
-          u.path = [];
+        const at = this.toSite(u, o, b, !!BUILDING_TYPES[b.kind].walkable, dt);
+        if (at === 'there') {
           if (b.clearing) break; // någon står i vägen: vänta
           u.isBuilding = true;
           u.facing = Math.atan2(midX(b) - u.x, midZ(b) - u.z);
@@ -2108,12 +2111,11 @@ export class World {
           const crew = b.workedAt === this.time ? this.tuning.crew : 1;
           b.workedAt = this.time;
           b.progress = Math.min(1, b.progress + (dt * this.tuning.build * this.buildMult(u.owner) * crew) / BUILDING_TYPES[b.kind].buildTime);
-        } else {
-          this.followPath(u, dt);
-          if (u.path.length === 0) {
-            u.path = this.pathToBuilding(u, b, !!BUILDING_TYPES[b.kind].walkable);
-            if (u.path.length === 0) this.nextOrder(u); // går inte att nå
-          }
+        } else if (at === 'unreachable') this.nextOrder(u);
+        // Fullt runt grunden: ta nästa bygge om det finns något, annars vänta bredvid.
+        else if (at === 'full') {
+          if (u.queue.length > 0) this.nextOrder(u);
+          else this.autoBuildNear(u, b.id);
         }
         break;
       }
@@ -2204,6 +2206,7 @@ export class World {
   /** Knappen Lämna: gå till närmaste avlämning, lämna allt och fortsätt sedan med ordern som ligger kvar. */
   private updateDropFirst(u: Unit, dt: number): void {
     if (u.order.type === 'gather' || u.order.type === 'hunt') u.order.spot = undefined; // lämnar sin plats
+    if (u.order.type === 'build') u.order.at = undefined;
     const drop = u.carryKind && u.carry > 0 ? this.nearestDropoff(u, u.carryKind) : undefined;
     let done = !drop;
     if (drop && distToRect(u, drop) <= UNIT_TYPES[u.kind].radius + BUILD_REACH) {
@@ -2257,6 +2260,132 @@ export class World {
   /** Platser där det går att stå och där ingen från en annan resurs redan står. */
   private openSpots(spots: Point[], foreign: HeldSpot[]): number {
     return spots.filter((p) => !isBlocked(this.grid, Math.floor(p.x), Math.floor(p.z)) && !foreign.some((h) => dist(h, p) < SPOT_SHARE)).length;
+  }
+
+  // ---------- Platser runt ett bygge ----------
+
+  /** Platser någon har vid ett bygge (också på väg dit). */
+  private heldSites(except?: Unit, skip?: (v: Unit) => boolean): Point[] {
+    const out: Point[] = [];
+    for (const v of this.units) if (v !== except && !skip?.(v) && v.order.type === 'build' && v.order.at && v.hp > 0 && v.garrisonedIn === null) out.push(v.order.at);
+    return out;
+  }
+
+  /** Lediga platser alldeles intill grunden: längs sidorna, snett intill hörnen och (bara åkrar) på den. Bäst först. */
+  private sitePlaces(rect: FootprintRect, walkable: boolean, grid: Grid, held: Point[]): Point[][] {
+    const free = (p: Point) => !isBlocked(grid, Math.floor(p.x), Math.floor(p.z)) && !held.some((h) => dist(h, p) < SPOT_SHARE);
+    return siteSpots(rect, UNIT_TYPES.villager.radius + this.spotTuning.build, walkable).map((tier) => tier.filter(free));
+  }
+
+  /** Får en till plats vid bygget? */
+  private siteRoom(rect: FootprintRect, walkable: boolean, owner: number): boolean {
+    return this.sitePlaces(rect, walkable, this.gridOf(owner), this.heldSites()).some((t) => t.length > 0);
+  }
+
+  /** Väljer den närmaste lediga platsen vid bygget som går att nå, och lägger vägen dit. */
+  private pickSite(u: Unit, o: Extract<Order, { type: 'build' }>, rect: FootprintRect, walkable: boolean, held: Point[]): Point | undefined {
+    const grid = this.gridOf(u.owner);
+    for (const tier of this.sitePlaces(rect, walkable, grid, held)) {
+      const free = o.skip ? tier.filter((p) => dist(p, o.skip!) > 0.01) : tier;
+      if (free.length === 0) continue;
+      free.sort((a, b) => dist(u, a) - dist(u, b));
+      const straight = free.find((p) => this.clearWay(grid, u, [p]) && !crosses(u, [p], held));
+      if (straight) {
+        u.path = [{ ...straight }];
+        return straight;
+      }
+      const path = findPathToAny(grid, u.x, u.z, free.map((p) => ({ x: Math.floor(p.x), z: Math.floor(p.z) })));
+      if (!path) continue;
+      const end = path[path.length - 1];
+      const at = free.find((p) => Math.floor(p.x) === Math.floor(end.x) && Math.floor(p.z) === Math.floor(end.z))!;
+      // Sista biten går raka vägen till platsen om det går, annars via mitten av rutan.
+      if (this.clearWay(grid, path[path.length - 2] ?? u, [at])) path.pop();
+      path.push({ ...at });
+      u.path = path;
+      return at;
+    }
+    return undefined;
+  }
+
+  /**
+   * Till en egen plats alldeles intill grunden (ägarens önskan: ingen bygger på avstånd). 'there' = framme,
+   * 'full' = alla platser är tagna (villagern väntar en bit ifrån), 'unreachable' = går inte att nå.
+   */
+  private toSite(u: Unit, o: Extract<Order, { type: 'build' }>, rect: FootprintRect, walkable: boolean, dt: number): 'there' | 'walk' | 'full' | 'unreachable' {
+    const grid = this.gridOf(u.owner);
+    const contact = UNIT_TYPES[u.kind].radius + this.spotTuning.build;
+    // Platsen gäller inte längre (rutan blev blockerad, eller bygget fick en annan form).
+    if (o.at && (distToRect(o.at, rect) > contact + 0.05 || isBlocked(grid, Math.floor(o.at.x), Math.floor(o.at.z)))) o.at = undefined;
+    if (!o.at) {
+      u.repathTimer -= dt;
+      if (u.repathTimer > 0) {
+        // Väntar på en plats: går fram till bygget men inte så nära att den står i vägen.
+        if (distToRect(u, rect) > SITE_WAIT_DIST) this.followPath(u, dt);
+        else u.path = [];
+        return 'walk';
+      }
+      const held = this.heldSites(u);
+      // Står redan på åkern (den sås om): bygg därifrån.
+      if (walkable && distToRect(u, rect) <= 0 && !held.some((h) => dist(h, u) < SPOT_SHARE)) o.at = { x: u.x, z: u.z };
+      else {
+        u.path = [];
+        o.at = this.pickSite(u, o, rect, walkable, held);
+        if (!o.at) {
+          // Fullt: ta platsen från någon som är på väg dit men har längre kvar.
+          const far = (v: Unit) => {
+            const p = v.order.type === 'build' && !v.isBuilding && v.owner === u.owner ? v.order.at : undefined;
+            return !!p && dist(v, p) > dist(u, p) + 0.5;
+          };
+          const at = this.pickSite(u, o, rect, walkable, this.heldSites(u, far));
+          if (at) {
+            for (const v of this.units) if (v !== u && v.order.type === 'build' && v.order.at && dist(v.order.at, at) < SPOT_SHARE) v.order.at = undefined;
+            o.at = at;
+          }
+        }
+        o.skip = undefined;
+      }
+      if (!o.at) {
+        const mine = this.units.some((v) => v !== u && v.order.type === 'build' && v.order.buildingId === o.buildingId && v.order.at);
+        if (!mine) return 'unreachable';
+        u.repathTimer = SPOT_RETRY_SECONDS;
+        // Gå fram till bygget och vänta där.
+        if (distToRect(u, rect) > SITE_WAIT_DIST) u.path = this.pathToBuilding(u, rect, walkable);
+        return 'full';
+      }
+    }
+    const speed = this.stats(u.owner, u.kind).speed * this.tuning.move;
+    const d = dist(u, o.at);
+    if (d <= SITE_DRIFT) {
+      u.path = [];
+      u.walk = null;
+      if (d > 0.005) this.stepToward(u, o.at.x, o.at.z, speed * dt);
+      return 'there';
+    }
+    this.followPath(u, dt);
+    if (u.path.length === 0 && dist(u, o.at) > SITE_DRIFT) {
+      if (dist(u, o.at) <= 0.5) this.stepToward(u, o.at.x, o.at.z, speed * dt);
+      else {
+        u.path = findPath(grid, u.x, u.z, o.at.x, o.at.z) ?? [];
+        if (u.path.length === 0) o.at = undefined; // stängt på vägen: leta en annan plats
+        else u.path.push({ ...o.at });
+      }
+    }
+    if (!o.at) return 'walk';
+    let left = 0;
+    let from: Point = u;
+    for (const p of u.path.length > 0 ? u.path : [o.at]) {
+      left += dist(from, p);
+      from = p;
+    }
+    this.noteWalk(u, `build:${o.buildingId}:${o.at.x},${o.at.z}`, left);
+    // Någon står i vägen och flyttar sig inte: ta en annan plats.
+    if (u.walk?.squeeze && this.time - u.walk.since > WALK_SQUEEZE_SECONDS + this.spotTuning.wait) {
+      o.skip = o.at;
+      o.at = undefined;
+      u.walk = null;
+      u.repathTimer = 0;
+    }
+    return 'walk';
   }
 
   /** Så många fler villagers får plats vid fyndigheten (de som är på väg dit räknas, de som lämnar räknas inte). */
@@ -2383,6 +2512,11 @@ export class World {
       const p = this.workSpots(o)[spot!];
       if (p) left = dist(u, p);
     }
+    this.noteWalk(u, goal, left);
+  }
+
+  /** Kommer enheten närmare målet (left = väg kvar)? Annars går den efter en stund förbi de egna (squeeze). */
+  private noteWalk(u: Unit, goal: string, left: number): void {
     const w = u.walk;
     if (!w || w.goal !== goal) u.walk = { goal, best: left, since: this.time, squeeze: false };
     else if (left < w.best - WALK_PROGRESS) {
@@ -3383,10 +3517,10 @@ export class World {
     const cands = this.buildings
       .filter((other) => other.owner === u.owner && other.progress < 1 && other.id !== finishedId && distToRect(u, other) <= this.autoBuildRadius)
       .sort((a, b) => distToRect(u, a) - distToRect(u, b) || a.id - b.id);
-    const reach = UNIT_TYPES[u.kind].radius + BUILD_REACH;
     for (const next of cands) {
       const walkable = !!BUILDING_TYPES[next.kind].walkable;
-      if (distToRect(u, next) <= reach || this.pathToBuilding(u, next, walkable).length > 0) {
+      if (!this.siteRoom(next, walkable, u.owner)) continue;
+      if (distToRect(u, next) <= 1 || this.pathToBuilding(u, next, walkable).length > 0) {
         this.startOrder(u, { type: 'build', buildingId: next.id });
         return true;
       }
@@ -4325,17 +4459,11 @@ export class World {
   }
 
   /** Byggare: lagar en skadad byggnad. Kostar högst halva priset, i takt med hälsan (som i AoE2). */
-  private updateRepair(u: Unit, s: Producer, dt: number): void {
+  private updateRepair(u: Unit, o: Extract<Order, { type: 'build' }>, s: Producer, dt: number): void {
     const rect = solidPart(s);
-    if (distToRect(u, rect) > UNIT_TYPES[u.kind].radius + BUILD_REACH) {
-      this.followPath(u, dt);
-      if (u.path.length === 0) {
-        u.path = this.pathToBuilding(u, rect, !!BUILDING_TYPES[s.kind].walkable);
-        if (u.path.length === 0) this.nextOrder(u); // går inte att nå
-      }
-      return;
-    }
-    u.path = [];
+    const at = this.toSite(u, o, rect, !!BUILDING_TYPES[s.kind].walkable, dt);
+    if (at === 'unreachable' || (at === 'full' && u.queue.length > 0)) this.nextOrder(u);
+    if (at !== 'there') return;
     const w = this.wounds.get(s.id)!;
     const crew = w.fixedAt === this.time ? 0.5 : 1; // de som hjälper till ger hälften
     const max = this.structureStats(s.owner, s.kind).hp;
@@ -4886,6 +5014,8 @@ export class World {
         const aFixed = UNIT_TYPES[a.kind].speed === 0;
         const bFixed = UNIT_TYPES[b.kind].speed === 0;
         if (aFixed && bFixed) continue;
+        // Byggare på sina platser står kvar även om axlarna nuddar.
+        if (a.owner === b.owner && a.isBuilding && b.isBuilding) continue;
         // Den som går till eller från sin plats trycker inte undan dem som arbetar runt samma resurs.
         if (a.owner === b.owner && ((atSpot(a) && commuting(b)) || (atSpot(b) && commuting(a)))) continue;
         // Den som fastnat i trängseln går förbi de egna i stället för att alla trycker mot varandra.
@@ -4915,19 +5045,22 @@ function dist(a: { x: number; z: number }, b: { x: number; z: number }): number 
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
-/** Står på sin plats vid en resurs och arbetar. */
+/** Står på sin plats vid en resurs eller ett bygge och arbetar. */
 function atSpot(u: Unit): boolean {
+  if (u.order.type === 'build') return u.isBuilding;
   return (u.order.type === 'gather' || u.order.type === 'hunt') && u.order.phase === 'work';
 }
 
 /** Samlare eller bonde som fastnat på vägen och går förbi de egna (se trackWalk). */
 function squeezing(u: Unit): boolean {
+  if (u.order.type === 'build') return !!u.walk?.squeeze && !u.isBuilding;
   return !!u.walk?.squeeze && (u.order.type === 'gather' || u.order.type === 'hunt' || u.order.type === 'farm') && u.order.phase !== 'work';
 }
 
 /** Villager på väg till sin plats eller till avlämningen (inte den som står och väntar på tur). */
 function commuting(u: Unit): boolean {
   const o = u.order;
+  if (o.type === 'build') return !!o.at && !u.isBuilding;
   if (o.type !== 'gather' && o.type !== 'hunt' && o.type !== 'farm') return false;
   return o.phase !== 'work' && (u.path.length > 0 || ('spot' in o && o.spot !== undefined));
 }
@@ -4946,6 +5079,32 @@ type FootprintRect = Footprint;
 /** Ett grovt värde för en kostnad (alla resurser lika). */
 function costValue(c: Cost): number {
   return (c.food ?? 0) + (c.wood ?? 0) + (c.gold ?? 0) + (c.stone ?? 0);
+}
+
+/**
+ * Platserna r från en byggnads kant: två per ruta längs sidorna, en snett intill varje hörn och (går den att gå på)
+ * rutorna på den. Räknas ruta för ruta, så att det stämmer även runt en port som går diagonalt.
+ */
+function siteSpots(b: FootprintRect, r: number, walkable: boolean): Point[][] {
+  const out = r + 0.01;
+  const c = out * Math.SQRT1_2;
+  const sides: Point[] = [];
+  const corners: Point[] = [];
+  const tiles = tilesOf(b);
+  for (const t of tiles) {
+    const [x, z] = [t.x + 0.5, t.z + 0.5];
+    for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      if (covers(b, t.x + dx, t.z + dz)) continue;
+      for (const a of [-0.26, 0.26]) sides.push({ x: x + dx * (0.5 + out) + dz * a, z: z + dz * (0.5 + out) + dx * a });
+    }
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      if (covers(b, t.x + dx, t.z) || covers(b, t.x, t.z + dz) || covers(b, t.x + dx, t.z + dz)) continue;
+      corners.push({ x: x + dx * (0.5 + c), z: z + dz * (0.5 + c) });
+    }
+  }
+  // I en inåtvikning (diagonal port) kan platsen vid en ruta hamna i nästa.
+  const clear = (p: Point) => distToRect(p, b) >= r;
+  return [sides.filter(clear), corners.filter(clear), walkable ? tiles.map((t) => ({ x: t.x + 0.5, z: t.z + 0.5 })) : []];
 }
 
 /** Avstånd från punkten (x, z) till sträckan a–b. */
