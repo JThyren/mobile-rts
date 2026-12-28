@@ -33,7 +33,7 @@ export type InfoTopic =
   | { type: 'unit'; kind: UnitKind }
   | { type: 'building'; kind: ProducerKind };
 
-export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver' | 'raze' | 'repair' | 'convert' | 'heal' | 'aim' | 'board' | 'mend';
+export type ContextKind = 'attack' | 'move' | 'attackMove' | 'build' | 'place' | 'gather' | 'farm' | 'hunt' | 'rally' | 'relic' | 'deliver' | 'raze' | 'repair' | 'convert' | 'heal' | 'aim' | 'board' | 'mend' | 'garrison';
 
 /** Ikon och verb för att samla från en fyndighet. */
 const GATHER_LABEL: Record<NodeKind, { icon: string; label: string }> = {
@@ -1267,9 +1267,9 @@ export class Controller {
     }
     // Villagers markerade och en egen skadad byggnad (eller stadshuset): laga den i stället för att markera den.
     const work = groundWork ? null : this.structureContext(tile, units0);
-    if (work?.kind === 'repair') {
+    if (work?.kind === 'repair' || (work?.kind === 'garrison' && (this.onlyCrosshairSelect || settings.castleTapEnter))) {
       this.executeAt(work, ground.x, ground.z);
-      this.lastTap = 'laga';
+      this.lastTap = work.label.toLowerCase();
       return;
     }
     // Åkrar går att gå över: med enheter markerade gäller trycket enheterna (odla / gå dit), inte markering.
@@ -1394,8 +1394,12 @@ export class Controller {
     if (!p || p.owner < 0) return null;
     if (p.owner === PLAYER) {
       const done = !('progress' in p) || p.progress >= 1;
-      if (!done || !this.world.damaged(p.id) || !units.some((u) => u.kind === 'villager')) return null;
-      return { kind: 'repair', icon: '🔧', label: 'Laga', buildingId: p.id };
+      if (!done) return null;
+      if (this.world.damaged(p.id) && units.some((u) => u.kind === 'villager')) return { kind: 'repair', icon: '🔧', label: 'Laga', buildingId: p.id };
+      // Borgen släpper in soldater, ryttare, munkar och villagers.
+      const sh = 'kind' in p && p.kind === 'castle' ? this.world.shelterById(p.id) : undefined;
+      if (!sh || !units.some((u) => this.world.canEnter(u, sh))) return null;
+      return { kind: 'garrison', icon: '🛖', label: 'Gå in', buildingId: p.id };
     }
     if (units.every((u) => u.kind === 'monk')) return this.convertContext(p.id);
     // Villagers river bara fiendens byggnader när bara villagers är markerade och inget annat finns att göra där.
@@ -1519,6 +1523,27 @@ export class Controller {
   seekShelter(): void {
     const ids = this.selectedUnits().filter((u) => u.kind === 'villager').map((u) => u.id);
     if (ids.length) this.issue({ type: 'seekShelter', unitIds: ids });
+  }
+
+  /** Kan någon markerad soldat eller munk söka skydd (det finns en färdig borg)? */
+  canTakeCover(): boolean {
+    const castles = this.world.shelters().filter((s) => s.owner === PLAYER && s.kind === 'castle');
+    return castles.length > 0 && this.selectedUnits().some((u) => castles.some((s) => this.world.canEnter(u, s)));
+  }
+
+  /** De markerade går in i närmaste borg med plats (villagers i närmaste skydd). */
+  takeCover(): void {
+    const units = this.selectedUnits();
+    const all = this.world.shelters().filter((s) => s.owner === PLAYER);
+    const able = units.filter((u) => all.some((s) => this.world.canEnter(u, s)));
+    const room = all.filter((s) => able.some((u) => this.world.canEnter(u, s))).reduce((sum, s) => sum + this.world.shelterRoom(s, units), 0);
+    if (room <= 0) {
+      notify('🛖 Borgen är full');
+      refuse();
+      return;
+    }
+    this.issue({ type: 'seekShelter', unitIds: able.map((u) => u.id) });
+    if (able.length > room) notify(`🛖 ${room} av ${able.length} får plats`);
   }
 
   /** Springer någon markerad villager mot ett skydd just nu? */
@@ -1954,6 +1979,22 @@ export class Controller {
           if (n > room) notify(`🛖 ${room} av ${n} får plats i murbräckan`);
         }
         this.ping(t ? t.x : x, t ? t.z : z, 0x7bd36b);
+        return;
+      }
+      case 'garrison': {
+        const sh = this.world.shelterById(ctx.buildingId!);
+        if (!sh) return;
+        const units = this.selectedUnits();
+        const n = units.filter((u) => this.world.canEnter(u, sh)).length;
+        const room = this.world.shelterRoom(sh, units);
+        if (room <= 0) {
+          notify('🛖 Borgen är full');
+          refuse();
+          return;
+        }
+        this.issue({ type: 'garrison', unitIds: ids, shelterId: sh.id, queue: this.queueHeld });
+        if (n > room) notify(`🛖 ${room} av ${n} får plats i borgen`);
+        this.ping(x, z, 0x7bd36b);
         return;
       }
       case 'repair': {

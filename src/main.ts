@@ -648,6 +648,7 @@ function frame(): void {
   world.monkTuning.auto = settings.monkAutoConvert;
   world.shelterHeal = settings.shelterHeal;
   world.meleeTuning.strikeDelay = settings.meleeStrikeDelay;
+  world.meleeTuning.stand = settings.meleeStand;
   world.meleeTuning.stick = settings.meleeStick;
   world.tcArrowTuning.max = settings.tcArrowsMax;
   world.tcArrowTuning.base = settings.tcArrowsBase;

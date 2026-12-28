@@ -806,6 +806,14 @@ export function structureDamage(attacker: UnitKind, attack: number, techs: Reado
 
 /** Får plats i en murbräcka: fotfolk, skyttar till fots och villagers (som i AoE2). */
 export const canRide = (kind: UnitKind): boolean => ['infantry', 'archer', 'villager'].includes(UNIT_TYPES[kind].class);
+/**
+ * Får enheten söka skydd i byggnaden? Villagers i alla, i borgen också fotfolk, skyttar, ryttare och munkar
+ * (som i AoE2). Aldrig belägringsvapen eller djur.
+ */
+export const canShelter = (kind: UnitKind, place: ProducerKind): boolean =>
+  kind === 'villager' || (place === 'castle' && ['infantry', 'archer', 'cavalry', 'monk'].includes(UNIT_TYPES[kind].class));
+/** Ger den en pil till från skyddet? Villagers och skyttar (som i AoE2). */
+export const addsArrow = (kind: UnitKind): boolean => UNIT_TYPES[kind].class === 'villager' || UNIT_TYPES[kind].class === 'archer';
 /** Murbräckans fotfolk: extra skada mot byggnader per fotsoldat, och extra fart (AoE2 DE: +0,05 – full murbräcka går då lika fort som en svärdsman). */
 export const RAM_CREW_ATTACK = 10;
 export const RAM_CREW_SPEED = 0.1;
@@ -968,6 +976,8 @@ export interface BuildingDef {
 export const TOWN_CENTER_GARRISON = 15;
 /** Närstrid: sekunder från att slaget börjar tills skadan landar (slaget fullföljs även om målet går undan). */
 export const MELEE_STRIKE_DELAY = 0.2;
+/** Så länge står en närstridare stilla från att slaget börjar (s): tills animationen är klar, så att skyttar hinner undan. */
+export const MELEE_STAND = 0.65;
 /**
  * Stadshusets pilar (som i AoE2): en pil per villager som söker skydd inne, högst TC_ARROWS_MAX (10 som i AoE2).
  * Villagers utöver taket skyddas bara. Ingen minsta räckvidd – skjuter även på fiender ända intill väggen.

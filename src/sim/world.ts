@@ -11,7 +11,7 @@ import { findPath, findPathToAny, nearestFreeTile, isBlocked, GATE_OPEN, type Gr
 import {
   FARM_FOOD, FARM_RATE, FARM_RESEED_COST, FARM_STEP_SECONDS, FARM_WALK_SPEED,
   UNIT_TYPES, BUILDING_TYPES, HEIGHT_BONUS_FACTOR, HEIGHT_BONUS_MIN_DIFF, TOWN_CENTER_GARRISON,
-  MELEE_STRIKE_DELAY, TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED, AIM_PATIENCE,
+  MELEE_STRIKE_DELAY, MELEE_STAND, canShelter, TC_ARROWS_MAX, TC_ARROW_DAMAGE, TC_ARROW_RANGE, TC_ARROW_RELOAD, TC_ARROW_SPEED, AIM_PATIENCE,
   TOWER_ARROWS_BASE, TOWER_ARROWS_MAX, TOWER_ARROW_DAMAGE, TOWER_ARROW_RANGE, TOWER_ARROW_RELOAD,
   CASTLE_ARROWS_BASE, CASTLE_ARROWS_MAX, CASTLE_ARROW_DAMAGE, CASTLE_ARROW_RANGE, CASTLE_ARROW_RELOAD,
   POP_CASTLE, AGE_UP_WEIGHT, CONSCRIPTION_BUILDINGS,
@@ -31,7 +31,7 @@ import {
   CONVERT_RANGE, CONVERT_PRAYER_SECONDS, CONVERT_MIN, CONVERT_MAX, CONVERT_CHANCE, CONVERT_SCOUT, CONVERT_BUILDING, FAITH_SECONDS,
   HEAL_RANGE, HEAL_PER_SECOND, HEAL_SEEK_RADIUS, SHELTER_HEAL, SHELTER_HEAL_CASTLE, isScoutLine,
   CANNON_DAMAGE, CANNON_RANGE, CANNON_RELOAD, CANNON_SPLASH, CANNON_SPEED,
-  RAM_CREW_ATTACK, RAM_CREW_SPEED, MEND_RATE, canRide, canBeMended,
+  RAM_CREW_ATTACK, RAM_CREW_SPEED, MEND_RATE, canRide, canBeMended, addsArrow,
   type StructureStats,
 } from './defs';
 
@@ -107,6 +107,8 @@ export interface Unit {
    * Närstrid: påbörjat slag. Skadan landar vid `at` även om målet hunnit ur räckhåll (slaget fullföljs).
    */
   swing: { targetId: number; at: number } | null;
+  /** Närstrid: står stilla till den tiden, medan slaget syns (se paceOf). */
+  standUntil: number;
   lastHitAt: number;
   isBuilding: boolean;
   /** Skyddet (Shelter.id) enheten sitter i, annars null. Då syns den inte och kan inte skadas. */
@@ -387,6 +389,8 @@ export type Command =
   | { type: 'build'; unitIds: number[]; buildingId: number; queue: boolean }
   | { type: 'cancelBuilding'; unitIds: number[]; buildingId: number }
   | { type: 'seekShelter'; unitIds: number[] }
+  /** Gå in i just det skyddet (borgen tar också soldater, se canShelter). */
+  | { type: 'garrison'; unitIds: number[]; shelterId: number; queue?: boolean }
   | { type: 'ungarrison'; unitIds: number[]; shelterId: number }
   /** Stadshus, torn och borgar: skjut på just det här målet (även vildsvin och hjortar). null = välj själva igen. */
   | { type: 'aim'; unitIds: number[]; owner: number; shelterIds: number[]; targetId: number | null }
@@ -632,9 +636,10 @@ export class World {
   private readonly rng: Rng;
   /**
    * Närstrid: strikeDelay = tid från att slaget börjar tills skadan landar (slaget fullföljs även om
-   * målet går ur räckhåll). stick = följ efter målet mellan slagen i stället för att stå still.
+   * målet går ur räckhåll). stand = så länge den står stilla från att slaget börjar (hela animationen).
+   * stick = följ efter målet när slaget är klart i stället för att stå still tills nästa.
    */
-  meleeTuning = { strikeDelay: MELEE_STRIKE_DELAY, stick: true };
+  meleeTuning = { strikeDelay: MELEE_STRIKE_DELAY, stand: MELEE_STAND, stick: true };
   /** Stadshusets pilar: en pil per villager inne (perVillager), högst max, plus base utan någon inne. */
   tcArrowTuning = { base: 0, perVillager: 1, max: TC_ARROWS_MAX, damage: TC_ARROW_DAMAGE, range: TC_ARROW_RANGE, reload: TC_ARROW_RELOAD };
   /** Tornets pilar: skjuter base (1) även tomt, plus en pil per villager inne upp till max. */
@@ -1481,6 +1486,17 @@ export class World {
           this.setOrder(u, { type: 'shelter', shelterId: sh.id }, false, true);
         }
         break;
+      case 'garrison': {
+        const sh = this.shelterById(cmd.shelterId);
+        if (!sh) return;
+        // De närmaste får platserna om inte alla ryms.
+        const near = units.filter((u) => this.canEnter(u, sh)).sort((a, b) => distToRect(a, sh) - distToRect(b, sh) || a.id - b.id);
+        for (const u of near.slice(0, this.shelterRoom(sh, units))) {
+          if (!cmd.queue && u.order.type !== 'shelter') u.savedWork = this.snapshotWork(u);
+          this.setOrder(u, { type: 'shelter', shelterId: sh.id }, !!cmd.queue, true);
+        }
+        break;
+      }
       case 'ungarrison':
         this.ungarrison(cmd.shelterId);
         break;
@@ -1767,7 +1783,7 @@ export class World {
     const u: Unit = {
       id: this.nextId++, kind, owner, x, z, px: x, pz: z, facing: 0,
       hp: this.stats(owner, kind).hp, order: { type: 'idle' }, queue: [], path: [], repathTimer: 0, walk: null,
-      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, lastHitAt: -99, isBuilding: false, stepOut: null, dropFirst: false, garrisonedIn: null, savedWork: null,
+      cooldown: 0, resume: null, lastAttackAt: -99, swing: null, standUntil: 0, lastHitAt: -99, isBuilding: false, stepOut: null, dropFirst: false, garrisonedIn: null, savedWork: null,
       carryKind: null, carry: 0, lastWorkAt: -99, stance: 'aggressive', chaseFrom: { x, z },
       carcass: false, food: 0, fleeFrom: null, fleeUntil: -1, autoScout: false, scoutTarget: null,
       faith: 1, prayedAt: -99, healedAt: -99, mendedAt: -99, deploy: 0, raised: false,
@@ -2007,6 +2023,8 @@ export class World {
     }
     u.queue = [];
     u.resume = null;
+    // En ny order bryter slaget först när skadan har landat (ett nytt anfall väntar ut hela).
+    if (order.type !== 'attack' && order.type !== 'raze') u.standUntil = u.swing ? u.swing.at : 0;
     this.startOrder(u, order);
   }
 
@@ -2136,10 +2154,10 @@ export class World {
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
           if (def.deploys && !this.deployed(u, dt)) break;
           if (melee && u.cooldown > 0 && this.meleeTuning.stick && edge > 0.02) {
-            // Under slaget och mellan slagen: håll kontakten med ett mål som rör sig (stå inte still och
-            // låt det gå undan). Ett påbörjat slag landar ändå, även om målet hinner ur räckhåll.
+            // Mellan slagen: håll kontakten med ett mål som rör sig. Under själva slaget står den stilla (paceOf),
+            // så att skyttar hinner undan. Ett påbörjat slag landar ändå, även om målet hinner ur räckhåll.
             const d = dist(u, t) || 1;
-            const step = Math.min(this.speedOf(u) * this.tuning.move * dt, edge);
+            const step = Math.min(this.paceOf(u) * dt, edge);
             this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
           }
           if (u.cooldown === 0) {
@@ -2166,8 +2184,10 @@ export class World {
               });
             } else if (this.meleeTuning.strikeDelay > 0) {
               // Närstrid: slaget börjar nu, skadan landar när det är fullföljt.
+              this.stand(u);
               u.swing = { targetId: t.id, at: this.time + this.meleeTuning.strikeDelay };
             } else {
+              this.stand(u);
               this.hit(t, dmg, u);
               if (def.blast) this.ramBlast(u, t.id);
             }
@@ -2180,7 +2200,7 @@ export class World {
           // räckviddens kant gör att målet hinner ur räckhåll innan slaget kan börja.)
           u.path = [];
           const d = dist(u, t) || 1;
-          const step = Math.min(this.speedOf(u) * this.tuning.move * dt, edge);
+          const step = Math.min(this.paceOf(u) * dt, edge);
           u.facing = Math.atan2(t.x - u.x, t.z - u.z);
           this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
         } else {
@@ -2194,7 +2214,7 @@ export class World {
           // men gå aldrig rakt igenom blockerade rutor eller diagonala murhörn.
           if (u.path.length === 0 && edge < range + 1) {
             const d = dist(u, t) || 1;
-            const step = Math.min(this.speedOf(u) * this.tuning.move * dt, edge - range);
+            const step = Math.min(this.paceOf(u) * dt, edge - range);
             this.nudge(u, ((t.x - u.x) / d) * step, ((t.z - u.z) / d) * step);
           }
         }
@@ -2281,6 +2301,7 @@ export class World {
         break;
       case 'shelter': {
         let sh = this.shelterById(o.shelterId);
+        if (sh && !this.canEnter(u, sh)) sh = undefined;
         if (sh && this.garrisoned(sh.id).length >= sh.capacity) {
           // Fullt: sök nästa skydd med plats.
           const other = this.nearestShelterWithRoom(u);
@@ -2296,6 +2317,7 @@ export class World {
         }
         if (distToRect(u, sh) <= def.radius + BUILD_REACH) {
           u.garrisonedIn = sh.id;
+          u.swing = null;
           u.order = { type: 'idle' };
           u.queue = [];
           u.resume = null;
@@ -2489,7 +2511,7 @@ export class World {
         return 'full';
       }
     }
-    const speed = this.speedOf(u) * this.tuning.move;
+    const speed = this.paceOf(u);
     const d = dist(u, o.at);
     if (d <= SITE_DRIFT) {
       u.path = [];
@@ -2597,7 +2619,7 @@ export class World {
       }
     }
     const p = spots[o.spot!];
-    const speed = this.speedOf(u) * this.tuning.move;
+    const speed = this.paceOf(u);
     const d = dist(u, p);
     if (o.phase === 'work') {
       if (d <= SPOT_DRIFT) {
@@ -2928,7 +2950,7 @@ export class World {
           const cx = midX(b);
           const cz = midZ(b);
           u.path = findPath(this.gridOf(u.owner), u.x, u.z, cx, cz) ?? [];
-          if (u.path.length === 0) this.stepToward(u, cx, cz, this.speedOf(u) * this.tuning.move * dt);
+          if (u.path.length === 0) this.stepToward(u, cx, cz, this.paceOf(u) * dt);
         }
         return;
       }
@@ -3126,7 +3148,7 @@ export class World {
 
     const tdef = UNIT_TYPES[t.kind];
     const edge = dist(u, t) - def.radius - tdef.radius;
-    const speed = this.speedOf(u) * this.tuning.move;
+    const speed = this.paceOf(u);
 
     if (!t.carcass) {
       // Levande: får slaktas på nära håll, vilt (hjort, vildsvin) träffas med kastspjut.
@@ -3687,16 +3709,23 @@ export class World {
     return false;
   }
 
-  /** Närmaste egna skydd som har plats, räknat med dem som redan är på väg dit. */
+  /** Får enheten gå in i skyddet? Villagers överallt, soldater, ryttare och munkar i borgen. En munk med relik får inte. */
+  canEnter(u: Unit, sh: Shelter): boolean {
+    return u.owner === sh.owner && u.hp > 0 && u.garrisonedIn === null && canShelter(u.kind, sh.kind) && !this.carriedBy(u);
+  }
+
+  /** Lediga platser i skyddet. De som är på väg in räknas (utom `except`, som får en ny order). */
+  shelterRoom(sh: Shelter, except: Unit[] = []): number {
+    const n = this.units.filter((u) => u.garrisonedIn === sh.id || (u.order.type === 'shelter' && u.order.shelterId === sh.id && u.hp > 0 && !except.includes(u))).length;
+    return Math.max(0, sh.capacity - n);
+  }
+
+  /** Närmaste egna skydd som enheten får gå in i och som har plats, räknat med dem som redan är på väg dit. */
   private nearestShelterWithRoom(u: Unit): Shelter | undefined {
     let best: Shelter | undefined;
     let bd = Infinity;
     for (const sh of this.shelters()) {
-      if (sh.owner !== u.owner) continue;
-      const taken = this.units.filter(
-        (o) => o !== u && (o.garrisonedIn === sh.id || (o.order.type === 'shelter' && o.order.shelterId === sh.id)),
-      ).length;
-      if (taken >= sh.capacity) continue;
+      if (!this.canEnter(u, sh) || this.shelterRoom(sh, [u]) <= 0) continue;
       const d = distToRect(u, sh);
       if (d < bd) {
         bd = d;
@@ -3708,6 +3737,7 @@ export class World {
 
   /** Sparar villagerns pågående arbete (och kö) inför skydd, så att den kan återgå dit senare. */
   private snapshotWork(u: Unit): { order: Order; queue: Order[] } | null {
+    if (u.kind !== 'villager') return null;
     const o = u.order;
     const work = o.type === 'gather' || o.type === 'farm' || o.type === 'hunt' || o.type === 'build' || (o.type === 'move' && u.queue.length > 0);
     if (!work) return null;
@@ -3759,7 +3789,8 @@ export class World {
       u.order = { type: 'idle' };
       u.path = [];
       if (sh) {
-        const t = nearestFreeTile(this.grid, Math.floor(midX(sh)), Math.floor(midZ(sh)));
+        // Ur borgen kommer de ut genom porten på framsidan.
+        const t = nearestFreeTile(this.grid, Math.floor(midX(sh)), sh.kind === 'castle' ? sh.tz + sh.size : Math.floor(midZ(sh)));
         if (t) {
           // Lite spridning så att de inte står i varandra (knuffningen sköter resten).
           const a = i * 2.39996;
@@ -4069,7 +4100,7 @@ export class World {
     if (kind === 'bombardTower') return 1; // en kula, oavsett vilka som är inne
     const t = this.arrowTuning(kind);
     let inside = 0;
-    for (const u of this.units) if (u.garrisonedIn === shelterId && u.kind === 'villager') inside++;
+    for (const u of this.units) if (u.garrisonedIn === shelterId && addsArrow(u.kind)) inside++;
     return Math.min(t.max, t.base + inside * t.perVillager);
   }
 
@@ -4077,7 +4108,7 @@ export class World {
   canShoot(shelterId: number): boolean {
     const sh = this.shelterById(shelterId);
     if (!sh || !this.arrowInfo(sh.owner, sh.kind) || this.arrowTuning(sh.kind).max <= 0) return false;
-    return this.tcArrows(sh.id) > 0 || this.units.some((u) => u.kind === 'villager' && u.order.type === 'shelter' && u.order.shelterId === sh.id);
+    return this.tcArrows(sh.id) > 0 || this.units.some((u) => addsArrow(u.kind) && u.order.type === 'shelter' && u.order.shelterId === sh.id);
   }
 
   /** Hur många rutor utanför byggnadens pilräckvidd enheten står (0 eller mindre = inom räckhåll). */
@@ -4534,8 +4565,10 @@ export class World {
     } else if (def.projectileSpeed) {
       this.projectiles.push({ id: this.nextId++, ...shot, damage, speed: def.projectileSpeed });
     } else if (this.meleeTuning.strikeDelay > 0) {
+      this.stand(u);
       u.swing = { targetId: s.id, at: this.time + this.meleeTuning.strikeDelay };
     } else {
+      this.stand(u);
       this.hitStructure(s.id, damage, u.owner);
       if (def.blast) this.ramBlast(u, s.id);
     }
@@ -4695,6 +4728,16 @@ export class World {
   /** Enhetens fart (rutor/s före tempot), med fotfolket som skjuter på inuti murbräckan. */
   speedOf(u: Unit): number {
     return this.stats(u.owner, u.kind).speed + (UNIT_TYPES[u.kind].carries ? this.crew(u) * this.siegeTuning.crewSpeed : 0);
+  }
+
+  /** Hur fort enheten rör sig just nu (rutor/s): 0 medan ett närstridsslag pågår. */
+  private paceOf(u: Unit): number {
+    return this.time < u.standUntil ? 0 : this.speedOf(u) * this.tuning.move;
+  }
+
+  /** Närstridsslaget börjar: stå stilla tills animationen är klar. */
+  private stand(u: Unit): void {
+    u.standUntil = this.time + Math.max(this.meleeTuning.strikeDelay, this.meleeTuning.stand);
   }
 
   /** Kan enheten slå målet? Murbräckan slår bara belägringsvapen (och byggnader). */
@@ -5012,6 +5055,7 @@ export class World {
     t.dropFirst = false;
     t.path = [];
     t.swing = null;
+    t.standUntil = 0;
     t.autoScout = false;
     t.scoutTarget = null;
     if (t.kind === 'monk') t.faith = 0;
@@ -5266,7 +5310,7 @@ export class World {
       this.settle(u, dt);
       return;
     }
-    let step = this.speedOf(u) * this.tuning.move * dt;
+    let step = this.paceOf(u) * dt;
     while (step > 0 && u.path.length > 0) {
       const p = u.path[0];
       const dx = p.x - u.x;

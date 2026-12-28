@@ -42,7 +42,7 @@ export class ShelterButtons {
       }
       // Stadshus och torn: antal pilar per salva.
       const arrows = w.tcArrows(sh.id);
-      const text = arrows > 0 ? `🛖 ${n} · 🏹 ${arrows} ⬆` : `🛖 ${n} ⬆`;
+      const text = arrows > 0 ? `🛖 ${n}/${sh.capacity} · 🏹 ${arrows} ⬆` : `🛖 ${n}/${sh.capacity} ⬆`;
       if (g.outBtn.textContent !== text) g.outBtn.textContent = text;
       g.workBtn.style.display = w.shelterHasWork(sh.id) ? 'flex' : 'none';
       const cx = sh.tx + sh.size / 2;

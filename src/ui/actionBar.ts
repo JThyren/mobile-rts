@@ -151,7 +151,7 @@ export class ActionBar {
     // Portens lås byter knappen (🔒 Lås / 🔓 Öppna). Söker villagern skydd byts Skydd mot Tillbaka till arbete.
     const seeking = mode === 'villager' && this.ctrl.villagersSeekingShelter();
     const shelterWork = !!p && this.ctrl.world_().shelterHasWork(p.id);
-    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}|${mode === 'building' && this.ctrl.aiming()}|${!!this.ctrl.ghost?.gateAxis}|${mode === 'soldier' && this.ctrl.loadedRams().length > 0}|${mode === 'soldier' ? this.ctrl.deployUp() : ''}`;
+    const key = `${base}|${this.page}|${this.ctrl.world_().techs[0].size}|${settings.infoTechTags}|${settings.dropButton}|${this.ctrl.building()?.locked ? 'låst' : ''}|${seeking}|${shelterWork}|${mode === 'building' && this.ctrl.aiming()}|${!!this.ctrl.ghost?.gateAxis}|${mode === 'soldier' && this.ctrl.loadedRams().length > 0}|${mode === 'soldier' ? this.ctrl.deployUp() : ''}|${mode === 'soldier' && this.ctrl.canTakeCover()}`;
     if (key !== this.renderKey) {
       this.renderKey = key;
       this.mode = mode;
@@ -365,6 +365,8 @@ export class ActionBar {
             : []),
           { id: 'stance', icon: '🔥', label: 'Aggressiv', action: () => (grid ? this.setPage('stance') : this.toggleStanceMenu()) },
           { id: 'follow', icon: '🎥', label: 'Följ', action: () => this.ctrl.toggleFollow() },
+          // Borgen tar in soldater, ryttare och munkar.
+          ...(this.ctrl.canTakeCover() ? [{ id: 'shelter', icon: '🛖', label: 'Skydd', action: () => this.ctrl.takeCover() }] : []),
           { icon: '✋', label: 'Stopp', action: () => this.ctrl.special('stop') },
           // Joystick med korshår: vänster tummes håll är kö, så anfall-gå har en knapp här.
           ...(settings.controlScheme === 'crosshair' && settings.leftHoldQueue

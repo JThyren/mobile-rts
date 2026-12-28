@@ -430,13 +430,13 @@ export class InfoPanel {
     const a = w.arrowInfo(owner, kind);
     if (a) {
       body += section(kind === 'bombardTower' ? 'Kanon' : 'Pilar', row(kind === 'bombardTower' ? '⚔️ Skada per skott' : '⚔️ Skada per pil', plusSum(a.damage, a.damage + a.upDamage)) + row('🎯 Räckvidd', plusSum(a.range, a.range + a.upRange)) +
-        (kind === 'bombardTower' ? row('💣 Kula', 'träffar alla runt nedslaget') : row('🏹 Pilar per salva', `${a.base ? `${a.base} + ` : ''}en per villager inne, högst ${a.max}`)) + row('⏱️ Skjuter var', `${num(a.reload)} s`) + (owner === PLAYER ? row('👆 Välj mål', 'markera och tryck på en fiende, ett vildsvin eller en hjort') : ''));
+        (kind === 'bombardTower' ? row('💣 Kula', 'träffar alla runt nedslaget') : row('🏹 Pilar per salva', `${a.base ? `${a.base} + ` : ''}en per villager${kind === 'castle' ? ' eller skytt' : ''} inne, högst ${a.max}`)) + row('⏱️ Skjuter var', `${num(a.reload)} s`) + (owner === PLAYER ? row('👆 Välj mål', 'markera och tryck på en fiende, ett vildsvin eller en hjort') : ''));
     }
     let facts = '';
     const pop = kind === 'house' ? w.popTuning.house : kind === 'townCenter' ? w.popTuning.townCenter : kind === 'castle' ? w.popTuning.castle : 0;
     if (pop) facts += row('👥 Befolkning', `+${pop}`);
     const room = kind === 'townCenter' ? TOWN_CENTER_GARRISON : d.garrison;
-    if (room) facts += row('🛖 Plats i skydd', String(room));
+    if (room) facts += row('🛖 Plats i skydd', kind === 'castle' ? `${room}: villagers, soldater, ryttare och munkar` : `${room} villagers`);
     if (d.dropoff) facts += row('Villagers lämnar', d.dropoff.map((r) => `${RESOURCES[r].icon} ${RESOURCES[r].name}`).join(', '));
     if (kind === 'farm') facts += row(`${RESOURCES.food.icon} Mat per åker`, num(w.farmFood(Math.max(0, owner))));
     if (kind === 'monastery') facts += row(`${RELIC_ICON} Varje relik`, `+${num(w.relicTuning.goldPerSecond)} ${RESOURCES.gold.icon}/s`);
