@@ -82,6 +82,8 @@ export const ICON = {
   halberd: ch(63), // hellebard
   squires: ch(64), // stövel med fartstreck
   gambeson: ch(65), // stoppad vapenrock
+  // Villagern
+  villager: ch(66), // bonde med halmhatt, blå krage och yxa över axeln (som modellen på kartan)
 } as const;
 
 export type IconName = keyof typeof ICON;

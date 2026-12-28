@@ -94,7 +94,7 @@ export interface UnitDef {
 
 export const UNIT_TYPES: Record<UnitKind, UnitDef> = {
   villager: {
-    name: 'Villager', plural: 'villagers', icon: '🧑‍🌾', class: 'villager', hp: 25, speed: 2.3, radius: 0.26,
+    name: 'Villager', plural: 'villagers', icon: ICON.villager, class: 'villager', hp: 25, speed: 2.3, radius: 0.26,
     damage: 3, attackType: 'melee', range: 0.25, cooldown: 1.5, armor: { melee: 0, pierce: 0 }, vsBuildings: 3,
     aggro: 0, sight: 4, cost: { food: 50 }, trainTime: 12, age: 'dark',
   },

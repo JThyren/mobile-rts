@@ -338,6 +338,20 @@ const DRAWN: Record<IconName, string> = {
     `<path d="M17.6 22.5 Q20.5 24 19 27" fill="none" stroke="${O}" stroke-width="1.2" stroke-linecap="round"/>`,
   javelin: roundShield(10.5, 20.5, 8, '#a0602d', '#e0a866') + rot(38, javelinV()),
   javelins: rot(-36, javelinV()) + rot(36, javelinV()) + roundShield(16, 21.5, 7.5, '#a0602d', '#e0a866'),
+  // Som halmhattsbonden på kartan: hatt med blått band, ljusblå krage över blå tunika, och yxan över axeln.
+  villager:
+    bar('M20.6 30.5 L27.2 7.6', WOOD, 1.8, 1) +
+    `<path d="M24.6 6.4 L27.6 7.2 Q31.6 5.2 31.2 14.6 Q29 11.8 26 12.2 L23.2 11.4Z" fill="${STEEL}" stroke="${STEEL_L}" stroke-width="1.1" stroke-linejoin="round"/><path d="M30.2 8.4 Q30.8 10.6 30.4 12.6" fill="none" stroke="#fff" stroke-width="0.9" opacity="0.8"/>` +
+    `<path d="M2.4 31.4 Q2.6 23.6 8 21.6 H20 Q25.4 23.6 25.6 31.4Z" fill="#3560bd" stroke="${O}" stroke-width="1.4" stroke-linejoin="round"/>` +
+    `<path d="M10.6 17 H17.4 V22 H10.6Z" fill="#c98f63"/>` +
+    `<path d="M6 21.4 Q10 19 11.2 20.4 Q14 23.6 16.8 20.4 Q18 19 22 21.4 Q23.6 24 22.4 25.4 Q14 29.4 5.6 25.4 Q4.4 24 6 21.4Z" fill="#7fa2ea" stroke="${O}" stroke-width="1.2" stroke-linejoin="round"/>` +
+    `<path d="M8 11 V14.4 Q8.4 20.6 14 20.8 Q19.6 20.6 20 14.4 V11Z" fill="#e8b98f" stroke="${O}" stroke-width="1.2"/>` +
+    `<path d="M8 11.4 H20 V13.2 Q14 14.8 8 13.2Z" fill="#a8733f" opacity="0.55"/>` +
+    `<circle cx="11.4" cy="15" r="0.95" fill="${O}"/><circle cx="16.6" cy="15" r="0.95" fill="${O}"/><path d="M11.8 17.9 Q14 19.3 16.2 17.9" fill="none" stroke="${O}" stroke-width="0.9" stroke-linecap="round"/>` +
+    `<ellipse cx="14" cy="9.8" rx="12.9" ry="3.7" fill="#e6c56c" stroke="${O}" stroke-width="1.3"/>` +
+    `<path d="M7.6 9.2 Q7.6 1.2 14 1.2 Q20.4 1.2 20.4 9.2 Q14 11.6 7.6 9.2Z" fill="#f0d480" stroke="${O}" stroke-width="1.2"/>` +
+    `<path d="M7.7 6.8 Q14 9 20.3 6.8 L20.4 9.2 Q14 11.6 7.6 9.2Z" fill="#3f6fd8" stroke="${O}" stroke-width="0.8"/>` +
+    `<path d="M10.4 5.6 Q10.8 3.2 13 2.7" fill="none" stroke="#fff3c4" stroke-width="1.1" stroke-linecap="round"/>`,
   knight:
     `<path d="M16 4.8 C13 2 15.5 -0.5 20.5 0.8 C25.5 2 27.5 5 29.5 9.5 C25.5 6.2 21 4.4 16 4.8Z" fill="${RED}" stroke="${RED_D}" stroke-width="0.9"/>` +
     `<path d="M7.5 9 Q7.5 4.5 16 4.5 Q24.5 4.5 24.5 9 V25 Q16 30 7.5 25Z" fill="${STEEL}" stroke="${STEEL_L}" stroke-width="1.3"/>` +
